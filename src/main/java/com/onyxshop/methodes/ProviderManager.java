@@ -119,7 +119,7 @@ public class ProviderManager {
       }
 
       if (this.db instanceof MySQL || this.db instanceof PostgreSQL) {
-         String text = ConfigManager.getConfig().getString(this.db instanceof PostgreSQL ? "postgresql" : "mysql.display-cache", "AUTO");
+         String text = ConfigManager.getConfig().getString((this.db instanceof PostgreSQL ? "postgresql" : "mysql") + ".display-cache", "AUTO");
          if (text.equals("-1") || text.equals("DISABLED")) {
             this.plugin.displayCache = false;
             if (this.displayCacheProvider != null) {

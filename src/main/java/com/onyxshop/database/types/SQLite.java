@@ -54,43 +54,12 @@ public class SQLite implements Database {
          Class.forName("org.sqlite.JDBC");
          this.conn = DriverManager.getConnection("jdbc:sqlite:" + OnyxShop.getInstance().getDataFolder() + File.separator + "database.db");
          this.createTables();
-         this.migrate();
          return true;
       } catch (Exception exception) {
          SendMessage.errorMessage(Lang.ERROR_OCCURRED_WHILE_CONNECTING_TO_DATABASE.get());
          exception.printStackTrace();
          return false;
       }
-   }
-
-   private synchronized void ensureColumn(String tableName, String columnName, String columnDefinition) {
-      try {
-         ResultSet resultSet = this.conn.createStatement().executeQuery("PRAGMA table_info(" + tableName + ");");
-
-         try {
-            while (resultSet.next()) {
-               if (columnName.equalsIgnoreCase(resultSet.getString("name"))) {
-                  return;
-               }
-            }
-         } finally {
-            resultSet.close();
-         }
-      } catch (SQLException exception) {
-      }
-
-      try {
-         this.conn.createStatement().executeUpdate("ALTER TABLE " + tableName + " ADD COLUMN " + columnName + " " + columnDefinition + ";");
-      } catch (SQLException exception) {
-         SendMessage.warnMessage("Could not add " + tableName + "." + columnName + ": " + exception.getMessage());
-      }
-   }
-
-   private synchronized void migrate() {
-      this.ensureColumn("playerstock", "restock", "TEXT");
-      this.ensureColumn("itemstock", "restock", "TEXT");
-      this.ensureColumn("playerSellLimits", "restock", "TEXT");
-      this.ensureColumn("sellLimits", "restock", "TEXT");
    }
 
    @Override
@@ -237,106 +206,6 @@ public class SQLite implements Database {
       statement.execute("VACUUM");
       statement.close();
       SendMessage.logDebugMessage("Vacuum completed, database successfully cleaned from expired item entries");
-   }
-
-   public synchronized void migrateV4toV5() throws SQLException {
-      long startTime = System.currentTimeMillis();
-      OnyxShop plugin = OnyxShop.getInstance();
-      HashMap<String, String> map = new HashMap<>();
-      SendMessage.infoMessage("Loading original stocks from database...");
-      Map<String, Integer> originalStocks = this.getOriginalStocks();
-      SendMessage.infoMessage("Loading global stock from database...");
-      Map<String, SimplePair<Integer, Long>> globalStock = this.getGlobalStock();
-      SendMessage.infoMessage("Loading player stock from database...");
-      Map<String, Map<String, SimplePair<Integer, Long>>> playerStock = this.getPlayerStock();
-      SendMessage.infoMessage("Loading original sell limits from database...");
-      Map<String, Integer> originalLimits = this.getOriginalLimits();
-      SendMessage.infoMessage("Loading global sell limits from database...");
-      Map<String, SimplePair<Integer, Long>> globalSellLimits = this.getGlobalSellLimits();
-      SendMessage.infoMessage("Loading player sell limits from database...");
-      Map<String, Map<String, SimplePair<Integer, Long>>> playerSellLimits = this.getPlayerSellLimits();
-      SendMessage.infoMessage("Started migration of loaded data...");
-      Statement statement = this.conn.createStatement();
-      statement.executeUpdate("DROP TABLE dynamicStock;");
-      statement.executeUpdate("DROP TABLE maxStocks;");
-      plugin.getLimitedStockProvider().emptyCache();
-      statement.executeUpdate("DROP TABLE original_stocks;");
-      statement.executeUpdate("DROP TABLE playerstock;");
-      statement.executeUpdate("DROP TABLE itemstock;");
-      plugin.getLimitedSellProvider().emptyCache();
-      statement.executeUpdate("DROP TABLE original_limits;");
-      statement.executeUpdate("DROP TABLE playerSellLimits;");
-      statement.executeUpdate("DROP TABLE sellLimits;");
-      statement.close();
-      this.createTables();
-
-      for (Entry<String, Integer> entry : originalStocks.entrySet()) {
-         String newItem = this.getNewItem(map, plugin, (String)entry.getKey());
-         if (newItem != null) {
-            this.setOriginalStock(newItem, (Integer)entry.getValue());
-         }
-      }
-
-      for (Entry<String, SimplePair<Integer, Long>> entry : globalStock.entrySet()) {
-         String newItem = this.getNewItem(map, plugin, (String)entry.getKey());
-         if (newItem != null) {
-            this.setGlobalStock(newItem, (SimplePair<Integer, Long>)entry.getValue());
-         }
-      }
-
-      for (Entry<String, Map<String, SimplePair<Integer, Long>>> entry : playerStock.entrySet()) {
-         String newItem = this.getNewItem(map, plugin, (String)entry.getKey());
-         if (newItem != null) {
-            this.setPlayerStock(newItem, (Map<String, SimplePair<Integer, Long>>)entry.getValue());
-         }
-      }
-
-      for (Entry<String, Integer> entry : originalLimits.entrySet()) {
-         String newItem = this.getNewItem(map, plugin, (String)entry.getKey());
-         if (newItem != null) {
-            this.setOriginalLimit(newItem, (Integer)entry.getValue());
-         }
-      }
-
-      for (Entry<String, SimplePair<Integer, Long>> entry : globalSellLimits.entrySet()) {
-         String newItem = this.getNewItem(map, plugin, (String)entry.getKey());
-         if (newItem != null) {
-            this.setGlobalLimit(newItem, (SimplePair<Integer, Long>)entry.getValue());
-         }
-      }
-
-      for (Entry<String, Map<String, SimplePair<Integer, Long>>> entry : playerSellLimits.entrySet()) {
-         String newItem = this.getNewItem(map, plugin, (String)entry.getKey());
-         if (newItem != null) {
-            this.setPlayerLimit(newItem, (Map<String, SimplePair<Integer, Long>>)entry.getValue());
-         }
-      }
-
-      SendMessage.infoMessage("Successfully migrated loaded data into the database in " + (System.currentTimeMillis() - startTime) + "ms");
-   }
-
-   private synchronized String getNewItem(Map<String, String> itemIds, OnyxShop plugin, String shopId) {
-      String text = (String)itemIds.get(shopId);
-      if (text != null) {
-         return text;
-      } else {
-         String[] values = shopId.split("\\.");
-         if (values.length != 2) {
-            if (values.length == 4) {
-               return null;
-            } else {
-               SendMessage.logDebugMessage("Failed to migrate item " + shopId + " to new format, skipping...");
-               return null;
-            }
-         } else {
-            String text2 = values[0];
-            String text3 = values[1];
-            text = plugin.getConfigManager().getItemsRaw(text2).stream().filter(element -> element.split("\\.")[2].equalsIgnoreCase(text3)).findFirst().orElse(null);
-            text = text2 + "." + text;
-            itemIds.put(shopId, text);
-            return text;
-         }
-      }
    }
 
    @Override
@@ -554,11 +423,13 @@ public class SQLite implements Database {
    }
 
    @Override
-   public synchronized int getItemStock(String itemId) throws SQLException {
+   public synchronized Integer getItemStock(String itemId) throws SQLException {
       Statement statement = this.conn.createStatement();
       ResultSet resultSet = statement.executeQuery("SELECT amount FROM itemstock WHERE item = '" + itemId + "';");
       if (!resultSet.next()) {
-         throw new SQLException();
+         resultSet.close();
+         statement.close();
+         return null;
       } else {
          int stock = resultSet.getInt("amount");
          resultSet.close();
@@ -915,11 +786,13 @@ public class SQLite implements Database {
    }
 
    @Override
-   public synchronized int getPlayerStockAmount(UUID playerId, String itemId) throws SQLException {
+   public synchronized Integer getPlayerStockAmount(UUID playerId, String itemId) throws SQLException {
       Statement statement = this.conn.createStatement();
       ResultSet resultSet = statement.executeQuery("SELECT amount FROM playerstock WHERE item = '" + itemId + "' AND uuid = '" + playerId + "';");
       if (!resultSet.next()) {
-         throw new SQLException();
+         resultSet.close();
+         statement.close();
+         return null;
       } else {
          int amount = resultSet.getInt("amount");
          resultSet.close();
@@ -1078,11 +951,13 @@ public class SQLite implements Database {
    }
 
    @Override
-   public synchronized int getSellLimit(String text) throws SQLException {
+   public synchronized Integer getSellLimit(String text) throws SQLException {
       Statement statement = this.conn.createStatement();
       ResultSet resultSet = statement.executeQuery("SELECT amount FROM sellLimits WHERE item = '" + text + "';");
       if (!resultSet.next()) {
-         throw new SQLException();
+         resultSet.close();
+         statement.close();
+         return null;
       } else {
          int limit = resultSet.getInt("amount");
          resultSet.close();
@@ -1193,11 +1068,13 @@ public class SQLite implements Database {
    }
 
    @Override
-   public synchronized int getPlayerSellLimit(UUID playerId, String text) throws SQLException {
+   public synchronized Integer getPlayerSellLimit(UUID playerId, String text) throws SQLException {
       Statement statement = this.conn.createStatement();
       ResultSet resultSet = statement.executeQuery("SELECT amount FROM playerSellLimits WHERE item = '" + text + "' AND uuid = '" + playerId + "';");
       if (!resultSet.next()) {
-         throw new SQLException();
+         resultSet.close();
+         statement.close();
+         return null;
       } else {
          int limit = resultSet.getInt("amount");
          resultSet.close();

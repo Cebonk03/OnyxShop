@@ -23,7 +23,7 @@ public class ShopSearch extends ShopInventory {
    private int pages;
    private String search;
    private ShopSearch.QueryMethod currentQuery = OnyxShop.getInstance().defaultSearchMode;
-   private static final int size;
+   private final int size;
 
    public int getPage() {
       return this.page;
@@ -40,7 +40,13 @@ public class ShopSearch extends ShopInventory {
    public ShopSearch(Player player, String query) {
       this.player = player;
       this.search = query;
+      this.size = resolveSize();
       this.getResults(this::init, this.currentQuery, this.search);
+   }
+
+   private static int resolveSize() {
+      int rows = ConfigManager.getConfig().getInt("shop-search-screen.gui-rows", -1);
+      return rows < 1 ? -1 : CalculateAmount.getScreenSlots(rows, OnyxShop.getInstance().navBar.isEnableSearchNav());
    }
 
    private void init(LinkedList<ShopItem> shopItems) {
@@ -48,13 +54,17 @@ public class ShopSearch extends ShopInventory {
          .runTaskFor(
             () -> {
                this.results = shopItems;
+               int inventorySize = size == -1
+                  ? CalculateAmount.getInvSlots(UserManager.getUser(this.player), this.results.size())
+                  : size;
                this.inv = OnyxShop.getInstance()
                   .getMetaUtils()
                   .createInventory(
                      this,
-                     size == -1 ? CalculateAmount.getInvSlots(UserManager.getUser(this.player), this.results.size()) : size,
+                     CalculateAmount.ensureNavbarContent(inventorySize, OnyxShop.getInstance().navBar.isEnableSearchNav()),
                      TitleManager.get(TitleManager.Menu.SHOPSEARCH_RESULT, this.player).replace("%search-query%", this.search)
                   );
+               this.pages = Math.max(1, (int)Math.ceil((double)this.results.size() / this.getContentSize()));
                this.open(1);
             },
             this.player
@@ -68,10 +78,10 @@ public class ShopSearch extends ShopInventory {
          }
 
          this.page = value;
-         int size2 = (size == -1 ? 54 : size) - (OnyxShop.getInstance().navBar.isEnableSearchNav() ? 9 : 0);
+         int size2 = this.getContentSize();
          int value2 = value * size2 - size2;
 
-         for (int index = 0; index < Math.min(this.results.size() - value2, 45); index++) {
+         for (int index = 0; index < Math.min(this.results.size() - value2, size2); index++) {
             ShopItem shopItem = this.results.get(value2 + index);
             this.inv.setItem(index, OnyxShop.getInstance().getSection(shopItem.section).updateItem(this.player, shopItem));
          }
@@ -106,9 +116,14 @@ public class ShopSearch extends ShopInventory {
    }
 
    public ShopItem getShopItemForSlot(int slot) {
-      int size2 = (size == -1 ? 54 : size) - (OnyxShop.getInstance().navBar.isEnableSearchNav() ? 9 : 0);
+      int size2 = this.getContentSize();
       int offset = this.page * size2 - size2;
       return this.results.get(offset + slot);
+   }
+
+   private int getContentSize() {
+      int inventorySize = this.inv != null ? this.inv.getSize() : (size == -1 ? 54 : size);
+      return Math.max(1, inventorySize - (OnyxShop.getInstance().navBar.isEnableSearchNav() ? 9 : 0));
    }
 
    private void getResults(Consumer<LinkedList<ShopItem>> task, ShopSearch.QueryMethod queryMethod, String shopId) {
@@ -124,8 +139,6 @@ public class ShopSearch extends ShopInventory {
                   values = queryBuilder.queryByType(shopId);
             }
 
-            int size2 = size == -1 ? CalculateAmount.getInvSlots(UserManager.getUser(this.player), values.size()) : size;
-            this.pages = (int)Math.ceil(values.size() / ((double)size2 - (OnyxShop.getInstance().navBar.isEnableSearchNav() ? 9 : 0)));
             task.accept(values);
          });
       }
@@ -134,11 +147,6 @@ public class ShopSearch extends ShopInventory {
    @Override
    public Inventory getInventory() {
       return this.inv;
-   }
-
-   static {
-      int value = Math.min(ConfigManager.getConfig().getInt("shop-search-screen.gui-rows", -1), 6);
-      size = value < 1 ? -1 : value * 9;
    }
 
    public static enum QueryMethod {

@@ -184,9 +184,9 @@ public class AdvancedSellPrice {
          : amount;
       if (this.dynamicPricing && amount > 0.0) {
          double sellPrice = OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, amount, price, value, flag);
-         return OnyxShop.getInstance().round(ecoType, this.getItemSellPrice(sellPrice, itemStack));
+         return OnyxShop.getInstance().round(ecoType, this.getItemSellPrice(sellPrice, this.getPricedStack(itemStack, price)));
       } else {
-         return OnyxShop.getInstance().round(ecoType, this.getItemSellPrice(amount * price, itemStack));
+         return OnyxShop.getInstance().round(ecoType, this.getItemSellPrice(amount * price, this.getPricedStack(itemStack, price)));
       }
    }
 
@@ -271,9 +271,9 @@ public class AdvancedSellPrice {
          : amount;
       if (this.dynamicPricing && amount > 0.0) {
          double sellPrice = OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, amount, price, value, flag);
-         return this.getPlayerSellPrice(player, ecoType, this.getItemSellPrice(sellPrice, itemStack), modifiers);
+         return this.getPlayerSellPrice(player, ecoType, this.getItemSellPrice(sellPrice, this.getPricedStack(itemStack, price)), modifiers);
       } else {
-         return this.getPlayerSellPrice(player, ecoType, this.getItemSellPrice(amount * price, itemStack), modifiers);
+         return this.getPlayerSellPrice(player, ecoType, this.getItemSellPrice(amount * price, this.getPricedStack(itemStack, price)), modifiers);
       }
    }
 
@@ -546,6 +546,19 @@ public class AdvancedSellPrice {
       }
 
       return price;
+   }
+
+   private ItemStack getPricedStack(ItemStack itemStack, int amount) {
+      // Only `amount` items are being sold. The enchantment bonus is computed per item from the
+      // stack size, so pricing the full stack overpays every partial-stack sale. A zero amount
+      // must stay zero; returning the full stack lets flat enchant/durability math overpay.
+      if (amount >= itemStack.getAmount()) {
+         return itemStack;
+      }
+
+      ItemStack pricedStack = new ItemStack(itemStack);
+      pricedStack.setAmount(Math.max(0, amount));
+      return pricedStack;
    }
 
    private String getItemLoc() {

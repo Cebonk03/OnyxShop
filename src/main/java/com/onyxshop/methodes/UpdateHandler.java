@@ -69,7 +69,7 @@ public class UpdateHandler {
                      .getPost(getEndpoint() + ":2096/val/update/" + getData() + i + "&version=" + OnyxShop.getInstance().getDescription().getVersion());
                   if (post != null) {
                      Map map = (Map)new Gson().fromJson(post, Map.class);
-                     if (getVersion(OnyxShop.getInstance().getDescription().getVersion()) < getVersion((String)map.get("version"))) {
+                     if (isNewerVersion(OnyxShop.getInstance().getDescription().getVersion(), (String)map.get("version"))) {
                         SendMessage.chatToPlayer(
                            player,
                            Lang.UPDATE_DETAILS
@@ -100,9 +100,14 @@ public class UpdateHandler {
          );
    }
 
-   private static double getVersion(String text) {
-      String text2 = text.replace(".", "");
-      return text2.matches(".*[a-zA-Z].*") ? Double.parseDouble(text2.replace("b", ".").replace("-", "").replace("a", ".")) : Double.parseDouble(text2);
+   private static boolean isNewerVersion(String current, String latest) {
+      if (latest == null) {
+         return false;
+      }
+
+      UpdateChecker.Version currentVersion = new UpdateChecker.Version(current);
+      UpdateChecker.Version latestVersion = new UpdateChecker.Version(latest);
+      return currentVersion.isSmaller(latestVersion) && (currentVersion.isDev() || !latestVersion.isDev());
    }
 
    private static void checkVerification(Player player, String playerName, String text, long value) {

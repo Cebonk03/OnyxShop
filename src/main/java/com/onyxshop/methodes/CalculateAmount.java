@@ -212,6 +212,22 @@ public class CalculateAmount {
       return map;
    }
 
+   /**
+    * Returns a usable screen size. A navbar occupies a full row, so a one-row screen would
+    * have every content slot overwritten by the navbar and show no goods at all.
+    */
+   public static int getScreenSlots(int rows, boolean navbarEnabled) {
+      return ensureNavbarContent(Math.max(1, Math.min(6, rows)) * 9, navbarEnabled);
+   }
+
+   public static int ensureNavbarContent(int slots, boolean navbarEnabled) {
+      return navbarEnabled ? Math.max(18, slots) : slots;
+   }
+
+   public static int getPageContentSlots(int rows, boolean navbarEnabled) {
+      return getScreenSlots(rows, navbarEnabled) - (navbarEnabled ? 9 : 0);
+   }
+
    public static int getInvSlots(int value) {
       int[] value2 = new int[]{1, 2, 3, 4, 5, 6};
       if (value != 1 && value != 2 && value != 3 && value != 4 && value != 5 && value != 6) {

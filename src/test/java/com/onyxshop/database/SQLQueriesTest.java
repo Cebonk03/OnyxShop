@@ -34,11 +34,19 @@ class SQLQueriesTest {
    }
 
    @Test
-   void removePlayerStockRendersLikePattern() {
+   void removePlayerStockRendersAnchoredEscapedLikePattern() {
       assertEquals(
-         "DELETE FROM playerstock WHERE (item LIKE '%Food%' OR item IS NULL) AND uuid = 'uuid';",
-         SQLQueries.REMOVE_PLAYER_STOCK.init("playerstock", "%Food%", "uuid")
+         "DELETE FROM playerstock WHERE (item LIKE 'Food.%' ESCAPE '!' OR item IS NULL) AND uuid = 'uuid';",
+         SQLQueries.REMOVE_PLAYER_STOCK.init("playerstock", SQLQueries.sectionPattern("Food"), "uuid")
       );
+   }
+
+   @Test
+   void sectionPatternDoesNotMatchPrefixSiblingsOrWildcards() {
+      assertEquals("blocks.%", SQLQueries.sectionPattern("blocks"));
+      assertEquals("blocks!_nether.%", SQLQueries.sectionPattern("blocks_nether"));
+      assertEquals("a!_b!%c.%", SQLQueries.sectionPattern("a_b%c"));
+      assertEquals("%", SQLQueries.sectionPattern(null));
    }
 
    @Test

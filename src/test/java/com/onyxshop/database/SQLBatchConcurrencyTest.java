@@ -18,6 +18,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import com.onyxshop.database.queries.ItemStockQuery;
 import com.onyxshop.database.queries.Query;
+import com.onyxshop.database.queries.RemoveStockQuery;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -95,6 +96,25 @@ class SQLBatchConcurrencyTest {
 
       assertEquals(Integer.valueOf(999), lastValue.get("blocks.item5"), "a stale queued value overwrote the newest one");
       assertEquals("blocks.item5", writeOrder.get(writeOrder.size() - 1), "newest batch was not written last: " + writeOrder);
+   }
+
+   @Test
+   void saveLastFlushesOlderQueuedWritesBeforeTheReset() throws Exception {
+      List<Query> executed = Collections.synchronizedList(new ArrayList<>());
+      Database database = recordingDatabase((batch) -> executed.addAll(batch));
+
+      SQLBatch batch = new SQLBatch(null, database, SQLBatch.Type.STOCK);
+      for (int index = 0; index < 20; index++) {
+         batch.addQuery(new ItemStockQuery("blocks.item" + index, index));
+      }
+
+      batch.addQuery(new RemoveStockQuery("blocks.stone"));
+      batch.saveLast();
+      // Simulate the queued async flush completing after saveLast(); a stale batch must not land
+      // after the reset and resurrect the stock it removed.
+      batch.drain();
+
+      assertTrue(executed.get(executed.size() - 1) instanceof RemoveStockQuery, executed.toString());
    }
 
    private static Database recordingDatabase(BatchConsumer consumer) {

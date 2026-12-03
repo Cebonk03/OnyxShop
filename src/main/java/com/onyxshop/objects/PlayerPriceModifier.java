@@ -23,8 +23,13 @@ public class PlayerPriceModifier {
    }
 
    public void removeSectionModifier(String sectionId, PriceModifierType priceModifierType) {
-      this.sectionModifiers.get(sectionId).remove(priceModifierType);
-      if (this.sectionModifiers.get(sectionId).keySet().isEmpty()) {
+      PriceModifierData priceModifierData = this.sectionModifiers.get(sectionId);
+      if (priceModifierData == null) {
+         return;
+      }
+
+      priceModifierData.remove(priceModifierType);
+      if (priceModifierData.keySet().isEmpty()) {
          this.sectionModifiers.remove(sectionId);
       }
    }
@@ -38,8 +43,13 @@ public class PlayerPriceModifier {
    }
 
    public void removeItemModifier(String itemId, PriceModifierType priceModifierType) {
-      this.itemModifiers.get(itemId).remove(priceModifierType);
-      if (this.itemModifiers.get(itemId).keySet().isEmpty()) {
+      PriceModifierData priceModifierData = this.itemModifiers.get(itemId);
+      if (priceModifierData == null) {
+         return;
+      }
+
+      priceModifierData.remove(priceModifierType);
+      if (priceModifierData.keySet().isEmpty()) {
          this.itemModifiers.remove(itemId);
       }
    }

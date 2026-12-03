@@ -719,7 +719,9 @@ public class MenuHandler implements Listener {
       if (transactionMenu.getTransactionMode() != Transaction.Mode.SELL) {
          if (transactionMenu.isPurchaseAble()) {
             int freeSpace = transactionMenu.getFreeSpace();
-            if (freeSpace != 0) {
+            // dropItemsOnGround is allowed to deliver overflow to the ground; it must not be
+            // blocked by a zero free-space count.
+            if (freeSpace != 0 || this.plugin.dropItemsOnGround) {
                value = transactionMenu.getAmountToSell(freeSpace);
                if (transactionMenu.getShopItem().getLimitedStockMode() != 0 && transactionMenu.getItemStock() <= 0) {
                   SendMessage.chatToPlayer(player, Lang.NOT_ENOUGH_STOCK_AVAILABLE.get());
@@ -733,7 +735,7 @@ public class MenuHandler implements Listener {
                   Bukkit.getPluginManager().callEvent(preTransactionEvent);
                   amount = preTransactionEvent.getPrice();
                   if (!preTransactionEvent.isCancelled()) {
-                     if (!(amount >= 0.0)) {
+                     if (!Double.isFinite(amount) || amount < 0.0) {
                         SendMessage.chatToPlayer(player, Lang.CANNOT_PURCHASE_ITEM.get());
                         result = Transaction.Result.NEGATIVE_ITEM_PRICE;
                      } else if (this.plugin.getEcoHandler().getEcon(transactionMenu.getShopItem().getEcoType()).getBalance(player) >= amount) {
@@ -747,17 +749,39 @@ public class MenuHandler implements Listener {
                            this.plugin.getSoundEffects().insufficientFunds(player);
                            result = Transaction.Result.INSUFFICIENT_FUNDS;
                         } else {
+                           boolean stockReserved = true;
                            if (transactionMenu.getShopItem().getLimitedStockMode() != 0) {
-                              transactionMenu.updateItemStock(value);
-                              this.plugin.getLimitedStockProvider().buyItems(transactionMenu.getShopItem(), player.getUniqueId(), value);
+                              int reserved = this.plugin
+                                 .getLimitedStockProvider()
+                                 .reserveStock(transactionMenu.getShopItem(), player.getUniqueId(), value);
+                              if (reserved < value) {
+                                 // Another region bought the remaining units between the display
+                                 // read and this point. Refund and never deliver unreserved items.
+                                 if (reserved > 0) {
+                                    this.plugin.getLimitedStockProvider().sellItems(transactionMenu.getShopItem(), player.getUniqueId(), reserved);
+                                 }
+
+                                 this.plugin
+                                    .getEcoHandler()
+                                    .getEcon(transactionMenu.getShopItem().getEcoType())
+                                    .depositBalance(player, amount);
+                                 SendMessage.chatToPlayer(player, Lang.NOT_ENOUGH_STOCK_AVAILABLE.get());
+                                 this.plugin.getSoundEffects().insufficientStock(player);
+                                 result = Transaction.Result.NO_ITEM_STOCK_LEFT;
+                                 amount = 0.0;
+                                 value = 0;
+                                 stockReserved = false;
+                              } else {
+                                 transactionMenu.updateItemStock(value);
+                              }
                            }
 
-                           if (transactionMenu.getShopItem().isBuyCommand() && this.plugin.commandItems) {
+                           if (stockReserved && transactionMenu.getShopItem().isBuyCommand() && this.plugin.commandItems) {
                               CommandHelper.executeCommandItem(transactionMenu.getShopItem(), player, CommandType.BUY, String.valueOf(amount), value);
                               result = Transaction.Result.SUCCESS_COMMANDS_EXECUTED;
                            }
 
-                           if (!transactionMenu.getShopItem().isBuyCommand() || transactionMenu.getShopItem().isGiveItem()) {
+                           if (stockReserved && (!transactionMenu.getShopItem().isBuyCommand() || transactionMenu.getShopItem().isGiveItem())) {
                               int undelivered = PlayerItems.giveItems(player, transactionMenu.getShopItem(), value);
                               if (undelivered > 0 && value > 0) {
                                  this.plugin
@@ -773,14 +797,19 @@ public class MenuHandler implements Listener {
                                     player,
                                     Lang.COULD_NOT_STORE_ALL_ITEMS.get().replace("%amount%", Integer.toString(undelivered))
                                  );
+                                 amount -= amount / value * undelivered;
+                                 value -= undelivered;
                               }
                            }
 
-                           if (this.plugin.dynamicPricing && transactionMenu.getShopItem().isDynamicPricing()) {
+                           if (stockReserved && this.plugin.dynamicPricing && transactionMenu.getShopItem().isDynamicPricing()) {
                               this.plugin.getDynamicPricingProvider().buyItem(transactionMenu.getItemPath(), value);
                            }
 
-                           transactionMenu.sendTransactionCompleteMessage(amount, value);
+                           if (stockReserved) {
+                              transactionMenu.sendTransactionCompleteMessage(amount, value);
+                           }
+
                            if (transactionMenu.getShopItem().isCloseMenu()) {
                               this.close(player);
                            } else {
@@ -813,7 +842,7 @@ public class MenuHandler implements Listener {
          synchronized (this.getSellLock()) {
          Double availableItems = transactionMenu.getAvailableItems(transactionMenu.getAmount());
          if (availableItems != null) {
-            if (availableItems >= 0.0) {
+            if (Double.isFinite(availableItems) && availableItems >= 0.0) {
                if (transactionMenu.getShopItem().getEcoType().getType() == EconomyType.ITEM && !this.canPay(player, transactionMenu.getShopItem().getEcoType(), availableItems)) {
                   SendMessage.chatToPlayer(player, Lang.CANNOT_STORE_PAYMENT.get());
                   transactionMenu.emptyCache();
@@ -823,7 +852,7 @@ public class MenuHandler implements Listener {
                   Bukkit.getPluginManager().callEvent(preTransactionEvent);
                   amount = preTransactionEvent.getPrice();
                   if (!preTransactionEvent.isCancelled()) {
-                     if (amount >= 0.0) {
+                     if (Double.isFinite(amount) && amount >= 0.0) {
                         final int sold = transactionMenu.getAmount();
                         final List<ItemStack> removedStacks = transactionMenu.takeCachedItems();
                         boolean flag = false;
@@ -898,7 +927,9 @@ public class MenuHandler implements Listener {
       if (transactionMenu.getTransactionMode() != Transaction.Mode.SELL) {
          if (transactionMenu.isPurchaseAble()) {
             int freeSpace = transactionMenu.getFreeSpace();
-            if (freeSpace != 0) {
+            // dropItemsOnGround is allowed to deliver overflow to the ground; it must not be
+            // blocked by a zero free-space count.
+            if (freeSpace != 0 || this.plugin.dropItemsOnGround) {
                value = transactionMenu.getAmountToSell(freeSpace);
                if (transactionMenu.getShopItem().getLimitedStockMode() != 0 && transactionMenu.getItemStock() <= 0) {
                   SendMessage.chatToPlayer(player, Lang.NOT_ENOUGH_STOCK_AVAILABLE.get());
@@ -936,25 +967,68 @@ public class MenuHandler implements Listener {
                            this.plugin.getSoundEffects().insufficientFunds(player);
                            result = Transaction.Result.INSUFFICIENT_FUNDS;
                         } else {
+                           boolean stockReserved = true;
                            if (transactionMenu.getShopItem().getLimitedStockMode() != 0) {
-                              transactionMenu.updateItemStock(value);
-                              this.plugin.getLimitedStockProvider().buyItems(transactionMenu.getShopItem(), player.getUniqueId(), value);
+                              int reserved = this.plugin
+                                 .getLimitedStockProvider()
+                                 .reserveStock(transactionMenu.getShopItem(), player.getUniqueId(), value);
+                              if (reserved < value) {
+                                 if (reserved > 0) {
+                                    this.plugin.getLimitedStockProvider().sellItems(transactionMenu.getShopItem(), player.getUniqueId(), reserved);
+                                 }
+
+                                 this.plugin.getEcoHandler().deposit((Map<EcoType, Double>)map, player);
+                                 SendMessage.chatToPlayer(player, Lang.NOT_ENOUGH_STOCK_AVAILABLE.get());
+                                 this.plugin.getSoundEffects().insufficientStock(player);
+                                 result = Transaction.Result.NO_ITEM_STOCK_LEFT;
+                                 map = new HashMap<>();
+                                 value = 0;
+                                 stockReserved = false;
+                              } else {
+                                 transactionMenu.updateItemStock(value);
+                              }
                            }
 
-                           if (transactionMenu.getShopItem().isBuyCommand() && this.plugin.commandItems) {
+                           if (stockReserved && transactionMenu.getShopItem().isBuyCommand() && this.plugin.commandItems) {
                               CommandHelper.executeCommandItem(transactionMenu.getShopItem(), player, CommandType.BUY, map.toString(), value);
                               result = Transaction.Result.SUCCESS_COMMANDS_EXECUTED;
                            }
 
-                           if (!transactionMenu.getShopItem().isBuyCommand() || transactionMenu.getShopItem().isGiveItem()) {
-                              PlayerItems.giveItems(player, transactionMenu.getShopItem(), value);
+                           if (stockReserved && (!transactionMenu.getShopItem().isBuyCommand() || transactionMenu.getShopItem().isGiveItem())) {
+                              int undelivered = PlayerItems.giveItems(player, transactionMenu.getShopItem(), value);
+                              if (undelivered > 0 && value > 0) {
+                                 Map<EcoType, Double> refund = new HashMap<>();
+                                 for (Map.Entry<EcoType, Double> entry : map.entrySet()) {
+                                    refund.put(entry.getKey(), entry.getValue() / value * undelivered);
+                                 }
+
+                                 this.plugin.getEcoHandler().deposit(refund, player);
+                                 if (transactionMenu.getShopItem().getLimitedStockMode() != 0) {
+                                    transactionMenu.addItemStock(undelivered);
+                                    this.plugin.getLimitedStockProvider().sellItems(transactionMenu.getShopItem(), player.getUniqueId(), undelivered);
+                                 }
+
+                                 SendMessage.chatToPlayer(
+                                    player, Lang.COULD_NOT_STORE_ALL_ITEMS.get().replace("%amount%", Integer.toString(undelivered))
+                                 );
+                                 Map<EcoType, Double> net = new HashMap<>();
+                                 for (Map.Entry<EcoType, Double> entry : map.entrySet()) {
+                                    net.put(entry.getKey(), entry.getValue() - refund.get(entry.getKey()));
+                                 }
+
+                                 map = net;
+                                 value -= undelivered;
+                              }
                            }
 
-                           if (this.plugin.dynamicPricing && transactionMenu.getShopItem().isDynamicPricing()) {
+                           if (stockReserved && this.plugin.dynamicPricing && transactionMenu.getShopItem().isDynamicPricing()) {
                               this.plugin.getDynamicPricingProvider().buyItem(transactionMenu.getItemPath(), value);
                            }
 
-                           transactionMenu.sendTransactionCompleteMessage((Map<EcoType, Double>)map, value);
+                           if (stockReserved) {
+                              transactionMenu.sendTransactionCompleteMessage((Map<EcoType, Double>)map, value);
+                           }
+
                            if (transactionMenu.getShopItem().isCloseMenu()) {
                               this.close(player);
                            } else {
@@ -993,8 +1067,11 @@ public class MenuHandler implements Listener {
          }
       } else {
          synchronized (this.getSellLock()) {
-         value = transactionMenu.getAmount();
          map = transactionMenu.getAvailableItemsA(transactionMenu.getAmount());
+         // getAvailableItemsA() clamps the amount to the remaining sell limit and to what is
+         // actually in the inventory; the events must report that final quantity, not the
+         // amount that was requested before the clamp.
+         value = transactionMenu.getAmount();
          if (map != null) {
             if (!map.isEmpty()) {
                if (!map.keySet().stream().noneMatch(element -> element.getType() == EconomyType.ITEM) && !this.canPay((Map<EcoType, Double>)map, player)) {
@@ -1007,7 +1084,11 @@ public class MenuHandler implements Listener {
                   );
                   Bukkit.getPluginManager().callEvent(preTransactionEvent);
                   map = preTransactionEvent.getPrices();
-                  if (!preTransactionEvent.isCancelled()) {
+                  if (!preTransactionEvent.isCancelled() && !this.arePricesValid((Map<EcoType, Double>)map)) {
+                     SendMessage.chatToPlayer(player, Lang.CANNOT_PURCHASE_ITEM.get());
+                     transactionMenu.emptyCache();
+                     result = Transaction.Result.NEGATIVE_ITEM_PRICE;
+                  } else if (!preTransactionEvent.isCancelled()) {
                      final int sold = transactionMenu.getAmount();
                      final List<ItemStack> removedStacks = transactionMenu.takeCachedItems();
                      boolean flag = false;
@@ -1082,7 +1163,7 @@ public class MenuHandler implements Listener {
       synchronized (this.getSellLock()) {
       availableItems = transactionMenu.getAvailableItems(Integer.MAX_VALUE);
       if (availableItems != null) {
-         if (availableItems >= 0.0) {
+         if (Double.isFinite(availableItems) && availableItems >= 0.0) {
             if (transactionMenu.getShopItem().getEcoType().getType() == EconomyType.ITEM && !this.canPay(player, transactionMenu.getShopItem().getEcoType(), availableItems)) {
                SendMessage.chatToPlayer(player, Lang.CANNOT_STORE_PAYMENT.get());
                result = Transaction.Result.CANT_STORE_PAYMENT;
@@ -1091,7 +1172,7 @@ public class MenuHandler implements Listener {
                Bukkit.getPluginManager().callEvent(preTransactionEvent);
                availableItems = preTransactionEvent.getPrice();
                if (!preTransactionEvent.isCancelled()) {
-                  if (availableItems >= 0.0) {
+                  if (Double.isFinite(availableItems) && availableItems >= 0.0) {
                      final int sold = transactionMenu.getAmount();
                      final List<ItemStack> removedStacks = transactionMenu.takeCachedItems();
                      boolean flag = false;
@@ -1161,7 +1242,7 @@ public class MenuHandler implements Listener {
 
    private boolean arePricesValid(Map<EcoType, Double> map) {
       for (Double amount : map.values()) {
-         if (amount == null || !(amount >= 0.0)) {
+         if (amount == null || !Double.isFinite(amount) || amount < 0.0) {
             return false;
          }
       }
@@ -1366,7 +1447,7 @@ public class MenuHandler implements Listener {
    public boolean purchaseItem(Player player, ShopItem shopItem) {
       int stackSize = shopItem.getStackSize();
       double amount = 0.0;
-      if (!PlayerItems.canBuy(player, shopItem)) {
+      if (!this.plugin.dropItemsOnGround && !PlayerItems.canBuy(player, shopItem)) {
          SendMessage.chatToPlayer(player, Lang.MORE_SPACE_NEEDED.get());
          this.callPost(shopItem, player, stackSize, amount, Transaction.Type.QUICK_BUY, Transaction.Result.NO_INVENTORY_SPACE);
          return false;
@@ -1394,7 +1475,7 @@ public class MenuHandler implements Listener {
             if (preTransactionEvent.isCancelled()) {
                this.callPost(shopItem, player, stackSize, amount, Transaction.Type.QUICK_BUY, Transaction.Result.TRANSACTION_CANCELLED);
                return false;
-            } else if (!(amount >= 0.0)) {
+            } else if (!Double.isFinite(amount) || amount < 0.0) {
                SendMessage.chatToPlayer(player, Lang.CANNOT_PURCHASE_ITEM.get());
                this.callPost(shopItem, player, stackSize, amount, Transaction.Type.QUICK_BUY, Transaction.Result.NEGATIVE_ITEM_PRICE);
                return false;
@@ -1415,21 +1496,40 @@ public class MenuHandler implements Listener {
                   return false;
                }
 
+               if (shopItem.getLimitedStockMode() != 0) {
+                  int reserved = this.plugin.getLimitedStockProvider().reserveStock(shopItem, player.getUniqueId(), stackSize);
+                  if (reserved < stackSize) {
+                     if (reserved > 0) {
+                        this.plugin.getLimitedStockProvider().sellItems(shopItem, player.getUniqueId(), reserved);
+                     }
+
+                     this.plugin.getEcoHandler().getEcon(shopItem).depositBalance(player, amount);
+                     SendMessage.chatToPlayer(player, Lang.NOT_ENOUGH_STOCK_AVAILABLE.get());
+                     this.plugin.getSoundEffects().insufficientStock(player);
+                     this.callPost(shopItem, player, reserved, 0.0D, Transaction.Type.QUICK_BUY, Transaction.Result.NO_ITEM_STOCK_LEFT);
+                     return true;
+                  }
+               }
+
                if (shopItem.isBuyCommand() && this.plugin.commandItems) {
                   CommandHelper.executeCommandItem(shopItem, player, CommandType.BUY, String.valueOf(amount), stackSize);
                }
 
                if (!shopItem.isBuyCommand() || shopItem.isGiveItem()) {
-                  PlayerItems.giveItems(player, shopItem, stackSize);
-               }
+                  int undelivered = PlayerItems.giveItems(player, shopItem, stackSize);
+                  if (undelivered > 0 && stackSize > 0) {
+                     this.plugin.getEcoHandler().getEcon(shopItem.getEcoType()).depositBalance(player, amount / stackSize * undelivered);
+                     if (shopItem.getLimitedStockMode() != 0) {
+                        this.plugin.getLimitedStockProvider().sellItems(shopItem, player.getUniqueId(), undelivered);
+                     }
 
-               boolean flag = false;
-               if (shopItem.getLimitedStockMode() != 0) {
-                  flag = true;
-                  if (true) {
-                     this.plugin.getLimitedStockProvider().buyItems(shopItem, player.getUniqueId(), stackSize);
+                     SendMessage.chatToPlayer(player, Lang.COULD_NOT_STORE_ALL_ITEMS.get().replace("%amount%", Integer.toString(undelivered)));
+                     amount -= amount / stackSize * undelivered;
+                     stackSize -= undelivered;
                   }
                }
+
+               boolean flag = shopItem.getLimitedStockMode() != 0;
 
                if (this.plugin.dynamicPricing && shopItem.isDynamicPricing()) {
                   flag = true;
@@ -1462,7 +1562,7 @@ public class MenuHandler implements Listener {
    public boolean purchaseItemA(Player player, ShopItem shopItem) {
       int stackSize = shopItem.getStackSize();
       HashMap itemIds = new HashMap();
-      if (!PlayerItems.canBuy(player, shopItem)) {
+      if (!this.plugin.dropItemsOnGround && !PlayerItems.canBuy(player, shopItem)) {
          SendMessage.chatToPlayer(player, Lang.MORE_SPACE_NEEDED.get());
          this.callPost(shopItem, player, stackSize, itemIds, Transaction.Type.QUICK_BUY, Transaction.Result.NO_INVENTORY_SPACE);
          return false;
@@ -1534,21 +1634,50 @@ public class MenuHandler implements Listener {
                      return false;
                   }
 
+                  if (shopItem.getLimitedStockMode() != 0) {
+                     int reserved = this.plugin.getLimitedStockProvider().reserveStock(shopItem, player.getUniqueId(), stackSize);
+                     if (reserved < stackSize) {
+                        if (reserved > 0) {
+                           this.plugin.getLimitedStockProvider().sellItems(shopItem, player.getUniqueId(), reserved);
+                        }
+
+                        this.plugin.getEcoHandler().deposit((Map<EcoType, Double>)prices, player);
+                        SendMessage.chatToPlayer(player, Lang.NOT_ENOUGH_STOCK_AVAILABLE.get());
+                        this.plugin.getSoundEffects().insufficientStock(player);
+                        this.callPost(shopItem, player, reserved, prices, Transaction.Type.QUICK_BUY, Transaction.Result.NO_ITEM_STOCK_LEFT);
+                        return true;
+                     }
+                  }
+
                   if (shopItem.isBuyCommand() && this.plugin.commandItems) {
                      CommandHelper.executeCommandItem(shopItem, player, CommandType.BUY, prices.toString(), stackSize);
                   }
 
                   if (!shopItem.isBuyCommand() || shopItem.isGiveItem()) {
-                     PlayerItems.giveItems(player, shopItem, stackSize);
-                  }
+                     int undelivered = PlayerItems.giveItems(player, shopItem, stackSize);
+                     if (undelivered > 0 && stackSize > 0) {
+                        Map<EcoType, Double> refund = new HashMap<>();
+                        for (Object key : prices.keySet()) {
+                           refund.put((EcoType)key, ((Double)prices.get(key)) / stackSize * undelivered);
+                        }
 
-                  boolean flag = false;
-                  if (shopItem.getLimitedStockMode() != 0) {
-                     flag = true;
-                     if (true) {
-                        this.plugin.getLimitedStockProvider().buyItems(shopItem, player.getUniqueId(), stackSize);
+                        this.plugin.getEcoHandler().deposit(refund, player);
+                        if (shopItem.getLimitedStockMode() != 0) {
+                           this.plugin.getLimitedStockProvider().sellItems(shopItem, player.getUniqueId(), undelivered);
+                        }
+
+                        SendMessage.chatToPlayer(player, Lang.COULD_NOT_STORE_ALL_ITEMS.get().replace("%amount%", Integer.toString(undelivered)));
+                        Map<EcoType, Double> net = new HashMap<>();
+                        for (Object key : prices.keySet()) {
+                           net.put((EcoType)key, ((Double)prices.get(key)) - refund.get(key));
+                        }
+
+                        prices = net;
+                        stackSize -= undelivered;
                      }
                   }
+
+                  boolean flag = shopItem.getLimitedStockMode() != 0;
 
                   if (this.plugin.dynamicPricing && shopItem.isDynamicPricing()) {
                      flag = true;
@@ -1580,6 +1709,14 @@ public class MenuHandler implements Listener {
    }
 
    public boolean sellItem(Player player, ShopItem shopItem, int value) {
+      // The limit check and the payout in the body are separate steps; serialize them with the
+      // same lock the menu and /sellall flows use or two Folia region threads can both pass it.
+      synchronized (this.getSellLock()) {
+         return this.sellItemUnlocked(player, shopItem, value);
+      }
+   }
+
+   private boolean sellItemUnlocked(Player player, ShopItem shopItem, int value) {
       double amount = 0.0;
       if (!PlayerItems.canSell(shopItem, player)) {
          SendMessage.chatToPlayer(player, Lang.NO_ITEM_FOUND.get());
@@ -1616,6 +1753,10 @@ public class MenuHandler implements Listener {
                amount = preTransactionEvent.getPrice();
                if (preTransactionEvent.isCancelled()) {
                   this.callPost(shopItem, player, value, amount, Transaction.Type.QUICK_SELL, Transaction.Result.TRANSACTION_CANCELLED);
+                  return false;
+               } else if (!Double.isFinite(amount) || amount < 0.0) {
+                  SendMessage.chatToPlayer(player, Lang.CANNOT_PURCHASE_ITEM.get());
+                  this.callPost(shopItem, player, value, amount, Transaction.Type.QUICK_SELL, Transaction.Result.NEGATIVE_ITEM_PRICE);
                   return false;
                } else {
                   this.plugin.getEcoHandler().getEcon(shopItem.getEcoType()).depositBalance(player, amount);
@@ -1672,6 +1813,12 @@ public class MenuHandler implements Listener {
    }
 
    public boolean sellItemA(Player player, ShopItem shopItem, int value) {
+      synchronized (this.getSellLock()) {
+         return this.sellItemAUnlocked(player, shopItem, value);
+      }
+   }
+
+   private boolean sellItemAUnlocked(Player player, ShopItem shopItem, int value) {
       HashMap<EcoType, Double> map = new HashMap<>();
       if (!PlayerItems.canSell(shopItem, player)) {
          SendMessage.chatToPlayer(player, Lang.NO_ITEM_FOUND.get());
@@ -1717,6 +1864,10 @@ public class MenuHandler implements Listener {
                Map prices = preTransactionEvent.getPrices();
                if (preTransactionEvent.isCancelled()) {
                   this.callPost(shopItem, player, value, prices, Transaction.Type.QUICK_SELL, Transaction.Result.TRANSACTION_CANCELLED);
+                  return false;
+               } else if (!this.arePricesValid(prices)) {
+                  SendMessage.chatToPlayer(player, Lang.CANNOT_PURCHASE_ITEM.get());
+                  this.callPost(shopItem, player, value, prices, Transaction.Type.QUICK_SELL, Transaction.Result.NEGATIVE_ITEM_PRICE);
                   return false;
                } else {
                   this.plugin.getEcoHandler().deposit(prices, player);

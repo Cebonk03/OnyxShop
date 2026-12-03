@@ -82,26 +82,6 @@ public class DynamicPricingProvider {
    }
 
    private void checkForMaxStockUpdates(Map<String, Integer> stocks) {
-      int value = 2000;
-
-      try {
-         value = Integer.parseInt(ConfigManager.getConfig().getString("config-version", "2.0.0.0").replace(".", ""));
-      } catch (NumberFormatException exception) {
-      }
-
-      if (value == 2024) {
-         try {
-            this.updateOldMaxStocks(stocks);
-            this.maxStock = 250;
-            ConfigManager.getConfig().set("dynamic-pricing.max-stock", 250);
-            ConfigManager.getConfig().set("config-version", "2.0.3.0");
-            ConfigManager.saveConfig();
-         } catch (Exception exception) {
-            SendMessage.errorMessage("Exception while updating maxStock entries with current DynamicPricing");
-            exception.printStackTrace();
-         }
-      }
-
       Set<String> values = new HashSet<>();
 
       for (String text : ConfigManager.getShops()) {
@@ -172,34 +152,6 @@ public class DynamicPricingProvider {
       } catch (SQLException exception) {
          SendMessage.warnMessage("Failed to automatically update dynamic pricing with new maxStock data, resetting dynamic pricing instead...");
          exception.printStackTrace();
-      }
-   }
-
-   private void updateOldMaxStocks(Map<String, Integer> map) throws SQLException {
-      SendMessage.infoMessage("Automatically updating current DynamicPricing from database with new maxStock data...");
-      OnyxShop.getInstance().createFileBackup("database.db");
-      Map itemIds = this.database.loadDynamicPricingStock();
-      Map maxStocksOld = this.getMaxStocksOld(itemIds);
-
-      for (String text : ConfigManager.getShops()) {
-         Map<String, Integer> invertedStocks = this.getInvertedStocks(map, text);
-
-         for (String key : invertedStocks.keySet()) {
-            int staticMaxStock = this.getStaticMaxStock(text, key.split("\\.", 2)[1], 0);
-            if (staticMaxStock >= 0 && staticMaxStock <= 0) {
-               int value = (Integer)invertedStocks.get(key);
-               if (itemIds.containsKey(key) && maxStocksOld.containsKey(key) && !((Integer)maxStocksOld.get(key)).equals(value)) {
-                  this.database.setDynamicMaxStock(key, value);
-                  double amount = ((Integer)itemIds.get(key)).intValue() * 200.0 / ((Integer)maxStocksOld.get(key)).intValue();
-                  if (amount > 200.0 || amount < 0.0) {
-                     amount = 100.0;
-                  }
-
-                  int value2 = (int)Math.round(value / 200.0 * amount);
-                  this.setDynamicStock(key, Math.max(0, Math.min(value, value2)));
-               }
-            }
-         }
       }
    }
 
@@ -338,6 +290,12 @@ public class DynamicPricingProvider {
    }
 
    public void reloadDisplayCache() {
+      // On SQLite the in-memory prices are authoritative; the database only receives the
+      // periodic save snapshot. Reading it here would roll prices back to the previous save.
+      if (this.cache) {
+         return;
+      }
+
       try {
          this.CASHED_STOCK = new ConcurrentHashMap<>(this.database.loadDynamicPricingStock());
       } catch (SQLException exception) {
@@ -586,42 +544,6 @@ public class DynamicPricingProvider {
       }
 
       return map2;
-   }
-
-   public Map<String, Integer> getMaxStocksOld(Map<String, Integer> map) throws SQLException {
-      HashMap map2 = new HashMap();
-      HashMap map3 = new HashMap();
-      Map map4 = this.database.loadDynamicMaxStocks();
-
-      for (String text : ConfigManager.getShops()) {
-         int staticMaxStock = this.getStaticMaxStock(text, null, 0);
-
-         for (String text2 : this.plugin.getConfigManager().getItemsRaw(text)) {
-            String text3 = text + "." + text2;
-            if (!(this.getItemPriceOld(text, text2) <= 0.0)) {
-               int staticMaxStock2 = this.getStaticMaxStock(text, text2, staticMaxStock);
-               if (staticMaxStock2 > 0) {
-                  if (map4.containsKey(text3) && !((Integer)map4.get(text3)).equals(staticMaxStock2)) {
-                     SendMessage.warnMessage(Lang.DYNAMIC_PRICING_MAX_STOCK_CHANGE.get().replace("%path%", text3).replace("%shop%", text));
-                     map.put(text3, staticMaxStock2 / 2);
-                  }
-
-                  map3.put(text3, staticMaxStock2);
-               } else {
-                  int maxStockForPrice = this.getMaxStockForPrice(this.getItemPriceOld(text, text2));
-                  if (map4.containsKey(text3) && !((Integer)map4.get(text3)).equals(maxStockForPrice)) {
-                     SendMessage.warnMessage(Lang.DYNAMIC_PRICING_PRICE_CHANGE.get().replace("%path%", text3).replace("%shop%", text));
-                     map.put(text3, maxStockForPrice / 2);
-                  }
-
-                  map2.put(text3, maxStockForPrice);
-               }
-            }
-         }
-      }
-
-      map3.putAll(this.reverse(this.sortValues(map2)));
-      return map3;
    }
 
    public void loadReversibleMaxStocks(Map<String, Integer> map) {
@@ -915,7 +837,10 @@ public class DynamicPricingProvider {
       }
 
       private void stop() {
-         this.task.cancel();
+         if (this.task != null) {
+            this.task.cancel();
+            this.task = null;
+         }
       }
    }
 

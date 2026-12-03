@@ -35,7 +35,15 @@ public class PageLayout implements ItemLayout {
 
    @Override
    public List<String> build(Integer value, int value2) {
-      int size = Math.max(9, Math.min((int)Math.ceil((this.softItems.size() + this.staticItems.size()) / 9.0) * 9, value2));
+      // Count alone is not enough: a sparse explicit slot (for example slot 44 on a
+      // six-row page) needs a page large enough to contain it, or the static item is
+      // reported as out of range and disappears.
+      int highestSlot = this.softItems.size() + this.staticItems.size();
+      for (Integer slot : this.staticItems.keySet()) {
+         highestSlot = Math.max(highestSlot, slot + 1);
+      }
+
+      int size = Math.max(9, Math.min((int)Math.ceil(highestSlot / 9.0) * 9, value2));
       int value3 = value == null ? size : value - (OnyxShop.getInstance().navBar.isEnabled(this.section) ? 9 : 0);
       ArrayList values = new ArrayList();
 
@@ -48,7 +56,7 @@ public class PageLayout implements ItemLayout {
       Collections.sort(values2);
 
       for (Integer value4 : values2) {
-         if (value4 <= value3) {
+         if (value4 < value3) {
             while (values.size() < value4) {
                values.add(null);
             }

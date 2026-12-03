@@ -40,6 +40,7 @@ import com.onyxshop.objects.shops.ShopType;
 import com.onyxshop.util.TimeUtils;
 import org.bukkit.entity.Player;
 import org.quartz.CronScheduleBuilder;
+import org.quartz.CronTrigger;
 import org.quartz.JobBuilder;
 import org.quartz.JobDataMap;
 import org.quartz.JobDetail;
@@ -101,6 +102,13 @@ public class LimitedSellProvider {
    }
 
    private void reloadRestockTimers() {
+      // Rebuild from the current config. Reusing the old map kept Quartz jobs whose frequency
+      // was removed (or whose mode changed) alive with stale job data, and re-persisted them.
+      for (ScheduleManager.Item item : this.restockSchedulers.keySet()) {
+         this.plugin.getScheduleManager().deleteJob(item.getItemPath() + "_JOB", "ONYX_RESTOCK_ITEM_LIMIT");
+      }
+
+      this.restockSchedulers = new ConcurrentHashMap<>();
       int restockTime = this.loadRestockTimers(this.restockSchedulers);
       if (restockTime != 0) {
          SendMessage.infoMessage("Successfully reloaded " + restockTime + " sell limit restock cron schedulers");
@@ -152,7 +160,8 @@ public class LimitedSellProvider {
                   );
                   counter.incrementAndGet();
                } catch (RuntimeException exception) {
-                  SendMessage.warnMessage("Invalid cron expression format with reason: '" + exception.getCause().getMessage());
+                  Throwable cause = exception.getCause() != null ? exception.getCause() : exception;
+                  SendMessage.warnMessage("Invalid cron expression format with reason: '" + cause.getMessage() + "'");
                   SendMessage.errorItemShops(key);
                } catch (SchedulerException exception) {
                   SendMessage.warnMessage("A unknown error occurred while creating a new cron schedule");
@@ -199,16 +208,34 @@ public class LimitedSellProvider {
          .withIdentity(item.getItemPath() + "_TRIGGER", "ONYX_RESTOCK_ITEM_LIMIT")
          .withSchedule(CronScheduleBuilder.cronSchedule(text))
          .build();
+      Date next;
       if (!this.restockSchedulers.containsKey(item)) {
-         this.plugin.getScheduleManager().schedule(jobDetail, trigger);
-         if (trigger.getNextFireTime() == null) {
-            SendMessage.warnMessage("Failed to schedule cron expression as it will never fire again, for item " + item + " and schedule " + text);
-            SendMessage.errorShops(item.section, item.path);
-            return null;
+         next = this.plugin.getScheduleManager().schedule(jobDetail, trigger);
+      } else {
+         // A /shop reload used to pass over the already-known key without touching Quartz, so
+         // an edited cron expression kept firing on the old schedule until the next restart.
+         Trigger existing = this.plugin.getScheduleManager().getJob(trigger.getKey());
+         if (existing == null) {
+            next = this.plugin.getScheduleManager().schedule(jobDetail, trigger);
+         } else if (existing instanceof CronTrigger
+            && !((CronTrigger)existing).getCronExpression().equals(((CronTrigger)trigger).getCronExpression())) {
+            next = this.plugin.getScheduleManager().reschedule(trigger.getKey(), trigger);
+            if (next == null) {
+               next = this.plugin.getScheduleManager().schedule(jobDetail, trigger);
+            }
+         } else {
+            // The newly built trigger was never scheduled, so its next-fire time is null.
+            next = existing.getNextFireTime();
          }
       }
 
-      return trigger.getNextFireTime();
+      if (next == null) {
+         SendMessage.warnMessage("Failed to schedule cron expression as it will never fire again, for item " + item + " and schedule " + text);
+         SendMessage.errorShops(item.section, item.path);
+         return null;
+      }
+
+      return next;
    }
 
    private Map<ScheduleManager.Item, Long> getCachedSchedulers() {
@@ -249,6 +276,12 @@ public class LimitedSellProvider {
    }
 
    public void reloadDisplayCache() {
+      // On SQLite the in-memory maps are authoritative and are written through the async
+      // batch writer; a database read can still miss queued decrements and restore spent limits.
+      if (this.cache) {
+         return;
+      }
+
       this.refreshLimitCache();
    }
 
@@ -297,9 +330,10 @@ public class LimitedSellProvider {
                      SendMessage.logDebugMessage(Lang.PLAYER_SELL_LIMIT_CHANGE.get().replace("%path%", key));
                      this.database.setOriginalLimit(key, playerSellLimit);
                      this.database.setPlayerSellLimit(key, playerSellLimit);
-                     if (this.cache || this.plugin.displayCache) {
+                     Map<UUID, Integer> cached = this.CASHED_PLAYER_LIMITS.get(key);
+                     if ((this.cache || this.plugin.displayCache) && cached != null) {
                         Map<UUID, Integer> map = new ConcurrentHashMap<>();
-                        this.CASHED_PLAYER_LIMITS.get(key).keySet().forEach(entry -> map.put(entry, playerSellLimit));
+                        cached.keySet().forEach(entry -> map.put(entry, playerSellLimit));
                         this.CASHED_PLAYER_LIMITS.put(key, map);
                      }
                   }
@@ -549,6 +583,10 @@ public class LimitedSellProvider {
    }
 
    public void restockItem(String itemId, int restockTime, long value) {
+      if (ConfigManager.getShop(itemId.split("\\.")[0]) == null) {
+         return;
+      }
+
       ScheduleManager.Item item = new ScheduleManager.Item(itemId, restockTime);
       this.restockSchedulers.put(item, value);
       if (this.cache) {
@@ -588,6 +626,10 @@ public class LimitedSellProvider {
    }
 
    public void sellItems(ShopItem shopItem, UUID uniqueId, int value, boolean flag) {
+      if (value < 0) {
+         return;
+      }
+
       synchronized (this.LIMIT_LOCK) {
          if (shopItem.getLimitedSellMode() == 2) {
             this.setPlayerLimit(uniqueId, shopItem.getItemPath(), Math.max(0, this.getCashedPlayerLimit(shopItem.getItemPath(), uniqueId, false) - value));
@@ -604,32 +646,30 @@ public class LimitedSellProvider {
    }
 
    public int sellItemsSafe(ShopItem shopItem, UUID uniqueId, int value, boolean flag) {
-      int value2 = -5;
+      if (value < 0) {
+         return 0;
+      }
+
       synchronized (this.LIMIT_LOCK) {
          if (shopItem.getLimitedSellMode() == 2) {
-            value2 = this.getCashedPlayerLimit(shopItem.getItemPath(), uniqueId, false);
-            if (value2 < value) {
-               value = value2;
-            }
-
-            this.setPlayerLimit(uniqueId, shopItem.getItemPath(), value2 - value);
+            int remaining = this.getCashedPlayerLimit(shopItem.getItemPath(), uniqueId, false);
+            value = Math.min(value, remaining);
+            this.setPlayerLimit(uniqueId, shopItem.getItemPath(), remaining - value);
             if (flag) {
                this.getPlayerLimit(uniqueId, shopItem.getItemPath());
             }
          } else if (shopItem.getLimitedSellMode() == 1) {
-            value2 = this.getCashedGlobalLimit(shopItem.getItemPath(), false);
-            if (value2 < value) {
-               value = value2;
-            }
-
-            this.setItemLimit(shopItem.getItemPath(), value2 - value);
+            int remaining = this.getCashedGlobalLimit(shopItem.getItemPath(), false);
+            value = Math.min(value, remaining);
+            this.setItemLimit(shopItem.getItemPath(), remaining - value);
             if (flag) {
                this.getSellLimit(shopItem.getItemPath());
             }
          }
       }
 
-      return value2;
+      // Return the amount actually charged to the limit. Unlimited mode (0) returns the request.
+      return value;
    }
 
    public void resetItemLinit(String itemId, String text, UUID uniqueId, int value) {
@@ -821,9 +861,17 @@ public class LimitedSellProvider {
       }
 
       try {
-         return this.database.getPlayerSellLimit(uniqueId, itemId);
+         // A missing row is the normal state for a first-time seller: their remaining limit
+         // is the configured one. It must not be confused with an exhausted limit (0), which
+         // is what routed new players into the restock sentinel and blocked their first sale.
+         Integer stored = this.database.getPlayerSellLimit(uniqueId, itemId);
+         return stored != null ? stored : this.getPlayerSellLimit(itemId);
       } catch (SQLException exception) {
-         SendMessage.errorMessage("Failed to read stored player sell limit for " + itemId + ": " + exception.getMessage());
+         if (exception.getMessage() != null) {
+            SendMessage.errorMessage("Failed to read stored player sell limit for " + itemId + ": " + exception.getMessage());
+         }
+
+         // A real read failure must fail closed: never hand out a fresh limit from an error path.
          Map<UUID, Integer> limits = this.CASHED_PLAYER_LIMITS.get(itemId);
          return limits != null && limits.containsKey(uniqueId) ? limits.get(uniqueId) : 0;
       }
@@ -853,9 +901,16 @@ public class LimitedSellProvider {
       }
 
       try {
-         return this.database.getSellLimit(lore);
+         // A missing row means the global limit was never written (a newly added item or a
+         // freshly cleared table), so the configured limit is the correct starting value.
+         // A real read failure still fails closed below.
+         Integer stored = this.database.getSellLimit(lore);
+         return stored != null ? stored : this.getGlobalSellLimit(lore);
       } catch (SQLException exception) {
-         SendMessage.errorMessage("Failed to read stored global sell limit for " + lore + ": " + exception.getMessage());
+         if (exception.getMessage() != null) {
+            SendMessage.errorMessage("Failed to read stored global sell limit for " + lore + ": " + exception.getMessage());
+         }
+
          Integer value = this.CASHED_GLOBAL_LIMITS.get(lore);
          return value != null ? value : 0;
       }

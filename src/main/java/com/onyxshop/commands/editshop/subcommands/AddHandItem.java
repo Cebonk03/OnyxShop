@@ -12,6 +12,7 @@ import com.onyxshop.commands.editshop.Methods;
 import com.onyxshop.commands.editshop.SubCommad;
 import com.onyxshop.files.ConfigManager;
 import com.onyxshop.files.Lang;
+import com.onyxshop.methodes.CalculateAmount;
 import com.onyxshop.files.config.Config;
 import com.onyxshop.methodes.SendMessage;
 import com.onyxshop.util.PermissionsCache;
@@ -126,16 +127,17 @@ public class AddHandItem extends SubCommad {
 
    private String getNextAvailablePosition() {
       Config config = ConfigManager.getShop(this.section);
-      if (!config.contains("pages")) {
+      ConfigurationSection pages = config.getConfigurationSection("pages");
+      if (pages == null) {
          return "page1.items.1";
       } else {
-         int size = config.getConfigurationSection("pages").getKeys(false).size();
+         int size = pages.getKeys(false).size();
          if (size == 0) {
             return "page1.items.1";
          } else {
-            LinkedList sectionIds = new LinkedList(config.getConfigurationSection("pages").getKeys(false));
+            LinkedList sectionIds = new LinkedList(pages.getKeys(false));
             String text = (String)sectionIds.get(size - 1);
-            int value = config.getInt("pages." + text + ".gui-rows", 6) * 9 - (this.plugin.navBar.isEnabled(this.section) ? 9 : 0);
+            int value = CalculateAmount.getPageContentSlots(config.getInt("pages." + text + ".gui-rows", 6), this.plugin.navBar.isEnabled(this.section));
             List stringList = ConfigManager.getSection(this.section).getStringList("item-layout");
             if (!stringList.isEmpty()) {
                ArrayList<Boolean> values = new ArrayList<>();
@@ -146,7 +148,7 @@ public class AddHandItem extends SubCommad {
                      SendMessage.errorMessage(
                         "Invalid item layout for " + this.section + " page '" + size + "': Row " + (index + 1) + " contains less or more symbols, expected 9"
                      );
-                     return this.getNextAvailablePositionFromShop(config, text, value, sectionIds.size() + 1);
+                     return this.getNextAvailablePositionFromShop(config, text, value);
                   }
 
                   if (Arrays.stream(values2).anyMatch(element -> !element.equals("0") && !element.equals("1"))) {
@@ -159,26 +161,27 @@ public class AddHandItem extends SubCommad {
                            + (index + 1)
                            + " does not match expected values, expected 0 or 1"
                      );
-                     return this.getNextAvailablePositionFromShop(config, text, value, sectionIds.size() + 1);
+                     return this.getNextAvailablePositionFromShop(config, text, value);
                   }
 
                   Arrays.stream(values2).forEach(entry -> values.add(entry.equals("1")));
                }
 
-               return this.getNextAvailablePositionFromShop(config, text, (int)values.stream().filter(Boolean::booleanValue).count(), sectionIds.size() + 1);
+               return this.getNextAvailablePositionFromShop(config, text, (int)values.stream().filter(Boolean::booleanValue).count());
             } else {
-               return this.getNextAvailablePositionFromShop(config, text, value, sectionIds.size() + 1);
+               return this.getNextAvailablePositionFromShop(config, text, value);
             }
          }
       }
    }
 
-   private String getNextAvailablePositionFromShop(Config config, String shopId, int value, int value2) {
+   private String getNextAvailablePositionFromShop(Config config, String shopId, int value) {
       ConfigurationSection section = config.getConfigurationSection("pages." + shopId + ".items");
       if (section == null) {
-         return "page" + shopId + ".items.1";
+         // addItemToShopsConfig prepends "pages." to this result.
+         return shopId + ".items.1";
       } else if (section.getKeys(false).size() >= value) {
-         return "page" + value2 + ".items.1";
+         return "page" + Methods.getNextPageNumber(config.getConfigurationSection("pages")) + ".items.1";
       } else {
          Set keys = section.getKeys(false);
          int size = keys.size() + 1;

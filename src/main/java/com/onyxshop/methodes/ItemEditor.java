@@ -10,8 +10,10 @@ import java.util.Optional;
 import java.util.Set;
 import com.onyxshop.util.exceptions.ConfigSaveException;
 import com.onyxshop.OnyxShop;
+import com.onyxshop.commands.editshop.Methods;
 import com.onyxshop.files.ConfigManager;
 import com.onyxshop.files.Lang;
+import com.onyxshop.methodes.CalculateAmount;
 import com.onyxshop.files.Translatable;
 import com.onyxshop.files.config.Config;
 import com.onyxshop.inventorys.editor.items.AvailableActions;
@@ -36,6 +38,7 @@ import org.bukkit.Color;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.LeatherArmorMeta;
@@ -802,26 +805,33 @@ public class ItemEditor {
 
    private String getNextAvailablePosition(String text) {
       Config config = ConfigManager.getShop(text);
-      int size = config.getConfigurationSection("pages").getKeys(false).size();
-      if (size == 0) {
+      ConfigurationSection pages = config.getConfigurationSection("pages");
+      if (pages == null || pages.getKeys(false).isEmpty()) {
          return "page1.items.1";
-      } else {
-         LinkedList sectionIds = new LinkedList(config.getConfigurationSection("pages").getKeys(false));
-         String text2 = (String)sectionIds.get(size - 1);
-         int value = config.getInt("pages." + text2 + ".gui-rows", 6) * 9 - (this.plugin.navBar.isEnabled(text) ? 9 : 0);
-         if (config.getConfigurationSection("pages." + text2 + ".items").getKeys(false).size() >= value) {
-            return "page" + (sectionIds.size() + 1) + ".items.1";
-         } else {
-            Set keys = config.getConfigurationSection("pages." + text2 + ".items").getKeys(false);
-            int value2 = keys.size() + 1;
-
-            while (keys.contains(String.valueOf(value2))) {
-               value2++;
-            }
-
-            return text2 + ".items." + value2;
-         }
       }
+
+      LinkedList sectionIds = new LinkedList(pages.getKeys(false));
+      String lastPage = (String)sectionIds.get(sectionIds.size() - 1);
+      int value = CalculateAmount.getPageContentSlots(
+         config.getInt("pages." + lastPage + ".gui-rows", 6), this.plugin.navBar.isEnabled(text)
+      );
+      ConfigurationSection pageItems = config.getConfigurationSection("pages." + lastPage + ".items");
+      if (pageItems == null) {
+         return lastPage + ".items.1";
+      }
+
+      if (pageItems.getKeys(false).size() >= value) {
+         return "page" + Methods.getNextPageNumber(pages) + ".items.1";
+      }
+
+      Set keys = pageItems.getKeys(false);
+      int value2 = keys.size() + 1;
+
+      while (keys.contains(String.valueOf(value2))) {
+         value2++;
+      }
+
+      return lastPage + ".items." + value2;
    }
 
    public void openItemEditorCreateItem(Player player, ShopItem shopItem, String itemId, Double amount, Double amount2) {

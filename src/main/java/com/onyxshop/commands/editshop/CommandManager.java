@@ -16,9 +16,7 @@ import com.onyxshop.commands.editshop.subcommands.EditItem;
 import com.onyxshop.commands.editshop.subcommands.EditSection;
 import com.onyxshop.commands.editshop.subcommands.GlobalSell;
 import com.onyxshop.commands.editshop.subcommands.GlobalStock;
-import com.onyxshop.commands.editshop.subcommands.Import;
 import com.onyxshop.commands.editshop.subcommands.InstallLayout;
-import com.onyxshop.commands.editshop.subcommands.Migrate;
 import com.onyxshop.commands.editshop.subcommands.Modifiers;
 import com.onyxshop.commands.editshop.subcommands.PlayerSell;
 import com.onyxshop.commands.editshop.subcommands.PlayerStock;
@@ -57,8 +55,6 @@ public class CommandManager extends PluginCommands {
       this.subCommands.add(new EditItem(plugin, methods));
       this.subCommands.add(new DeleteItem(plugin, methods));
       this.subCommands.add(new AddHandItem(plugin, methods));
-      this.subCommands.add(new Import(plugin, methods));
-      this.subCommands.add(new Migrate(plugin, methods));
       this.subCommands.add(new AddSection(plugin, methods));
       this.subCommands.add(new EditSection(plugin, methods));
       this.subCommands.add(new DeleteSection(plugin, methods));

@@ -10,7 +10,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.TreeSet;
 import java.util.stream.Collectors;
 import com.onyxshop.OnyxShop;
 import com.onyxshop.files.ConfigManager;
@@ -356,7 +355,7 @@ public class ShopCategory implements ShopSection {
          try {
             int page = Integer.parseInt(ConfigManager.getShop(this.section).getString("pages." + text + ".gui-rows"));
             if (page >= 1 && page <= 6) {
-               return page * 9;
+               return CalculateAmount.getScreenSlots(page, this.plugin.navBar.isEnabled(this.section));
             }
 
             SendMessage.warnMessage("Inventory size for page '" + text + "' from shop '" + this.section + "' has to be in range from 1-6, using default...");
@@ -497,7 +496,6 @@ public class ShopCategory implements ShopSection {
             if (displayItem instanceof ShopItem) {
                return this.updateLore(pageIndex, (ShopItem)displayItem, value2, player, flag, flag2, flag3, flag4, flag5, flag6, flag7, flag8, flag9, value);
             } else if (!(displayItem instanceof ActionItem)) {
-               System.out.println(value2.getType() + " - " + key);
                return (ItemStack)value2;
             } else {
                return this.updateLore((ActionItem)displayItem, value2, player, flag || flag2, false, flag8, value);
@@ -622,17 +620,15 @@ public class ShopCategory implements ShopSection {
       ShopItem shopItem = new ShopItem(this.plugin, this, itemId.split("\\.", 2)[1]);
       this.displayItems.put(itemId, shopItem);
       this.itemLocs.add(shopItem.itemLoc);
-      String text = this.pages.get(this.pages.size() - 1);
-      int pageSize = this.getPageSize(text);
       ShopPageItems shopPageItems = this.shopPages.get(this.shopPages.size());
-      int value = new TreeSet<>(shopPageItems.getItems().keySet()).last() + 1;
-      if (value <= pageSize) {
+      if (shopPageItems.getItemOrder().contains(null)) {
+         // The page still has a free content slot; addItem() picks the first one. This also
+         // avoids reading the last occupied index of a page that has no items yet.
          shopPageItems.addItem(shopItem.itemLoc);
          shopPageItems.setItem(shopItem.itemLoc, shopItem.getShopItem());
       } else {
-         LinkedHashMap map = new LinkedHashMap();
-         map.put(1, shopItem.getShopItem());
-         new ShopPageItems(map, Collections.singletonList(shopItem.itemLoc), this.section, 18);
+         // A full page's replacement page is created in the shop config by the editor command;
+         // it becomes visible after the shop reload that the command asks the user to run.
       }
 
       if (this.plugin.dynamicPricing) {

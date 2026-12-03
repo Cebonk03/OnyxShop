@@ -58,7 +58,10 @@ public class EnchantCostProvider {
    }
 
    public double getEnchantAddition(ItemStack itemStack, ItemStack itemStack2, double amount) {
-      if (this.costs.isEmpty()) {
+      // Zero-quantity clones must never earn a flat enchant bonus. Do not test `amount` here:
+      // it is the price, and a genuinely free base item may still be intended to sell its
+      // flat enchant cost.
+      if (itemStack == null || itemStack.getAmount() <= 0 || this.costs.isEmpty()) {
          return 0.0;
       } else {
          Map<String, Integer> enchantLevels = this.getEnchantLevels(itemStack2);

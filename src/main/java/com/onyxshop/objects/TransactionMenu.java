@@ -253,6 +253,10 @@ public class TransactionMenu extends ShopInventory {
          double amount = 0.0;
 
          for (int index = 0; index < 36; index++) {
+            if (value <= 0) {
+               break;
+            }
+
             ItemStack itemStack = this.player.getInventory().getItem(index);
             if (itemStack != null && !itemStack.getType().equals(Material.AIR) && this.shopItem.match(itemStack)) {
                if (value < itemStack.getAmount()) {
@@ -306,6 +310,10 @@ public class TransactionMenu extends ShopInventory {
          HashMap<EcoType, Double> map = new HashMap<>();
 
          for (int index = 0; index < 36; index++) {
+            if (value <= 0) {
+               break;
+            }
+
             ItemStack itemStack = this.player.getInventory().getItem(index);
             if (itemStack != null && !itemStack.getType().equals(Material.AIR) && this.shopItem.match(itemStack)) {
                if (value < itemStack.getAmount()) {

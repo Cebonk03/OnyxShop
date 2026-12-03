@@ -92,7 +92,6 @@ public class MySQL implements Database {
          this.pool.setMaximumPoolSize(ConfigManager.getConfig().getInt("mysql.pool.maximum-pool-size"));
          this.pool.setMinimumIdle(ConfigManager.getConfig().getInt("mysql.pool.minimum-idle"));
          this.createTables();
-         this.alterOriginalLimitColumn();
          return true;
       } catch (Exception exception) {
          SendMessage.warnMessage("Failed to create a connection to the MySQL database");
@@ -179,49 +178,6 @@ public class MySQL implements Database {
          }
       } catch (SQLException exception) {
          exception.printStackTrace();
-      }
-   }
-
-   public void alterOriginalLimitColumn() {
-      try {
-         Connection connection = this.pool.getConnection();
-
-         try {
-            Statement statement = connection.createStatement();
-
-            try {
-               statement.executeUpdate("ALTER TABLE " + this.originalLimits + " DROP COLUMN restock;");
-            } catch (Throwable exception) {
-               if (statement != null) {
-                  try {
-                     statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
-                  }
-               }
-
-               throw exception;
-            }
-
-            if (statement != null) {
-               statement.close();
-            }
-         } catch (Throwable exception) {
-            if (connection != null) {
-               try {
-                  connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
-               }
-            }
-
-            throw exception;
-         }
-
-         if (connection != null) {
-            connection.close();
-         }
-      } catch (SQLException exception) {
       }
    }
 
@@ -542,145 +498,6 @@ public class MySQL implements Database {
             + " non existing item entries from database"
       );
       SendMessage.logDebugMessage("Database successfully cleaned from expired item entries");
-   }
-
-   public void migrateV4toV5() throws SQLException {
-      long startTime = System.currentTimeMillis();
-      OnyxShop plugin = OnyxShop.getInstance();
-      HashMap map = new HashMap();
-      SendMessage.infoMessage("Loading original stocks from database...");
-      Map<String, Integer> originalStocks = this.getOriginalStocks();
-      SendMessage.infoMessage("Loading global stock from database...");
-      Map<String, SimplePair<Integer, Long>> globalStock = this.getGlobalStock();
-      SendMessage.infoMessage("Loading player stock from database...");
-      Map<String, Map<String, SimplePair<Integer, Long>>> playerStock = this.getPlayerStock();
-      SendMessage.infoMessage("Loading original sell limits from database...");
-      Map<String, Integer> originalLimits = this.getOriginalLimits();
-      SendMessage.infoMessage("Loading global sell limits from database...");
-      Map<String, SimplePair<Integer, Long>> globalSellLimits = this.getGlobalSellLimits();
-      SendMessage.infoMessage("Loading player sell limits from database...");
-      Map<String, Map<String, SimplePair<Integer, Long>>> playerSellLimits = this.getPlayerSellLimits();
-      SendMessage.infoMessage("Started migration of loaded data...");
-      Connection connection = this.pool.getConnection();
-
-      try {
-         Statement statement = connection.createStatement();
-
-         try {
-            statement.executeUpdate("DROP TABLE " + this.dynamicStock + ";");
-            statement.executeUpdate("DROP TABLE " + this.maxStocks + ";");
-            plugin.getLimitedStockProvider().emptyCache();
-            statement.executeUpdate("DROP TABLE " + this.originalStock + ";");
-            statement.executeUpdate("DROP TABLE " + this.playerstock + ";");
-            statement.executeUpdate("DROP TABLE " + this.itemstock + ";");
-            plugin.getLimitedSellProvider().emptyCache();
-            statement.executeUpdate("DROP TABLE " + this.originalLimits + ";");
-            statement.executeUpdate("DROP TABLE " + this.playerSellLimits + ";");
-            statement.executeUpdate("DROP TABLE " + this.sellLimits + ";");
-         } catch (Throwable exception) {
-            if (statement != null) {
-               try {
-                  statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
-               }
-            }
-
-            throw exception;
-         }
-
-         if (statement != null) {
-            statement.close();
-         }
-      } catch (Throwable exception) {
-         if (connection != null) {
-            try {
-               connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
-            }
-         }
-
-         throw exception;
-      }
-
-      if (connection != null) {
-         connection.close();
-      }
-
-      this.createTables();
-
-      for (Entry entry : originalStocks.entrySet()) {
-         String newItem = this.getNewItem(map, plugin, (String)entry.getKey());
-         if (newItem != null) {
-            this.setOriginalStock(newItem, (Integer)entry.getValue());
-         }
-      }
-
-      for (Entry entry : globalStock.entrySet()) {
-         String newItem = this.getNewItem(map, plugin, (String)entry.getKey());
-         if (newItem != null) {
-            this.setGlobalStock(newItem, (SimplePair<Integer, Long>)entry.getValue());
-         }
-      }
-
-      for (Entry entry : playerStock.entrySet()) {
-         String newItem = this.getNewItem(map, plugin, (String)entry.getKey());
-         if (newItem != null) {
-            this.setPlayerStock(newItem, (Map<String, SimplePair<Integer, Long>>)entry.getValue());
-         }
-      }
-
-      for (Entry entry : originalLimits.entrySet()) {
-         String newItem = this.getNewItem(map, plugin, (String)entry.getKey());
-         if (newItem != null) {
-            this.setOriginalLimit(newItem, (Integer)entry.getValue());
-         }
-      }
-
-      for (Entry entry : globalSellLimits.entrySet()) {
-         String newItem = this.getNewItem(map, plugin, (String)entry.getKey());
-         if (newItem != null) {
-            this.setGlobalLimit(newItem, (SimplePair<Integer, Long>)entry.getValue());
-         }
-      }
-
-      for (Entry entry : playerSellLimits.entrySet()) {
-         String newItem = this.getNewItem(map, plugin, (String)entry.getKey());
-         if (newItem != null) {
-            this.setPlayerLimit(newItem, (Map<String, SimplePair<Integer, Long>>)entry.getValue());
-         }
-      }
-
-      SendMessage.infoMessage("Successfully migrated loaded data into the database in " + (System.currentTimeMillis() - startTime) + "ms");
-   }
-
-   private String getNewItem(Map<String, String> itemIds, OnyxShop plugin, String shopId) {
-      String text = (String)itemIds.get(shopId);
-      if (text != null) {
-         return text;
-      } else {
-         String[] values = shopId.split("\\.");
-         if (values.length != 2) {
-            if (values.length == 4) {
-               return null;
-            } else {
-               SendMessage.logDebugMessage("Invalid item format '" + shopId + "', skipping...");
-               return null;
-            }
-         } else {
-            String text2 = values[0];
-            String text3 = values[1];
-            text = plugin.getConfigManager().getItemsRaw(text2).stream().filter(element -> element.split("\\.")[2].equalsIgnoreCase(text3)).findFirst().orElse(null);
-            if (text == null) {
-               SendMessage.logDebugMessage("Failed to migrate item '" + shopId + "' to new format because it does not exist, skipping...");
-            }
-
-            text = text2 + "." + text;
-            itemIds.put(shopId, text);
-            return text;
-         }
-      }
    }
 
    @Override
@@ -1643,17 +1460,18 @@ public class MySQL implements Database {
    }
 
    @Override
-   public int getItemStock(String itemId) throws SQLException {
+   public Integer getItemStock(String itemId) throws SQLException {
       Connection connection = this.pool.getConnection();
 
-      int stock;
+      Integer stock = null;
       try {
          Statement statement = connection.createStatement();
 
          try {
             ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.itemstock + " WHERE item = '" + itemId + "';");
-            resultSet.next();
-            stock = resultSet.getInt("amount");
+            if (resultSet.next()) {
+               stock = resultSet.getInt("amount");
+            }
          } catch (Throwable exception) {
             if (statement != null) {
                try {
@@ -2334,17 +2152,18 @@ public class MySQL implements Database {
    }
 
    @Override
-   public int getPlayerStockAmount(UUID playerId, String itemId) throws SQLException {
+   public Integer getPlayerStockAmount(UUID playerId, String itemId) throws SQLException {
       Connection connection = this.pool.getConnection();
 
-      int amount;
+      Integer amount = null;
       try {
          Statement statement = connection.createStatement();
 
          try {
             ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.playerstock + " WHERE item = '" + itemId + "' AND uuid = '" + playerId + "';");
-            resultSet.next();
-            amount = resultSet.getInt("amount");
+            if (resultSet.next()) {
+               amount = resultSet.getInt("amount");
+            }
          } catch (Throwable exception) {
             if (statement != null) {
                try {
@@ -2964,17 +2783,18 @@ public class MySQL implements Database {
    }
 
    @Override
-   public int getSellLimit(String text) throws SQLException {
+   public Integer getSellLimit(String text) throws SQLException {
       Connection connection = this.pool.getConnection();
 
-      int limit;
+      Integer limit = null;
       try {
          Statement statement = connection.createStatement();
 
          try {
             ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.sellLimits + " WHERE item = '" + text + "';");
-            resultSet.next();
-            limit = resultSet.getInt("amount");
+            if (resultSet.next()) {
+               limit = resultSet.getInt("amount");
+            }
          } catch (Throwable exception) {
             if (statement != null) {
                try {
@@ -3392,17 +3212,18 @@ public class MySQL implements Database {
    }
 
    @Override
-   public int getPlayerSellLimit(UUID playerId, String text) throws SQLException {
+   public Integer getPlayerSellLimit(UUID playerId, String text) throws SQLException {
       Connection connection = this.pool.getConnection();
 
-      int limit;
+      Integer limit = null;
       try {
          Statement statement = connection.createStatement();
 
          try {
             ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.playerSellLimits + " WHERE item = '" + text + "' AND uuid = '" + playerId + "';");
-            resultSet.next();
-            limit = resultSet.getInt("amount");
+            if (resultSet.next()) {
+               limit = resultSet.getInt("amount");
+            }
          } catch (Throwable exception) {
             if (statement != null) {
                try {

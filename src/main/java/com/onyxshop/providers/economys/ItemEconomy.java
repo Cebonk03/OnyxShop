@@ -154,10 +154,16 @@ public class ItemEconomy implements EconomyProvider, DelayedItemProvider {
    @Override
    public boolean withdrawBalance(OfflinePlayer offlinePlayer, double balance) {
       int value = (int)Math.round(balance);
+      if (value <= 0) {
+         return true;
+      }
+
+      HashMap<Integer, ItemStack> snapshot = new HashMap<>();
       try {
          for (int index = 0; index < 36; index++) {
             ItemStack itemStack = ((Player)offlinePlayer).getInventory().getItem(index);
             if (itemStack != null && !itemStack.getType().equals(Material.AIR) && this.equals(itemStack)) {
+               snapshot.putIfAbsent(index, new ItemStack(itemStack));
                if (itemStack.getAmount() > value) {
                   itemStack.setAmount(itemStack.getAmount() - value);
                   value = 0;
@@ -168,13 +174,20 @@ public class ItemEconomy implements EconomyProvider, DelayedItemProvider {
                ((Player)offlinePlayer).getInventory().clear(index);
             }
          }
+
+         if (value > 0) {
+            // The caller may not have pre-checked the balance. Restore every touched slot so a
+            // failed withdrawal cannot consume part of the item currency for free.
+            snapshot.forEach((index, itemStack) -> ((Player)offlinePlayer).getInventory().setItem(index, itemStack));
+            return false;
+         }
       } catch (ClassCastException exception) {
          SendMessage.warnMessage("Error occurred while withdrawing item economy from " + offlinePlayer.getName());
          exception.printStackTrace();
          return false;
       }
 
-      return value <= 0;
+      return true;
    }
 
    private boolean equals(ItemStack itemStack) {

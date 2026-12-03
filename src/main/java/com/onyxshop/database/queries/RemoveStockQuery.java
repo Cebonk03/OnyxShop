@@ -7,7 +7,7 @@ public class RemoveStockQuery implements Query {
    private final String section;
 
    public RemoveStockQuery(String itemId) {
-      this.section = itemId == null ? "%" : "%" + itemId + "%";
+      this.section = SQLQueries.sectionPattern(itemId);
    }
 
    @Override

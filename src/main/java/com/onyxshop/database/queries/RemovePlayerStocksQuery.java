@@ -7,7 +7,7 @@ public class RemovePlayerStocksQuery implements Query {
    private final String section;
 
    public RemovePlayerStocksQuery(String section) {
-      this.section = section == null ? "%" : "%" + section + "%";
+      this.section = SQLQueries.sectionPattern(section);
    }
 
    @Override

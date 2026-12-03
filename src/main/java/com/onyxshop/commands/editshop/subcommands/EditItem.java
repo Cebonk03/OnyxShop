@@ -547,8 +547,15 @@ public class EditItem extends SubCommad {
                      return false;
                   }
 
-                  if (this.key.equals("stack-size") && !this.plugin.allowIllegalStacks) {
-                     if ((Integer)this.value < material.getMaxStackSize()) {
+                  if (this.key.equals("stack-size")) {
+                     // A zero/negative stack size makes ShopItem divide prices by zero later, so
+                     // it is never valid. The vanilla cap only applies when illegal stacks are off.
+                     if ((Integer)this.value < 1) {
+                        SendMessage.warnMessage(value, Lang.NO_VALID_AMOUNT.get());
+                        return false;
+                     }
+
+                     if (!this.plugin.allowIllegalStacks && (Integer)this.value > material.getMaxStackSize()) {
                         SendMessage.warnMessage(
                            value,
                            ChatColor.RED
@@ -556,6 +563,7 @@ public class EditItem extends SubCommad {
                                  .replace("%material%", material.toString())
                                  .replace("%stack-size%", this.value.toString())
                         );
+                        return false;
                      }
                   } else if (!this.key.equals("min-buy") && !this.key.equals("min-sell")) {
                      if (this.key.equals("max-buy") || this.key.equals("max-sell")) {

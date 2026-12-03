@@ -9,12 +9,23 @@ import com.onyxshop.files.Lang;
 import com.onyxshop.methodes.SendMessage;
 import com.onyxshop.util.XMaterial;
 import org.bukkit.ChatColor;
+import org.bukkit.configuration.ConfigurationSection;
+import org.jetbrains.annotations.Nullable;
 
 public class Methods {
    private final OnyxShop plugin;
 
    public Methods(OnyxShop plugin) {
       this.plugin = plugin;
+   }
+
+   public static int getNextPageNumber(@Nullable ConfigurationSection pages) {
+      int page = 1;
+      while (pages != null && pages.contains("page" + page)) {
+         page++;
+      }
+
+      return page;
    }
 
    public String getSection(Object value, String sectionId) {

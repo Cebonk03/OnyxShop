@@ -62,7 +62,7 @@ public class AddStock extends SubCommad {
                      }
 
                      String sectionId = this.section + "." + this.itemLoc;
-                     this.plugin.getLimitedStockProvider().setItemStock(sectionId, null, 1, this.plugin.getLimitedStockProvider().getItemStock(sectionId) + this.amount);
+                     this.plugin.getLimitedStockProvider().addItemStock(sectionId, this.amount);
                      SendMessage.sendMessage(value, Lang.GLOBALSTOCK_SET_SUCCESSFUL.get().replace("%itemPath%", sectionId));
                   } else {
                      SendMessage.sendMessage(value, this.getSyntax());

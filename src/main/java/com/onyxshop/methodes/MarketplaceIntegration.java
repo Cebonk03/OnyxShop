@@ -93,7 +93,6 @@ public class MarketplaceIntegration {
          "sell-shulker-boxes",
          "banned-gamemodes",
          "override-sell-command",
-         "old-sellall-command",
          "commands",
          "enable-spawnerbreak",
          "enable-spawnerplace",

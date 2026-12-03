@@ -36,12 +36,12 @@ public class AddStock extends SubCommad {
 
    @Override
    public String getDescription() {
-      return Lang.EDITSHOP_SET_PLAYERSTOCK_COMMAND_DESC.get().getLegacy();
+      return Lang.EDITSHOP_ADD_PLAYERSTOCK_COMMAND_DESC.get().getLegacy();
    }
 
    @Override
    public String getSyntax() {
-      return Lang.EDITSHOP_SET_PLAYERSTOCK_COMMAND_SYNTAX.get().getLegacy();
+      return Lang.EDITSHOP_ADD_PLAYERSTOCK_COMMAND_SYNTAX.get().getLegacy();
    }
 
    @Override
@@ -69,10 +69,9 @@ public class AddStock extends SubCommad {
 
                         this.plugin
                            .getLimitedStockProvider()
-                           .setItemStock(
-                              this.section + "." + this.itemLoc,
+                           .addPlayerStock(
                               this.playerName == null ? null : Bukkit.getOfflinePlayer(this.playerName).getUniqueId(),
-                              2,
+                              this.section + "." + this.itemLoc,
                               this.amount
                            );
                         if (this.playerName == null) {

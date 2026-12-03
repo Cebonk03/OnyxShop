@@ -130,6 +130,10 @@ public class PlayerItems {
       ArrayList values = new ArrayList();
 
       for (int index = 0; index < 36; index++) {
+         if (value <= 0) {
+            break;
+         }
+
          ItemStack itemStack = player.getInventory().getItem(index);
          if (itemStack != null && !itemStack.getType().equals(Material.AIR) && shopItem.match(itemStack)) {
             if (value < itemStack.getAmount()) {
@@ -187,11 +191,14 @@ public class PlayerItems {
          }
       }
 
-      if (flag && shopItem.isMaxBuy(value)) {
-         value = shopItem.getMaxBuy();
+      // max-buy is a purchase cap, not only an inventory-capacity cap. The old ternary
+      // returned the raw request whenever dropItemsOnGround was enabled, bypassing max-buy.
+      int result = plugin.dropItemsOnGround ? amount : Math.min(amount, value);
+      if (flag && shopItem.isMaxBuy(result)) {
+         result = shopItem.getMaxBuy();
       }
 
-      return !plugin.dropItemsOnGround ? Math.min(amount, value) : amount;
+      return result;
    }
 
    public static String getRawDisplayName(Material material, ItemMeta itemMeta) {

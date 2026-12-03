@@ -92,7 +92,6 @@ public class PostgreSQL implements Database {
          this.pool.setMaximumPoolSize(ConfigManager.getConfig().getInt("mysql.pool.maximum-pool-size"));
          this.pool.setMinimumIdle(ConfigManager.getConfig().getInt("mysql.pool.minimum-idle"));
          this.createTables();
-         this.alterOriginalLimitColumn();
          return true;
       } catch (Exception exception) {
          SendMessage.warnMessage("Failed to create a connection to the PostgreSQL database");
@@ -179,49 +178,6 @@ public class PostgreSQL implements Database {
          }
       } catch (SQLException exception) {
          exception.printStackTrace();
-      }
-   }
-
-   public void alterOriginalLimitColumn() {
-      try {
-         Connection connection = this.pool.getConnection();
-
-         try {
-            Statement statement = connection.createStatement();
-
-            try {
-               statement.executeUpdate("ALTER TABLE " + this.originalLimits + " DROP COLUMN IF EXISTS restock;");
-            } catch (Throwable exception) {
-               if (statement != null) {
-                  try {
-                     statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
-                  }
-               }
-
-               throw exception;
-            }
-
-            if (statement != null) {
-               statement.close();
-            }
-         } catch (Throwable exception) {
-            if (connection != null) {
-               try {
-                  connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
-               }
-            }
-
-            throw exception;
-         }
-
-         if (connection != null) {
-            connection.close();
-         }
-      } catch (SQLException exception) {
       }
    }
 
@@ -1538,17 +1494,18 @@ public class PostgreSQL implements Database {
    }
 
    @Override
-   public int getItemStock(String itemId) throws SQLException {
+   public Integer getItemStock(String itemId) throws SQLException {
       Connection connection = this.pool.getConnection();
 
-      int stock;
+      Integer stock = null;
       try {
          Statement statement = connection.createStatement();
 
          try {
             ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.itemstock + " WHERE item = '" + itemId + "';");
-            resultSet.next();
-            stock = resultSet.getInt("amount");
+            if (resultSet.next()) {
+               stock = resultSet.getInt("amount");
+            }
          } catch (Throwable exception) {
             if (statement != null) {
                try {
@@ -1994,17 +1951,18 @@ public class PostgreSQL implements Database {
    }
 
    @Override
-   public int getPlayerStockAmount(UUID playerId, String itemId) throws SQLException {
+   public Integer getPlayerStockAmount(UUID playerId, String itemId) throws SQLException {
       Connection connection = this.pool.getConnection();
 
-      int amount;
+      Integer amount = null;
       try {
          Statement statement = connection.createStatement();
 
          try {
             ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.playerstock + " WHERE item = '" + itemId + "' AND uuid = '" + playerId + "';");
-            resultSet.next();
-            amount = resultSet.getInt("amount");
+            if (resultSet.next()) {
+               amount = resultSet.getInt("amount");
+            }
          } catch (Throwable exception) {
             if (statement != null) {
                try {
@@ -2650,17 +2608,18 @@ public class PostgreSQL implements Database {
    }
 
    @Override
-   public int getSellLimit(String text) throws SQLException {
+   public Integer getSellLimit(String text) throws SQLException {
       Connection connection = this.pool.getConnection();
 
-      int limit;
+      Integer limit = null;
       try {
          Statement statement = connection.createStatement();
 
          try {
             ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.sellLimits + " WHERE item = '" + text + "';");
-            resultSet.next();
-            limit = resultSet.getInt("amount");
+            if (resultSet.next()) {
+               limit = resultSet.getInt("amount");
+            }
          } catch (Throwable exception) {
             if (statement != null) {
                try {
@@ -3106,17 +3065,18 @@ public class PostgreSQL implements Database {
    }
 
    @Override
-   public int getPlayerSellLimit(UUID playerId, String text) throws SQLException {
+   public Integer getPlayerSellLimit(UUID playerId, String text) throws SQLException {
       Connection connection = this.pool.getConnection();
 
-      int limit;
+      Integer limit = null;
       try {
          Statement statement = connection.createStatement();
 
          try {
             ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.playerSellLimits + " WHERE item = '" + text + "' AND uuid = '" + playerId + "';");
-            resultSet.next();
-            limit = resultSet.getInt("amount");
+            if (resultSet.next()) {
+               limit = resultSet.getInt("amount");
+            }
          } catch (Throwable exception) {
             if (statement != null) {
                try {

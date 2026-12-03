@@ -685,9 +685,9 @@ public class ShopItem implements DisplayItem {
          : this.sellPrice;
       if (this.dynamicPricing && this.sellPrice > 0.0) {
          double sellPrice = OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, amount, price, value, flag);
-         return this.economy.round(this.getItemSellPrice(sellPrice, itemStack));
+         return this.economy.round(this.getItemSellPrice(sellPrice, this.getPricedStack(itemStack, price)));
       } else {
-         return this.economy.round(this.getItemSellPrice(amount * price, itemStack));
+         return this.economy.round(this.getItemSellPrice(amount * price, this.getPricedStack(itemStack, price)));
       }
    }
 
@@ -739,10 +739,23 @@ public class ShopItem implements DisplayItem {
          : this.sellPrice;
       if (this.dynamicPricing && this.sellPrice > 0.0) {
          double sellPrice = OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, amount, price, value, flag);
-         return this.getPlayerSellPrice(player, this.getItemSellPrice(sellPrice, itemStack));
+         return this.getPlayerSellPrice(player, this.getItemSellPrice(sellPrice, this.getPricedStack(itemStack, price)));
       } else {
-         return this.getPlayerSellPrice(player, this.getItemSellPrice(amount * price, itemStack));
+         return this.getPlayerSellPrice(player, this.getItemSellPrice(amount * price, this.getPricedStack(itemStack, price)));
       }
+   }
+
+   private ItemStack getPricedStack(ItemStack itemStack, int amount) {
+      // Only `amount` items are being sold. The enchantment bonus is computed per item from the
+      // stack size, so pricing the full stack overpays every partial-stack sale. A zero amount
+      // must stay zero; returning the full stack lets a flat enchant cost charge for no items.
+      if (amount >= itemStack.getAmount()) {
+         return itemStack;
+      }
+
+      ItemStack pricedStack = new ItemStack(itemStack);
+      pricedStack.setAmount(Math.max(0, amount));
+      return pricedStack;
    }
 
    public double getSellPriceRaw(int price) {

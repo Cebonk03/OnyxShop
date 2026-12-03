@@ -19,7 +19,16 @@ public class SQLBatchQueue {
    }
 
    public void addToQueue(SQLBatch.Type type, Set<Query> values) {
+      this.enqueue(type, values);
+      this.schedule();
+   }
+
+   /** Enqueues without scheduling, for shutdown flush paths that drain synchronously. */
+   void enqueue(SQLBatch.Type type, Set<Query> values) {
       this.queue.add(new SQLBatchQueue.Batch(type, values));
+   }
+
+   private void schedule() {
       if (this.running.compareAndSet(false, true)) {
          if (this.plugin != null) {
             this.plugin.runTaskAsync(this::execute);
@@ -30,17 +39,9 @@ public class SQLBatchQueue {
    }
 
    public synchronized void drain() {
-      SQLBatchQueue.Batch batch;
-      while ((batch = this.queue.poll()) != null) {
-         try {
-            this.database.executeBatch(batch.type, batch.batch);
-         } catch (Exception exception) {
-            SendMessage.warnMessage("Failed to drain a queued SQL batch:");
-            exception.printStackTrace();
-         }
-      }
-
-      this.running.set(false);
+      // Reuse execute() so the running flag and queue are always reconciled after the final poll.
+      // A batch added between that poll and the flag reset is picked up instead of being stranded.
+      this.execute();
    }
 
    private synchronized void execute() {

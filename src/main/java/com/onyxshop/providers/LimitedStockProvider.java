@@ -7,7 +7,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.Map.Entry;
 import java.util.concurrent.ConcurrentHashMap;
@@ -40,6 +42,7 @@ import com.onyxshop.objects.shops.ShopType;
 import com.onyxshop.util.TimeUtils;
 import org.bukkit.entity.Player;
 import org.quartz.CronScheduleBuilder;
+import org.quartz.CronTrigger;
 import org.quartz.JobBuilder;
 import org.quartz.JobDataMap;
 import org.quartz.JobDetail;
@@ -101,6 +104,13 @@ public class LimitedStockProvider {
    }
 
    private void reloadRestockTimers() {
+      // Rebuild from the current config. Reusing the old map kept Quartz jobs whose frequency
+      // was removed (or whose mode changed) alive with stale job data, and re-persisted them.
+      for (ScheduleManager.Item item : this.restockSchedulers.keySet()) {
+         this.plugin.getScheduleManager().deleteJob(item.getItemPath() + "_JOB", "ONYX_RESTOCK_ITEM_STOCK");
+      }
+
+      this.restockSchedulers = new ConcurrentHashMap<>();
       int restockTime = this.loadRestockTimers(this.restockSchedulers);
       if (restockTime != 0) {
          SendMessage.infoMessage("Successfully reloaded " + restockTime + " item restock cron schedulers");
@@ -152,7 +162,8 @@ public class LimitedStockProvider {
                   );
                   counter.incrementAndGet();
                } catch (RuntimeException exception) {
-                  SendMessage.warnMessage("Invalid cron expression format with reason: '" + exception.getCause().getMessage());
+                  Throwable cause = exception.getCause() != null ? exception.getCause() : exception;
+                  SendMessage.warnMessage("Invalid cron expression format with reason: '" + cause.getMessage() + "'");
                   SendMessage.errorShops(item.section, item.path);
                } catch (SchedulerException exception) {
                   SendMessage.warnMessage("A unknown error occurred while creating a new cron schedule");
@@ -199,16 +210,34 @@ public class LimitedStockProvider {
          .withIdentity(item.getItemPath() + "_TRIGGER", "ONYX_RESTOCK_ITEM_STOCK")
          .withSchedule(CronScheduleBuilder.cronSchedule(text))
          .build();
+      Date next;
       if (!this.restockSchedulers.containsKey(item)) {
-         this.plugin.getScheduleManager().schedule(jobDetail, trigger);
-         if (trigger.getNextFireTime() == null) {
-            SendMessage.warnMessage("Failed to schedule cron expression as it will never fire again, for item " + item + " and schedule " + text);
-            SendMessage.errorShops(item.section, item.path);
-            return null;
+         next = this.plugin.getScheduleManager().schedule(jobDetail, trigger);
+      } else {
+         // A /shop reload used to pass over the already-known key without touching Quartz, so
+         // an edited cron expression kept firing on the old schedule until the next restart.
+         Trigger existing = this.plugin.getScheduleManager().getJob(trigger.getKey());
+         if (existing == null) {
+            next = this.plugin.getScheduleManager().schedule(jobDetail, trigger);
+         } else if (existing instanceof CronTrigger
+            && !((CronTrigger)existing).getCronExpression().equals(((CronTrigger)trigger).getCronExpression())) {
+            next = this.plugin.getScheduleManager().reschedule(trigger.getKey(), trigger);
+            if (next == null) {
+               next = this.plugin.getScheduleManager().schedule(jobDetail, trigger);
+            }
+         } else {
+            // The newly built trigger was never scheduled, so its next-fire time is null.
+            next = existing.getNextFireTime();
          }
       }
 
-      return trigger.getNextFireTime();
+      if (next == null) {
+         SendMessage.warnMessage("Failed to schedule cron expression as it will never fire again, for item " + item + " and schedule " + text);
+         SendMessage.errorShops(item.section, item.path);
+         return null;
+      }
+
+      return next;
    }
 
    private Map<ScheduleManager.Item, Long> getCachedSchedulers() {
@@ -249,6 +278,13 @@ public class LimitedStockProvider {
    }
 
    public void reloadDisplayCache() {
+      // On SQLite the in-memory maps are authoritative: every mutation updates them first and
+      // queues the SQL write on the async batch writer. Reloading from the database here can
+      // read rows that are still queued and resurrect sold stock or spent limits.
+      if (this.cache) {
+         return;
+      }
+
       this.refreshStockCache();
    }
 
@@ -297,9 +333,10 @@ public class LimitedStockProvider {
                      SendMessage.logDebugMessage(Lang.PLAYER_ITEM_STOCK_CHANGE.get().replace("%path%", key));
                      this.database.setOriginalStock(key, playerStock);
                      this.database.setPlayerStockAmount(key, playerStock);
-                     if (this.cache || this.plugin.displayCache) {
+                     Map<UUID, Integer> cached = this.CASHED_PLAYER_STOCK.get(key);
+                     if ((this.cache || this.plugin.displayCache) && cached != null) {
                         Map<UUID, Integer> map = new ConcurrentHashMap<>();
-                        this.CASHED_PLAYER_STOCK.get(key).keySet().forEach(entry -> map.put(entry, playerStock));
+                        cached.keySet().forEach(entry -> map.put(entry, playerStock));
                         this.CASHED_PLAYER_STOCK.put(key, map);
                      }
                   }
@@ -596,31 +633,59 @@ public class LimitedStockProvider {
       }
    }
 
-   public int buyItemsSafe(ShopItem shopItem, UUID uniqueId, int value) {
-      int value2 = -5;
+   /**
+    * Atomically checks and reserves up to {@code value} units. Returns the number actually
+    * reserved (possibly 0), so a caller that lost a concurrent race can refund instead of
+    * delivering goods the shop no longer has.
+    */
+   public int reserveStock(ShopItem shopItem, UUID uniqueId, int value) {
+      if (value <= 0 || shopItem.getLimitedStockMode() == 0) {
+         return Math.max(0, value);
+      }
+
+      int reserved = 0;
       if (shopItem.getLimitedStockMode() == 2) {
          synchronized (this.STOCK_LOCK) {
-            value2 = this.getCashedPlayerStock(shopItem.getItemPath(), uniqueId, false);
-            if (value2 < value) {
-               value = value2;
-            }
-
-            this.updateCachedPlayerStock(uniqueId, shopItem.getItemPath(), value2 - value);
-            this.persistPlayerStock(uniqueId, shopItem.getItemPath(), value2 - value);
+            int remaining = Math.max(this.getCashedPlayerStock(shopItem.getItemPath(), uniqueId, false), 0);
+            reserved = Math.min(remaining, value);
+            this.updateCachedPlayerStock(uniqueId, shopItem.getItemPath(), remaining - reserved);
+            this.persistPlayerStock(uniqueId, shopItem.getItemPath(), remaining - reserved);
          }
       } else if (shopItem.getLimitedStockMode() == 1) {
          synchronized (this.STOCK_LOCK) {
-            value2 = this.getCashedGlobalStock(shopItem.getItemPath(), false);
-            if (value2 < value) {
-               value = value2;
-            }
-
-            this.updateCachedGlobalStock(shopItem.getItemPath(), value2 - value);
-            this.persistItemStock(shopItem.getItemPath(), value2 - value);
+            int remaining = Math.max(this.getCashedGlobalStock(shopItem.getItemPath(), false), 0);
+            reserved = Math.min(remaining, value);
+            this.updateCachedGlobalStock(shopItem.getItemPath(), remaining - reserved);
+            this.persistItemStock(shopItem.getItemPath(), remaining - reserved);
          }
       }
 
-      return value2;
+      return reserved;
+   }
+
+   public int buyItemsSafe(ShopItem shopItem, UUID uniqueId, int value) {
+      if (value < 0) {
+         return 0;
+      }
+
+      if (shopItem.getLimitedStockMode() == 2) {
+         synchronized (this.STOCK_LOCK) {
+            int remaining = this.getCashedPlayerStock(shopItem.getItemPath(), uniqueId, false);
+            value = Math.min(value, remaining);
+            this.updateCachedPlayerStock(uniqueId, shopItem.getItemPath(), remaining - value);
+            this.persistPlayerStock(uniqueId, shopItem.getItemPath(), remaining - value);
+         }
+      } else if (shopItem.getLimitedStockMode() == 1) {
+         synchronized (this.STOCK_LOCK) {
+            int remaining = this.getCashedGlobalStock(shopItem.getItemPath(), false);
+            value = Math.min(value, remaining);
+            this.updateCachedGlobalStock(shopItem.getItemPath(), remaining - value);
+            this.persistItemStock(shopItem.getItemPath(), remaining - value);
+         }
+      }
+
+      // Return the amount actually removed from stock. Unlimited mode (0) returns the request.
+      return value;
    }
 
    public void resetItemStock(String section, String itemLoc, UUID playerId, int mode) {
@@ -761,6 +826,57 @@ public class LimitedStockProvider {
       }
    }
 
+   /**
+    * Adds {@code value} to a player's remaining stock. A null player means every player that
+    * already has a stock record for the item (existing rows/cache entries); players without a
+    * record keep starting from the configured stock the next time they buy.
+    */
+   public int addPlayerStock(UUID playerId, String itemId, int value) {
+      synchronized (this.STOCK_LOCK) {
+         if (playerId != null) {
+            return this.addPlayerStockLocked(playerId, itemId, value);
+         }
+
+         Set<UUID> players = new HashSet<>();
+         Map<UUID, Integer> cached = this.CASHED_PLAYER_STOCK.get(itemId);
+         if (cached != null) {
+            players.addAll(cached.keySet());
+         }
+
+         try {
+            Map<UUID, Integer> stored = this.database.getAllPlayerStocks().get(itemId);
+            if (stored != null) {
+               players.addAll(stored.keySet());
+            }
+         } catch (SQLException exception) {
+            SendMessage.errorMessage("Failed to load player stock while adding stock for " + itemId);
+         }
+
+         int result = 0;
+         for (UUID uniqueId : players) {
+            result = this.addPlayerStockLocked(uniqueId, itemId, value);
+         }
+
+         return result;
+      }
+   }
+
+   private int addPlayerStockLocked(UUID playerId, String itemId, int value) {
+      int updated = this.getCashedPlayerStock(itemId, playerId, false) + value;
+      this.updateCachedPlayerStock(playerId, itemId, updated);
+      this.persistPlayerStock(playerId, itemId, updated);
+      return updated;
+   }
+
+   public int addItemStock(String itemId, int value) {
+      synchronized (this.STOCK_LOCK) {
+         int updated = this.getCashedGlobalStock(itemId, false) + value;
+         this.updateCachedGlobalStock(itemId, updated);
+         this.persistItemStock(itemId, updated);
+         return updated;
+      }
+   }
+
    public void setItemStock(String itemId, UUID uniqueId, int stock, int value) {
       if (stock == 2) {
          this.setPlayerStock(uniqueId, itemId, value);
@@ -774,6 +890,10 @@ public class LimitedStockProvider {
    }
 
    public void restockItem(String itemId, int restockTime, long value) {
+      if (ConfigManager.getShop(itemId.split("\\.")[0]) == null) {
+         return;
+      }
+
       ScheduleManager.Item item = new ScheduleManager.Item(itemId, restockTime);
       this.restockSchedulers.put(item, value);
       if (this.cache) {
@@ -859,9 +979,16 @@ public class LimitedStockProvider {
       }
 
       try {
-         return this.database.getPlayerStockAmount(uniqueId, itemId);
+         // A player without a stored row has not bought anything yet, so their remaining
+         // stock is the configured per-player limit rather than an exhausted 0.
+         Integer stored = this.database.getPlayerStockAmount(uniqueId, itemId);
+         return stored != null ? stored : this.getPlayerStock(itemId);
       } catch (SQLException exception) {
-         SendMessage.errorMessage("Failed to read stored player stock for " + itemId + ": " + exception.getMessage());
+         if (exception.getMessage() != null) {
+            SendMessage.errorMessage("Failed to read stored player stock for " + itemId + ": " + exception.getMessage());
+         }
+
+         // A real read failure must fail closed: never hand out a fresh stock from an error path.
          Map<UUID, Integer> stocks = this.CASHED_PLAYER_STOCK.get(itemId);
          return stocks != null && stocks.containsKey(uniqueId) ? stocks.get(uniqueId) : 0;
       }
@@ -891,9 +1018,16 @@ public class LimitedStockProvider {
       }
 
       try {
-         return this.database.getItemStock(itemId);
+         // A missing row means the global stock was never written (a newly added item or a
+         // freshly cleared table), so the configured stock is the correct starting value.
+         // A real read failure still fails closed below.
+         Integer stored = this.database.getItemStock(itemId);
+         return stored != null ? stored : this.getGlobalStock(itemId);
       } catch (SQLException exception) {
-         SendMessage.errorMessage("Failed to read stored item stock for " + itemId + ": " + exception.getMessage());
+         if (exception.getMessage() != null) {
+            SendMessage.errorMessage("Failed to read stored item stock for " + itemId + ": " + exception.getMessage());
+         }
+
          Integer value = this.CASHED_GLOBAL_STOCK.get(itemId);
          return value != null ? value : 0;
       }

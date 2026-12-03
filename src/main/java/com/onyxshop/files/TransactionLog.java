@@ -17,19 +17,18 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.text.SimpleDateFormat;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedList;
@@ -60,10 +59,13 @@ import org.json.simple.parser.ParseException;
 public class TransactionLog {
    private File file;
    private TransactionLog.Database db;
-   private final SimpleDateFormat dateFormatter = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+   private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+   private static final Gson GSON = new Gson();
    private final ArrayList<String> cache = new ArrayList<>();
+   private final Object cacheLock = new Object();
+   private final Object transactionLock = new Object();
    private final OnyxShop plugin;
-   private List<TransactionLog.SimpleTransaction> TRANSACTION_CACHE;
+   private volatile List<TransactionLog.SimpleTransaction> TRANSACTION_CACHE;
 
    public TransactionLog(OnyxShop plugin) {
       this.plugin = plugin;
@@ -94,36 +96,50 @@ public class TransactionLog {
    }
 
    public void log(String text) {
-      this.cache.add("[" + this.dateFormatter.format(new Date().getTime()) + "] - " + text);
-   }
-
-   public void log(UUID uniqueId, ShopItem shopItem, Map<EcoType, Double> map, int value, Transaction.Mode mode, Transaction.Type type) {
-      this.db.cacheSingle(uniqueId.toString(), shopItem.getItemPath(), new Gson().toJson(map), value, type, mode);
-      if (this.TRANSACTION_CACHE != null) {
-         this.TRANSACTION_CACHE.add(new TransactionLog.SimpleTransaction(Instant.now().toEpochMilli(), uniqueId.toString(), shopItem.getItemPath(), value, mode.name()));
+      synchronized (this.cacheLock) {
+         this.cache.add("[" + LocalDateTime.now().format(DATE_FORMAT) + "] - " + text);
       }
    }
 
-   public void log(UUID uniqueId, Map<ShopItem, Integer> map, Map<EcoType, Double> map2, int value, Transaction.Mode mode, Transaction.Type type) {
-      String text = new Gson()
-         .toJson(map.entrySet().stream().map(element -> new TransactionLog.Item((Entry<ShopItem, Integer>)element)).collect(Collectors.toList()));
-      String text2 = new Gson().toJson(map2);
-      this.db.cacheMultiple(uniqueId.toString(), text, text2, value, type, mode);
-      if (this.TRANSACTION_CACHE != null) {
-         long value2 = Instant.now().toEpochMilli();
+   public void log(UUID uniqueId, ShopItem shopItem, Map<EcoType, Double> map, int value, Transaction.Mode mode, Transaction.Type type) {
+      this.db.cacheSingle(uniqueId.toString(), shopItem.getItemPath(), GSON.toJson(map), value, type, mode);
+      this.cacheTransaction(new TransactionLog.SimpleTransaction(Instant.now().toEpochMilli(), uniqueId.toString(), shopItem.getItemPath(), value, mode.name()));
+   }
 
-         for (Entry entry : map.entrySet()) {
-            this.TRANSACTION_CACHE
-               .add(
-                  new TransactionLog.SimpleTransaction(value2, uniqueId.toString(), ((ShopItem)entry.getKey()).getItemPath(), (Integer)entry.getValue(), mode.name())
-               );
+   public void log(UUID uniqueId, Map<ShopItem, Integer> map, Map<EcoType, Double> map2, int value, Transaction.Mode mode, Transaction.Type type) {
+      String text = GSON
+         .toJson(map.entrySet().stream().map(element -> new TransactionLog.Item((Entry<ShopItem, Integer>)element)).collect(Collectors.toList()));
+      String text2 = GSON.toJson(map2);
+      this.db.cacheMultiple(uniqueId.toString(), text, text2, value, type, mode);
+      long value2 = Instant.now().toEpochMilli();
+
+      for (Entry entry : map.entrySet()) {
+         this.cacheTransaction(
+            new TransactionLog.SimpleTransaction(value2, uniqueId.toString(), ((ShopItem)entry.getKey()).getItemPath(), (Integer)entry.getValue(), mode.name())
+         );
+      }
+   }
+
+   private void cacheTransaction(TransactionLog.SimpleTransaction transaction) {
+      synchronized (this.transactionLock) {
+         if (this.TRANSACTION_CACHE != null) {
+            this.TRANSACTION_CACHE.add(transaction);
          }
       }
    }
 
    public Collection<TransactionLog.SimpleTransaction> getTransactions(TransactionLog.TimeFrame timeFrame, Transaction.Mode mode) {
       long[] timeFrameRange = this.getTimeFrameRange(timeFrame);
-      return this.TRANSACTION_CACHE
+      List<TransactionLog.SimpleTransaction> snapshot;
+      synchronized (this.transactionLock) {
+         if (this.TRANSACTION_CACHE == null) {
+            return Collections.emptyList();
+         }
+
+         snapshot = new ArrayList<>(this.TRANSACTION_CACHE);
+      }
+
+      return snapshot
          .stream()
          .filter(element -> element.action == mode && element.date >= timeFrameRange[0] && element.date <= timeFrameRange[1])
          .collect(Collectors.toList());
@@ -150,12 +166,14 @@ public class TransactionLog {
    }
 
    private void save() {
-      if (!this.cache.isEmpty()) {
-         try {
-            Files.write(this.file.toPath(), this.cache, StandardOpenOption.APPEND);
-            this.cache.clear();
-         } catch (IOException exception) {
-            SendMessage.errorMessage("Failed to create the transactions log file");
+      synchronized (this.cacheLock) {
+         if (!this.cache.isEmpty()) {
+            try {
+               Files.write(this.file.toPath(), this.cache, StandardOpenOption.APPEND);
+               this.cache.clear();
+            } catch (IOException exception) {
+               SendMessage.errorMessage("Failed to create the transactions log file");
+            }
          }
       }
    }
@@ -169,21 +187,30 @@ public class TransactionLog {
    }
 
    public void loadCache() {
-      if (this.TRANSACTION_CACHE == null) {
-         this.saveUnsaved();
-
-         try {
-            this.TRANSACTION_CACHE = this.db.getAllSimple();
-         } catch (Exception exception) {
-            SendMessage.warnMessage("A unknown error occurred while loading transaction cache from database:\n" + this.stackTraceToString(exception));
+      synchronized (this.transactionLock) {
+         if (this.TRANSACTION_CACHE != null) {
+            return;
          }
+      }
+
+      this.saveUnsaved();
+
+      try {
+         List<TransactionLog.SimpleTransaction> loaded = this.db.getAllSimple();
+         synchronized (this.transactionLock) {
+            if (this.TRANSACTION_CACHE == null) {
+               this.TRANSACTION_CACHE = new ArrayList<>(loaded);
+            }
+         }
+      } catch (Exception exception) {
+         SendMessage.warnMessage("A unknown error occurred while loading transaction cache from database:\n" + this.stackTraceToString(exception));
       }
    }
 
    public String exportLogs() {
       this.loadCache();
       ArrayList values = this.plugin.getTransactionLog().retrieveAllTransactions();
-      Gson gson = new Gson();
+      Gson gson = GSON;
       StringBuilder builder = new StringBuilder();
       builder.append("{\"generalStats\":" + gson.toJson(new TransactionLog.GeneralStats(values)) + "},");
       StringBuilder builder2 = new StringBuilder();
@@ -285,9 +312,18 @@ public class TransactionLog {
 
    public int getItemTransactions(Transaction.Mode mode, TransactionLog.TimeFrame timeFrame, String itemId, String text, UUID uniqueId) {
       long[] timeFrameRange = this.getTimeFrameRange(timeFrame);
+      List<TransactionLog.SimpleTransaction> snapshot;
+      synchronized (this.transactionLock) {
+         if (this.TRANSACTION_CACHE == null) {
+            return 0;
+         }
+
+         snapshot = new ArrayList<>(this.TRANSACTION_CACHE);
+      }
+
       int value = 0;
 
-      for (TransactionLog.SimpleTransaction simpleTransaction : this.TRANSACTION_CACHE) {
+      for (TransactionLog.SimpleTransaction simpleTransaction : snapshot) {
          if (simpleTransaction.action == mode
             && simpleTransaction.date >= timeFrameRange[0]
             && simpleTransaction.date <= timeFrameRange[1]
@@ -451,7 +487,7 @@ public class TransactionLog {
    }
 
    private ArrayList<TransactionLog.Price> deserializePrices(String price) {
-      JsonObject jsonObject = (JsonObject)new Gson().fromJson(price, JsonObject.class);
+      JsonObject jsonObject = (JsonObject)GSON.fromJson(price, JsonObject.class);
       return jsonObject.entrySet()
          .stream()
          .map(entry -> new TransactionLog.Price((String)entry.getKey(), Double.parseDouble(((JsonElement)entry.getValue()).getAsString())))
@@ -552,63 +588,11 @@ public class TransactionLog {
             );
             this.createTable();
             this.loadTables();
-            this.checkTableConstraints();
             return true;
          } catch (Exception exception) {
             SendMessage.errorMessage(Lang.ERROR_OCCURRED_WHILE_CONNECTING_TO_DATABASE.get());
             exception.printStackTrace();
             return false;
-         }
-      }
-
-      private void checkTableConstraints() {
-         try {
-            boolean flag = false;
-            Statement statement = this.conn.createStatement();
-            ResultSet resultSet = statement.executeQuery("PRAGMA index_list('MULTIPLE_ITEM_" + this.table + "');");
-            if (resultSet.next()) {
-               statement.executeUpdate(
-                  "CREATE TABLE IF NOT EXISTS MULTIPLE_ITEM_"
-                     + this.table
-                     + "_NEW (date REAL NOT NULL,uuid TEXT NOT NULL,items TEXT NOT NULL,prices TEXT NOT NULL,amount INTEGER NOT NULL,action TEXT NOT NULL,method TEXT NOT NULL);"
-               );
-               statement.executeUpdate(
-                  "INSERT INTO MULTIPLE_ITEM_"
-                     + this.table
-                     + "_NEW (date, uuid, items, prices, amount, action, method) SELECT date, uuid, items, prices, amount, action, method FROM MULTIPLE_ITEM_"
-                     + this.table
-                     + ";"
-               );
-               statement.executeUpdate("DROP TABLE MULTIPLE_ITEM_" + this.table + ";");
-               statement.executeUpdate("ALTER TABLE MULTIPLE_ITEM_" + this.table + "_NEW RENAME TO MULTIPLE_ITEM_" + this.table + ";");
-               flag = true;
-            }
-
-            ResultSet resultSet2 = statement.executeQuery("PRAGMA index_list('SINGLE_ITEM_" + this.table + "');");
-            if (resultSet2.next()) {
-               statement.executeUpdate(
-                  "CREATE TABLE IF NOT EXISTS SINGLE_ITEM_"
-                     + this.table
-                     + "_NEW (date REAL NOT NULL,uuid TEXT NOT NULL,item TEXT NOT NULL,prices TEXT NOT NULL,amount INTEGER NOT NULL,action TEXT NOT NULL,method TEXT NOT NULL);"
-               );
-               statement.executeUpdate(
-                  "INSERT INTO SINGLE_ITEM_"
-                     + this.table
-                     + "_NEW (date, uuid, item, prices, amount, action, method) SELECT date, uuid, item, prices, amount, action, method FROM SINGLE_ITEM_"
-                     + this.table
-                     + ";"
-               );
-               statement.executeUpdate("DROP TABLE SINGLE_ITEM_" + this.table + ";");
-               statement.executeUpdate("ALTER TABLE SINGLE_ITEM_" + this.table + "_NEW RENAME TO SINGLE_ITEM_" + this.table + ";");
-               flag = true;
-            }
-
-            if (flag) {
-               SendMessage.infoMessage("Successfully removed unique constraint from transaction db tables");
-            }
-         } catch (SQLException exception) {
-            SendMessage.warnMessage("Failed to migrate database to new format for " + this.table);
-            exception.printStackTrace();
          }
       }
 
@@ -736,21 +720,35 @@ public class TransactionLog {
       }
 
       private void cacheMultiple(String type, String text, String text2, int value, Transaction.Type type2, Transaction.Mode mode) {
-         this.multiple_item_transactions
-            .add(new TransactionLog.PendingEntry("MULTIPLE_ITEM_" + this.table, "items", type, text, text2, value, mode.name(), type2.enumName()));
-         if (this.multiple_item_transactions.size() >= 10) {
-            List<TransactionLog.PendingEntry> values = new ArrayList<>(this.multiple_item_transactions);
-            this.multiple_item_transactions.clear();
+         List<TransactionLog.PendingEntry> flush = null;
+         synchronized (this.pendingLock) {
+            this.multiple_item_transactions
+               .add(new TransactionLog.PendingEntry("MULTIPLE_ITEM_" + this.table, "items", type, text, text2, value, mode.name(), type2.enumName()));
+            if (this.multiple_item_transactions.size() >= 10) {
+               flush = new ArrayList<>(this.multiple_item_transactions);
+               this.multiple_item_transactions.clear();
+            }
+         }
+
+         if (flush != null) {
+            List<TransactionLog.PendingEntry> values = flush;
             TransactionLog.this.plugin.runTaskAsync(() -> this.executeBatch(values));
          }
       }
 
       private void cacheSingle(String type, String text, String text2, int value, Transaction.Type type2, Transaction.Mode mode) {
-         this.single_item_transactions
-            .add(new TransactionLog.PendingEntry("SINGLE_ITEM_" + this.table, "item", type, text, text2, value, mode.name(), type2.enumName()));
-         if (this.single_item_transactions.size() >= 10) {
-            List<TransactionLog.PendingEntry> values = new ArrayList<>(this.single_item_transactions);
-            this.single_item_transactions.clear();
+         List<TransactionLog.PendingEntry> flush = null;
+         synchronized (this.pendingLock) {
+            this.single_item_transactions
+               .add(new TransactionLog.PendingEntry("SINGLE_ITEM_" + this.table, "item", type, text, text2, value, mode.name(), type2.enumName()));
+            if (this.single_item_transactions.size() >= 10) {
+               flush = new ArrayList<>(this.single_item_transactions);
+               this.single_item_transactions.clear();
+            }
+         }
+
+         if (flush != null) {
+            List<TransactionLog.PendingEntry> values = flush;
             TransactionLog.this.plugin.runTaskAsync(() -> this.executeBatch(values));
          }
       }
@@ -791,7 +789,7 @@ public class TransactionLog {
                   String text = resultSet.getString(2);
                   String text2 = resultSet.getString(6);
 
-                  for (TransactionLog.Item item : (TransactionLog.Item[])new Gson().fromJson(resultSet.getString(3), TransactionLog.Item[].class)) {
+                  for (TransactionLog.Item item : (TransactionLog.Item[])GSON.fromJson(resultSet.getString(3), TransactionLog.Item[].class)) {
                      simpleTransactions.add(TransactionLog.this.new SimpleTransaction(value, text, item.itemPath, item.amount, text2));
                   }
                }
@@ -867,12 +865,19 @@ public class TransactionLog {
          return values;
       }
 
-      public void saveUnsaved() {
-         List<TransactionLog.PendingEntry> values = new ArrayList<>(this.multiple_item_transactions);
-         this.multiple_item_transactions.clear();
+      private final Object pendingLock = new Object();
+
+      private void saveUnsaved() {
+         List<TransactionLog.PendingEntry> values;
+         List<TransactionLog.PendingEntry> values2;
+         synchronized (this.pendingLock) {
+            values = new ArrayList<>(this.multiple_item_transactions);
+            this.multiple_item_transactions.clear();
+            values2 = new ArrayList<>(this.single_item_transactions);
+            this.single_item_transactions.clear();
+         }
+
          this.executeBatch(values);
-         List<TransactionLog.PendingEntry> values2 = new ArrayList<>(this.single_item_transactions);
-         this.single_item_transactions.clear();
          this.executeBatch(values2);
       }
    }

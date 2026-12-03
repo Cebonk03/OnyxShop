@@ -361,7 +361,12 @@ public class EditSection extends SubCommad {
                      return false;
                   }
 
-                  if (this.key.equalsIgnoreCase("item.stack-size") && !this.plugin.allowIllegalStacks && (Integer)this.value < material.getMaxStackSize()) {
+                  if ((Integer)this.value < 1) {
+                     SendMessage.warnMessage(value, Lang.NO_VALID_AMOUNT.get());
+                     return false;
+                  }
+
+                  if (!this.plugin.allowIllegalStacks && (Integer)this.value > material.getMaxStackSize()) {
                      SendMessage.warnMessage(
                         value,
                         "Cannot set the stack size of item %material% to %stack-size% because it would exceed the vanilla max stack size."

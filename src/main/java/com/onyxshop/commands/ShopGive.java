@@ -56,7 +56,7 @@ public class ShopGive extends PluginCommand {
                      int value = 1;
                      if (values.length > 3) {
                         value = this.getAmount(values[3]);
-                        if (value < 1) {
+                        if (value < 1 || value > 128) {
                            SendMessage.sendMessage(sender, sender instanceof Player ? Lang.NO_VALID_AMOUNT.get((Player)sender) : Lang.NO_VALID_AMOUNT.get());
                            return true;
                         }
@@ -67,20 +67,15 @@ public class ShopGive extends PluginCommand {
                      }
 
                      if (!shopItem.isBuyCommand() || shopItem.isGiveItem()) {
-                        ItemStack itemStack = shopItem.getItemToGive();
-                        if (value != 1) {
-                           itemStack.setAmount(value);
-                        }
-
                         SendMessage.sendMessage(
                            sender,
                            (sender instanceof Player ? Lang.SHOP_ITEM_GIVEN.get((Player)sender) : Lang.SHOP_ITEM_GIVEN.get())
-                              .replace("%amount%", String.valueOf(itemStack.getAmount()))
+                              .replace("%amount%", String.valueOf(value))
                               .replace("%section%", values[0])
                               .replace("%itemIndex%", values[1])
                               .replace("%material%", shopItem.getName())
                         );
-                        this.giveItem(player, itemStack);
+                        this.giveItemStack(player, shopItem.getItemToGive(), value);
                      }
                   } else {
                      SendMessage.warnMessage(sender, sender instanceof Player ? Lang.PLAYER_NOT_ONLINE.get((Player)sender) : Lang.PLAYER_NOT_ONLINE.get());
@@ -90,7 +85,7 @@ public class ShopGive extends PluginCommand {
                   int value = 1;
                   if (values.length > 2) {
                      value = this.getAmount(values[2]);
-                     if (value < 1) {
+                     if (value < 1 || value > 128) {
                         SendMessage.chatToPlayer((Player)sender, Lang.NO_VALID_AMOUNT.get((Player)sender));
                         return true;
                      }
@@ -101,21 +96,16 @@ public class ShopGive extends PluginCommand {
                   }
 
                   if (!shopItem.isBuyCommand() || shopItem.isGiveItem()) {
-                     ItemStack itemStack = this.plugin.getShopItem(values[0] + "." + values[1]).getItemToGive();
-                     if (value != 1) {
-                        itemStack.setAmount(value);
-                     }
-
                      SendMessage.sendMessage(
                         sender,
                         Lang.SHOP_ITEM_RECEIVED
                            .get((Player)sender)
-                           .replace("%amount%", String.valueOf(itemStack.getAmount()))
+                           .replace("%amount%", String.valueOf(value))
                            .replace("%section%", values[0])
                            .replace("%itemIndex%", values[1])
                            .replace("%material%", shopItem.getName())
                      );
-                     this.giveItem((Player)sender, itemStack);
+                     this.giveItemStack((Player)sender, shopItem.getItemToGive(), value);
                   }
                } else {
                   SendMessage.sendMessage(sender, ChatColor.GREEN + "/shopgive <section> <itemIndex> [player] [amount]");
@@ -133,11 +123,21 @@ public class ShopGive extends PluginCommand {
       }
    }
 
-   private void giveItem(Player player, ItemStack itemStack) {
-      ArrayList itemIds = new ArrayList(player.getInventory().addItem(new ItemStack[]{itemStack}).values());
+   private void giveItemStack(Player player, ItemStack template, int amount) {
+      // getItemToGive() is the live shop template: never mutate it, or /shopgive would change
+      // the item (and stack size) every other player buys until the next reload.
+      ItemStack itemStack = new ItemStack(template);
+      itemStack.setAmount(amount);
+      for (ItemStack stack : this.getStacks(itemStack)) {
+         this.giveItem(player, stack);
+      }
+   }
 
-      for (int size = 0; size < itemIds.size() && size != 2; size++) {
-         player.getWorld().dropItem(player.getLocation(), (ItemStack)itemIds.get(size));
+   private void giveItem(Player player, ItemStack itemStack) {
+      // Drop every stack that did not fit. Stopping after two silently deleted the rest,
+      // which is easy to hit when an oversized give is split into many small stacks.
+      for (ItemStack overflow : player.getInventory().addItem(new ItemStack[]{itemStack}).values()) {
+         player.getWorld().dropItem(player.getLocation(), overflow);
       }
    }
 

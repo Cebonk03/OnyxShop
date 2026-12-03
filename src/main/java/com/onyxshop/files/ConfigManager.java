@@ -278,7 +278,6 @@ public class ConfigManager {
                this.plugin.saveResource(file.getName(), false);
                config.reload();
                this.initIgnoredTags();
-               NBTUtils.NBTVersion.getFromConfig().saveToConfig();
             } else {
                config.reload();
                config.save();
@@ -326,9 +325,6 @@ public class ConfigManager {
 
          if (flag) {
             this.initIgnoredTags();
-            if (ServerInfo.getVersion() != ServerInfo.Version.UNKOWN_VERSION) {
-               NBTUtils.NBTVersion.getFromConfig().saveToConfig();
-            }
          }
       }
    }

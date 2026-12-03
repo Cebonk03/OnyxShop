@@ -1242,23 +1242,6 @@ public class v1_21_R6 implements VersionHandler {
          }
       }
 
-      private String update(NBTUtils.NBTFixer nbtFixer, org.bukkit.inventory.ItemStack itemStack, String itemId) throws ItemLoadException {
-         try {
-            String id = String.format("{id:\"minecraft:%1$s\",count:%2$d,components:%3$s}", itemStack.getType().getKey().getKey(), 1, itemId);
-            NBTTagCompound nbtTagCompound = MojangsonParser.a(id);
-            DataFixer dataFixer = DataConverterRegistry.a();
-            TypeReference typeReference = DataConverterTypes.v;
-            DynamicOpsNBT dynamicOpsNBT = DynamicOpsNBT.a;
-            Dynamic dynamic = dataFixer.update(typeReference, new Dynamic(dynamicOpsNBT, nbtTagCompound), nbtFixer.from, nbtFixer.to);
-            nbtTagCompound = (NBTTagCompound)dynamic.getValue();
-            return nbtTagCompound.toString();
-         } catch (Exception exception) {
-            SendMessage.errorMessage("Failed to update component data of item, see error below:");
-            exception.printStackTrace();
-            throw new ItemLoadException("Unknown error occurred while updating component data");
-         }
-      }
-
       private void convertMeta(ItemStack itemStack) throws IllegalAccessException {
          PatchedDataComponentMap patchedDataComponentMap = (PatchedDataComponentMap)v1_21_R6.COMPONENT_MAP.get(itemStack);
          ItemLore itemLore = (ItemLore)patchedDataComponentMap.a(v1_21_R6.Components.lore);

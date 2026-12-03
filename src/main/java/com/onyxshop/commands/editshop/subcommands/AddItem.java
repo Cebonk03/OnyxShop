@@ -10,11 +10,13 @@ import com.onyxshop.commands.editshop.Methods;
 import com.onyxshop.commands.editshop.SubCommad;
 import com.onyxshop.files.ConfigManager;
 import com.onyxshop.files.Lang;
+import com.onyxshop.methodes.CalculateAmount;
 import com.onyxshop.files.config.Config;
 import com.onyxshop.methodes.SendMessage;
 import com.onyxshop.objects.shops.ShopType;
 import com.onyxshop.util.PermissionsCache;
 import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.util.StringUtil;
 
 public class AddItem extends SubCommad {
@@ -158,30 +160,40 @@ public class AddItem extends SubCommad {
    private String getNextAvailablePosition() {
       Config config = ConfigManager.getShop(this.section);
       if (this.plugin.getShopType(this.section) == ShopType.CATEGORY) {
-         int size = config.getConfigurationSection("pages").getKeys(false).size();
-         if (size == 0) {
+         ConfigurationSection pages = config.getConfigurationSection("pages");
+         if (pages == null || pages.getKeys(false).isEmpty()) {
             return "pages.page1.items.1";
+         }
+
+         LinkedList sectionIds = new LinkedList(pages.getKeys(false));
+         String text = (String)sectionIds.get(sectionIds.size() - 1);
+         int value = CalculateAmount.getPageContentSlots(config.getInt("pages." + text + ".gui-rows", 6), this.plugin.navBar.isEnabled(this.section));
+         ConfigurationSection pageItems = config.getConfigurationSection("pages." + text + ".items");
+         if (pageItems == null) {
+            return "pages." + text + ".items.1";
+         }
+
+         if (pageItems.getKeys(false).size() >= value) {
+            return "pages.page" + Methods.getNextPageNumber(pages) + ".items.1";
          } else {
-            LinkedList sectionIds = new LinkedList(config.getConfigurationSection("pages").getKeys(false));
-            String text = (String)sectionIds.get(size - 1);
-            int value = config.getInt("pages." + text + ".gui-rows", 6) * 9 - (this.plugin.navBar.isEnabled(this.section) ? 9 : 0);
-            if (config.getConfigurationSection("pages." + text + ".items").getKeys(false).size() >= value) {
-               return "pages.page" + (sectionIds.size() + 1) + ".items.1";
-            } else {
-               Set keys = config.getConfigurationSection("pages." + text + ".items").getKeys(false);
-               int value2 = keys.size() + 1;
+            Set keys = pageItems.getKeys(false);
+            int value2 = keys.size() + 1;
 
-               while (keys.contains(String.valueOf(value2))) {
-                  value2++;
-               }
-
-               return "pages." + text + ".items." + value2;
+            while (keys.contains(String.valueOf(value2))) {
+               value2++;
             }
+
+            return "pages." + text + ".items." + value2;
          }
       } else if (this.plugin.getShopType(this.section) != ShopType.ROTATING) {
          return null;
       } else {
-         Set keys = config.getConfigurationSection("items").getKeys(false);
+         ConfigurationSection items = config.getConfigurationSection("items");
+         if (items == null) {
+            return "items.1";
+         }
+
+         Set keys = items.getKeys(false);
          int value = keys.size() + 1;
 
          while (keys.contains(String.valueOf(value))) {

@@ -33,8 +33,8 @@ Output: `build/libs/OnyxShop-1.0.0.jar`. It must carry the manifest attribute
 4. `/sreload` applies config/shop changes; `/shop` opens the menu; `/editshop` is the in-game editor.
 
 Storage defaults to SQLite (`plugins/OnyxShop/database.db`); MySQL and PostgreSQL are supported via
-`storage-type`. Existing databases are migrated in place at connect (idempotent `ALTER TABLE ...
-ADD COLUMN` for the `restock` columns).
+`storage-type`. Schema is initialized in place at connect with idempotent `CREATE TABLE IF NOT EXISTS`
+only; there is no version migration.
 
 ## Commands
 
@@ -43,7 +43,7 @@ ADD COLUMN` for the `restock` columns).
 | `/shop [section\|search <query>]` | `OnyxShop.shop` (+ `OnyxShop.shop.<section>`) | open the shop |
 | `/sellall [inventory\|hand\|item] [qty]` | `OnyxShop.sellall` / `.sellallhand` / `.sellallitem` | bulk selling |
 | `/sellgui [player]` | `OnyxShop.sellgui` | sell-through-GUI |
-| `/shopgive <section> <item> [player] [amount]` | `OnyxShop.shopgive` | give a shop item |
+| `/shopgive <section> <item> [player] [amount]` | `OnyxShop.shopgive` | give a shop item (amount 1–128, split into stacks) |
 | `/sreload` | `OnyxShop.reload` | reload configs, shops and providers |
 | `/editshop <subcommand>` | `OnyxShop.editshop.<subcommand>` | in-game shop editor |
 

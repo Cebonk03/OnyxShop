@@ -154,7 +154,9 @@ public class StartupReload {
       this.plugin.matchMeta = ConfigManager.getConfig().getBoolean("match-item-meta", true);
       this.plugin.navBar.loadNavBars();
       this.plugin.navBar.createCustomPlayerProfile();
-      this.plugin.mainMenuSize = CalculateAmount.getInvSlots(ConfigManager.getConfig().getInt("main-menu.gui-rows", 6));
+      this.plugin.mainMenuSize = CalculateAmount.getScreenSlots(
+         ConfigManager.getConfig().getInt("main-menu.gui-rows", 6), this.plugin.navBar.isEnableMainNav()
+      );
       this.plugin.setMainMenuItemSlots(this.plugin.calculateAmount.getMainMenuItemSlots());
       this.plugin.itemStockLore = ConfigManager.getConfig().getBoolean("item-stock-lore");
       this.plugin.seasonalLore = ConfigManager.getConfig().getBoolean("seasonal-lore.enabled");

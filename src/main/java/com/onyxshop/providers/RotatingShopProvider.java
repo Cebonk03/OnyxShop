@@ -42,6 +42,7 @@ import com.onyxshop.util.scheduler.ScheduledTask;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.inventory.ItemStack;
 import org.quartz.CronScheduleBuilder;
+import org.quartz.CronTrigger;
 import org.quartz.JobBuilder;
 import org.quartz.JobDataMap;
 import org.quartz.JobDetail;
@@ -70,7 +71,9 @@ public class RotatingShopProvider extends RotatingShop {
       this.pages = this.initPages();
       this.displaySlots = this.getDisplaySlots();
       this.totalSlots = this.displaySlots.values().stream().mapToInt(List::size).sum();
-      this.history = new RotateHistory((int)Math.ceil(this.getDisplayItems().size() / this.totalSlots));
+      this.history = new RotateHistory(
+         RotateHistory.getRequiredRotations(this.getDisplayItems().size(), this.totalSlots)
+      );
       this.repeatedRotation = ConfigManager.getSection(this.getSection()).getBoolean("rotating-shop-settings.can-repeat", true);
       this.broadcast = ConfigManager.getSection(this.getSection()).getBoolean("rotating-shop-settings.broadcast", true);
       this.displayChances = this.getDisplayChances();
@@ -331,20 +334,61 @@ public class RotatingShopProvider extends RotatingShop {
    }
 
    private List<String> getNextItems() {
-      ArrayList values = new ArrayList();
-      Random random = new Random();
+      List<String> values = selectNextItems(
+         this.itemLocs, this.history.getHistory(), this.totalSlots, this.canDuplicate, this.random, this.getSection()
+      );
+      this.history.rotate(values);
+      return values;
+   }
 
-      for (int index = 0; index < this.totalSlots; index++) {
-         String itemId = this.itemLocs.get(random.nextInt(this.itemLocs.size()));
-
-         while (!this.canDuplicate && (this.history.getHistory().contains(this.getSection() + "." + itemId) || values.contains(this.getSection() + "." + itemId))) {
-            itemId = this.itemLocs.get(random.nextInt(this.itemLocs.size()));
-         }
-
-         values.add(this.getSection() + "." + itemId);
+   /**
+    * Chooses one rotation without spinning when fewer unseen items remain than display slots.
+    * Unseen items are used first; if they run out the cycle is restarted, and distinct items are
+    * still preferred. Only when the shop has fewer distinct items than slots are duplicates used.
+    */
+   static List<String> selectNextItems(
+      List<String> itemLocs, List<String> history, int totalSlots, boolean canDuplicate, Random random, String section
+   ) {
+      ArrayList<String> values = new ArrayList<>();
+      if (itemLocs.isEmpty() || totalSlots <= 0) {
+         return values;
       }
 
-      this.history.rotate(values);
+      ArrayList<String> available = new ArrayList<>(itemLocs);
+      if (!canDuplicate) {
+         available.removeIf(itemId -> history.contains(section + "." + itemId));
+      }
+
+      Collections.shuffle(available, random);
+      for (String itemId : available) {
+         if (values.size() >= totalSlots) {
+            break;
+         }
+
+         values.add(section + "." + itemId);
+      }
+
+      if (values.size() < totalSlots && !canDuplicate) {
+         // No unseen item is left for the final partial rotation. Start a new cycle rather than
+         // looping forever looking for an item that cannot exist.
+         history.clear();
+         available = new ArrayList<>(itemLocs);
+         available.removeIf(itemId -> values.contains(section + "." + itemId));
+         Collections.shuffle(available, random);
+         for (String itemId : available) {
+            if (values.size() >= totalSlots) {
+               break;
+            }
+
+            values.add(section + "." + itemId);
+         }
+      }
+
+      while (values.size() < totalSlots) {
+         String itemId = itemLocs.get(random.nextInt(itemLocs.size()));
+         values.add(section + "." + itemId);
+      }
+
       return values;
    }
 
@@ -395,7 +439,7 @@ public class RotatingShopProvider extends RotatingShop {
          try {
             int page = Integer.parseInt(config.getString("rotating-shop-settings.pages." + text + ".gui-rows"));
             if (page >= 1 && page <= 6) {
-               return page * 9;
+               return CalculateAmount.getScreenSlots(page, this.plugin.navBar.isEnabled(this.getSection()));
             }
 
             SendMessage.warnMessage(
@@ -611,10 +655,35 @@ public class RotatingShopProvider extends RotatingShop {
                      throw new ShopLoadException("A unknown error occurred while creating a new cron schedule for " + text3);
                   }
                } else {
-                  trigger = scheduleManager.getJob(trigger.getKey());
+                  Trigger existing = scheduleManager.getJob(trigger.getKey());
+                  if (existing == null) {
+                     throw new ShopLoadException("Existing rotation trigger is missing for " + text3);
+                  }
+
+                  if (existing instanceof CronTrigger
+                     && !((CronTrigger)existing).getCronExpression().equals(((CronTrigger)trigger).getCronExpression())) {
+                     // A /shop reload with an edited frequency used to keep the old Quartz cron.
+                     try {
+                        scheduleManager.reschedule(trigger.getKey(), trigger);
+                     } catch (SchedulerException exception) {
+                        throw new ShopLoadException("Failed to update rotation cron expression for " + text3);
+                     }
+
+                     existing = scheduleManager.getJob(trigger.getKey());
+                     if (existing == null) {
+                        throw new ShopLoadException("Failed to update rotation cron expression for " + text3);
+                     }
+                  }
+
+                  trigger = existing;
                }
 
-               return new RotatingShopProvider.ScheduleTypeFrequency(trigger);
+               Date nextFire = trigger.getNextFireTime();
+               if (nextFire == null) {
+                  throw new ShopLoadException("Failed to schedule cron expression as it will never fire again for " + text3);
+               }
+
+               return new RotatingShopProvider.ScheduleTypeFrequency(trigger.getKey(), nextFire.toInstant().toEpochMilli());
             }
          }
       } else {
@@ -838,9 +907,9 @@ public class RotatingShopProvider extends RotatingShop {
       private final TriggerKey key;
       private long next;
 
-      public ScheduleTypeFrequency(Trigger trigger) {
-         this.key = trigger.getKey();
-         this.next = trigger.getNextFireTime().toInstant().toEpochMilli();
+      public ScheduleTypeFrequency(TriggerKey key, long next) {
+         this.key = key;
+         this.next = next;
       }
 
       @Override
@@ -854,7 +923,10 @@ public class RotatingShopProvider extends RotatingShop {
 
       @Override
       public void rotate() {
-         this.next = RotatingShopProvider.this.plugin.getScheduleManager().getNextFire(this.key);
+         Long next = RotatingShopProvider.this.plugin.getScheduleManager().getNextFire(this.key);
+         if (next != null) {
+            this.next = next;
+         }
       }
 
       @Override

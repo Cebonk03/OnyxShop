@@ -24,9 +24,9 @@ class PlayerStockQueryTest {
 
    @Test
    void removeQueryBuildsWildcardPattern() {
-      assertEquals("DELETE FROM playerstock WHERE (item LIKE '%Food%' OR item IS NULL) AND uuid = 'uuid';",
+      assertEquals("DELETE FROM playerstock WHERE (item LIKE 'Food.%' ESCAPE '!' OR item IS NULL) AND uuid = 'uuid';",
          new RemovePlayerStockQuery("uuid", "Food").format("playerstock"));
-      assertEquals("DELETE FROM playerstock WHERE (item LIKE '%' OR item IS NULL) AND uuid = 'uuid';",
+      assertEquals("DELETE FROM playerstock WHERE (item LIKE '%' ESCAPE '!' OR item IS NULL) AND uuid = 'uuid';",
          new RemovePlayerStockQuery("uuid", null).format("playerstock"));
    }
 }

@@ -462,7 +462,6 @@ command-disabled-in-world: "&cBu komut, bu dünyanın içinde devre dışı bır
 editshop-add-item-subcommand-desc: "&aMağazaya bir öğe ekleyin."
 editshop-edit-item-subcommand-desc: "&aMağazanın mevcut bir öğesini düzenleyin."
 editshop-remove-item-subcommand-desc: "&aMağazadan bir öğe silin."
-editshop-import-subcommand-desc: "&aDosyaları/ayarları başka bir konumdan veya eklentiden içe aktarın."
 editshop-add-hand-item-subcommand-desc: "&aMagazaya elinizden bir eşya ekleyin."
 editshop-add-section-subcommand-desc: "&aDükkana bir mağaza bölümü ekleyin."
 editshop-edit-section-subcommand-desc: "&aMevcut bir mağaza bölümünü düzenleyin."
@@ -488,7 +487,6 @@ editshop-shopstands-browse-subcommand-desc: "&aMevcut tüm mağaza standlarını
 editshop-add-item-subcommand-syntax: "&a/editshop additem <bölüm> <malzeme> <satın alma fiyatı> <satış fiyatı> [görünen ad]"
 editshop-edit-item-subcommand-syntax: "&a/editshop edititem <bölüm> <öge> <eylem> <anahtar> <deger>"
 editshop-remove-item-subcommand-syntax: "&a/editshop deleteitem <bölüm> <öge>"
-editshop-import-subcommand-syntax: "&a/editshop import <plugin> <file>"
 editshop-add-hand-item-subcommand-syntax: "&a/editshop addhanditem <bölüm> <alış fiyatı> <satış fiyatı>"
 editshop-add-section-subcommand-syntax: "/editshop addsection <bölüm> <materyal> <görünenad> <slot>"
 editshop-edit-section-subcommand-syntax: "&a/editshop editsection\

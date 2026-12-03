@@ -73,9 +73,23 @@ public class ScheduleManager {
       }
    }
 
+   public Date reschedule(TriggerKey triggerKey, Trigger trigger) throws SchedulerException {
+      return this.getScheduler().rescheduleJob(triggerKey, trigger);
+   }
+
+   public boolean deleteJob(String name, String group) {
+      try {
+         return this.getScheduler().deleteJob(new JobKey(name, group));
+      } catch (SchedulerException exception) {
+         return false;
+      }
+   }
+
    public Long getNextFire(TriggerKey triggerKey) {
       try {
-         return this.getScheduler().getTrigger(triggerKey).getNextFireTime().toInstant().toEpochMilli();
+         Trigger trigger = this.getScheduler().getTrigger(triggerKey);
+         Date nextFire = trigger == null ? null : trigger.getNextFireTime();
+         return nextFire == null ? null : nextFire.toInstant().toEpochMilli();
       } catch (SchedulerException exception) {
          return null;
       }

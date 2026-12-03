@@ -14,6 +14,7 @@ import com.onyxshop.objects.PlayerPriceModifier;
 import com.onyxshop.objects.PriceModifierData;
 import com.onyxshop.objects.PriceModifierType;
 import com.onyxshop.objects.ShopItem;
+import com.onyxshop.objects.shops.ShopSection;
 import com.onyxshop.providers.priceModifiers.CommandModifier;
 import com.onyxshop.providers.priceModifiers.ModifierType;
 import com.onyxshop.providers.priceModifiers.seasons.SeasonProvider;
@@ -217,13 +218,16 @@ public class ModifierManager {
       PlayerPriceModifier playerPriceModifier = this.COMMAND_MODIFIERS.getOrDefault(uniqueId, new PlayerPriceModifier());
       playerPriceModifier.setSectionModifier(command, priceModifierType, price);
 
-      for (ShopItem shopItem : this.plugin.getSection(command).getShopItems()) {
-         if (priceModifierType == PriceModifierType.BOTH || priceModifierType == PriceModifierType.BUY) {
-            ((CommandModifier)shopItem.getBuyModifiers().putIfAbsent(ModifierType.COMMAND, new CommandModifier())).setModifier(uniqueId, price);
-         }
+      ShopSection shopSection = this.plugin.getSection(command);
+      if (shopSection != null) {
+         for (ShopItem shopItem : shopSection.getShopItems()) {
+            if (priceModifierType == PriceModifierType.BOTH || priceModifierType == PriceModifierType.BUY) {
+               ((CommandModifier)shopItem.getBuyModifiers().putIfAbsent(ModifierType.COMMAND, new CommandModifier())).setModifier(uniqueId, price);
+            }
 
-         if (priceModifierType == PriceModifierType.BOTH || priceModifierType == PriceModifierType.SELL) {
-            ((CommandModifier)shopItem.getSellModifiers().putIfAbsent(ModifierType.COMMAND, new CommandModifier())).setModifier(uniqueId, price);
+            if (priceModifierType == PriceModifierType.BOTH || priceModifierType == PriceModifierType.SELL) {
+               ((CommandModifier)shopItem.getSellModifiers().putIfAbsent(ModifierType.COMMAND, new CommandModifier())).setModifier(uniqueId, price);
+            }
          }
       }
 
@@ -232,6 +236,10 @@ public class ModifierManager {
 
    public boolean removeCommandSectionModifier(UUID uniqueId, String command, PriceModifierType priceModifierType) {
       PlayerPriceModifier playerPriceModifier = this.COMMAND_MODIFIERS.get(uniqueId);
+      if (playerPriceModifier == null) {
+         return false;
+      }
+
       if (priceModifierType == PriceModifierType.BOTH) {
          playerPriceModifier.removeSectionModifier(command);
       } else {
@@ -239,19 +247,22 @@ public class ModifierManager {
       }
 
       boolean flag = false;
+      ShopSection shopSection = this.plugin.getSection(command);
 
-      for (ShopItem shopItem : this.plugin.getSection(command).getShopItems()) {
-         if (priceModifierType == PriceModifierType.BOTH || priceModifierType == PriceModifierType.BUY) {
-            CommandModifier commandModifier = (CommandModifier)shopItem.getBuyModifiers().getByType(ModifierType.COMMAND);
-            if (commandModifier != null) {
-               flag = commandModifier.removeModifier(uniqueId);
+      if (shopSection != null) {
+         for (ShopItem shopItem : shopSection.getShopItems()) {
+            if (priceModifierType == PriceModifierType.BOTH || priceModifierType == PriceModifierType.BUY) {
+               CommandModifier commandModifier = (CommandModifier)shopItem.getBuyModifiers().getByType(ModifierType.COMMAND);
+               if (commandModifier != null) {
+                  flag = commandModifier.removeModifier(uniqueId);
+               }
             }
-         }
 
-         if (priceModifierType == PriceModifierType.BOTH || priceModifierType == PriceModifierType.SELL) {
-            CommandModifier commandModifier = (CommandModifier)shopItem.getSellModifiers().getByType(ModifierType.COMMAND);
-            if (commandModifier != null) {
-               flag = commandModifier.removeModifier(uniqueId);
+            if (priceModifierType == PriceModifierType.BOTH || priceModifierType == PriceModifierType.SELL) {
+               CommandModifier commandModifier = (CommandModifier)shopItem.getSellModifiers().getByType(ModifierType.COMMAND);
+               if (commandModifier != null) {
+                  flag = commandModifier.removeModifier(uniqueId);
+               }
             }
          }
       }
@@ -268,12 +279,14 @@ public class ModifierManager {
       PlayerPriceModifier playerPriceModifier = this.COMMAND_MODIFIERS.getOrDefault(uniqueId, new PlayerPriceModifier());
       playerPriceModifier.setItemModifier(command, priceModifierType, price);
       ShopItem shopItem = this.plugin.getShopItem(command);
-      if (priceModifierType == PriceModifierType.BOTH || priceModifierType == PriceModifierType.BUY) {
-         ((CommandModifier)shopItem.getBuyModifiers().putIfAbsent(ModifierType.COMMAND, new CommandModifier())).setModifier(uniqueId, price);
-      }
+      if (shopItem != null) {
+         if (priceModifierType == PriceModifierType.BOTH || priceModifierType == PriceModifierType.BUY) {
+            ((CommandModifier)shopItem.getBuyModifiers().putIfAbsent(ModifierType.COMMAND, new CommandModifier())).setModifier(uniqueId, price);
+         }
 
-      if (priceModifierType == PriceModifierType.BOTH || priceModifierType == PriceModifierType.SELL) {
-         ((CommandModifier)shopItem.getSellModifiers().putIfAbsent(ModifierType.COMMAND, new CommandModifier())).setModifier(uniqueId, price);
+         if (priceModifierType == PriceModifierType.BOTH || priceModifierType == PriceModifierType.SELL) {
+            ((CommandModifier)shopItem.getSellModifiers().putIfAbsent(ModifierType.COMMAND, new CommandModifier())).setModifier(uniqueId, price);
+         }
       }
 
       this.COMMAND_MODIFIERS.put(uniqueId, playerPriceModifier);
@@ -281,6 +294,10 @@ public class ModifierManager {
 
    public boolean removeCommandItemModifier(UUID uniqueId, String command, PriceModifierType priceModifierType) {
       PlayerPriceModifier playerPriceModifier = this.COMMAND_MODIFIERS.get(uniqueId);
+      if (playerPriceModifier == null) {
+         return false;
+      }
+
       if (priceModifierType == PriceModifierType.BOTH) {
          playerPriceModifier.removeItemModifier(command);
       } else {
@@ -289,17 +306,19 @@ public class ModifierManager {
 
       ShopItem shopItem = this.plugin.getShopItem(command);
       boolean flag = false;
-      if (priceModifierType == PriceModifierType.BOTH || priceModifierType == PriceModifierType.BUY) {
-         CommandModifier commandModifier = (CommandModifier)shopItem.getBuyModifiers().getByType(ModifierType.COMMAND);
-         if (commandModifier != null) {
-            flag = commandModifier.removeModifier(uniqueId);
+      if (shopItem != null) {
+         if (priceModifierType == PriceModifierType.BOTH || priceModifierType == PriceModifierType.BUY) {
+            CommandModifier commandModifier = (CommandModifier)shopItem.getBuyModifiers().getByType(ModifierType.COMMAND);
+            if (commandModifier != null) {
+               flag = commandModifier.removeModifier(uniqueId);
+            }
          }
-      }
 
-      if (priceModifierType == PriceModifierType.BOTH || priceModifierType == PriceModifierType.SELL) {
-         CommandModifier commandModifier = (CommandModifier)shopItem.getSellModifiers().getByType(ModifierType.COMMAND);
-         if (commandModifier != null) {
-            flag = commandModifier.removeModifier(uniqueId);
+         if (priceModifierType == PriceModifierType.BOTH || priceModifierType == PriceModifierType.SELL) {
+            CommandModifier commandModifier = (CommandModifier)shopItem.getSellModifiers().getByType(ModifierType.COMMAND);
+            if (commandModifier != null) {
+               flag = commandModifier.removeModifier(uniqueId);
+            }
          }
       }
 

@@ -12,6 +12,16 @@ Preserve behaviour and binary layout over cosmetic cleanup — fix only what the
   `paperweight-mappings-namespace: spigot` manifest attribute.
 - Everything compiles **offline** from vendored jars; no Maven repositories are consulted.
 
+## Release Status
+
+- OnyxShop is **unreleased / pre-public**. Do not bump `version` (currently `1.0.0`) or write release
+  notes unless the task explicitly asks for a release.
+- There is no database/config migration path. Schema is created in place with idempotent
+  `CREATE TABLE IF NOT EXISTS` only; `config-version` is gone.
+- Do not add a versioned migration framework, changelog, backfill script, import/migrate subcommand, or
+  compatibility shim. New installs and existing databases must use the current schema/config shape.
+- Existing pre-release databases and configs must remain loadable; verify on a copy, never on live data.
+
 ## Architecture & Data Flow
 
 Manual, singleton-based plugin architecture (no DI framework). Layers, loosely:
@@ -81,7 +91,7 @@ scripts/                        compile.sh, git hooks
 ## Development Commands
 
 ```bash
-./gradlew --offline clean build          # full build (no tests exist)
+./gradlew --offline clean build          # full build, JUnit tests, jar assembly
 ./gradlew --offline jar                  # package only
 ./gradlew --offline compileJava          # fastest single-source-set check
 ./gradlew --offline compileVersions      # all compiled NMS source sets
@@ -142,7 +152,7 @@ Always pass `--offline`; network resolution is unsupported by design. CI uses JD
 - `src/main/java/com/onyxshop/database/SQLBatchQueue.java`, `database/queries/Query.java` — async writes.
 - `src/main/java/com/onyxshop/files/ConfigManager.java` — config/shop YAML loading and `badYaml` latch.
 - `src/main/resources/config.yml` — runtime defaults (`storage-type: SQLite`, `economy-provider: VAULT`,
-  telemetry off). `config-version: 1` is informational only; `ConfigUtil` performs no version comparison.
+  telemetry off). There is no config-version key or comparison.
 - `src/main/resources/plugin.yml` / `paper-plugin.yml` — **two descriptors ship in one jar**. Paper reads
   `paper-plugin.yml` (`api-version: '1.19'`, `loader: com.onyxshop.util.PaperLibrariesLoader`,
   `has-open-classloader: false`, all soft-deps as `dependencies.server.*`); legacy Bukkit/Spigot reads
@@ -174,8 +184,7 @@ Always pass `--offline`; network resolution is unsupported by design. CI uses JD
   (`plugins/OnyxShop/database.db`); MySQL/PostgreSQL are optional. `util/PaperLibrariesLoader` downloads
   `org.postgresql:postgresql:42.7.4` at runtime and selects its mirror from `PAPER_DEFAULT_CENTRAL_REPOSITORY`
   or `-Dorg.bukkit.plugin.java.LibraryLoader.centralURL`. Schema is created with
-  `CREATE TABLE IF NOT EXISTS` plus idempotent `ALTER TABLE ... ADD COLUMN` migrations in
-  `SQLite.migrate()` (no versioned migration framework).
+  `CREATE TABLE IF NOT EXISTS` only (no versioned migration framework).
 - **Optional code index:** `.codegraph/` (gitignored, regenerable) may exist locally; when present, prefer
   `codegraph explore` over `grep` for symbol/flow questions. `build/`, `bin/` and `.gradle/` are generated
   and gitignored — never treat them as sources.

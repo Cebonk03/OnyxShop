@@ -9,7 +9,7 @@ public class RemovePlayerStockQuery implements Query {
 
    public RemovePlayerStockQuery(String playerId, String itemId) {
       this.playerUUID = playerId;
-      this.section = itemId == null ? "%" : "%" + itemId + "%";
+      this.section = SQLQueries.sectionPattern(itemId);
    }
 
    @Override

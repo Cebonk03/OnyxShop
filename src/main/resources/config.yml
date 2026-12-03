@@ -1,10 +1,6 @@
 # OnyxShop configuration
 # Keys are documented inline below.
 #
-config-version: 1
-# Schema marker only: OnyxShop ships no config migrations, so this value is informational
-# and is never compared or rewritten at runtime.
-
 #----------------------------------------------Language-------------------------------------------------
 
 # Here you can change the language of the plugin.
@@ -1046,12 +1042,6 @@ shift-right-click-sell-all: true
 # This setting will enable/disable the lore on shop items which have limited stock that tells you how many items are in stock
 item-stock-lore: true
 
-# Whether the plugin should automatically update component data added to shop items using the 'components' item option
-# The updater is only triggered once you update the server and config files to a new MC version
-auto-update-components: true
-# If this is disabled, you can still manually trigger the updater
-# Additionally, a backup of affected configs will be made before updating the components
-
 # Players which do not have permissions for specific shop items(using per item permissions) will be shown a lore message on shop items by default.
 # Should we include the permissions group displayname which has this permission inside the lore?
 # When false, the item will say 'No permissions' instead
@@ -1604,11 +1594,6 @@ sell-multipliers:
 # 2. Players accidentally use /sell instead of /sellall ending up in giving them a different sell price for the item
 override-sell-command: true
 # Note: Disabling this feature will get rid of the command alias, but you will need to restart your server to see changes
-
-# This setting will enable the use of the old /sellall command
-# Meaning that if the below setting is set to true, players can use '/sellall' without a subcommand to sell the whole inventory instead of '/sellall inventory'
-old-sellall-command: false
-# This setting is set to false by default because it may confuse players with the /sell command from essentials, ending in them accidentally selling their whole inventory
 
 # These are the commands included in OnyxShop
 # Set a command to true to enable it, and set a command to false in order to disable it.

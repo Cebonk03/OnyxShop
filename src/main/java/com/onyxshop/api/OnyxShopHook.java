@@ -298,6 +298,22 @@ public class OnyxShopHook {
    }
 
    public static TransactionResult sellItem(Player player, ShopItem shopItem, int value, boolean flag, boolean flag2, boolean flag3, boolean flag4, @NotNull String itemId) {
+      // The live API can be called from any thread. Serialize the limit read, payout and limit
+      // decrement with the same lock the menu/command flows use, or two callers can both pass
+      // the check and be paid past a global sell limit on Folia.
+      synchronized (getSellLock()) {
+         return sellItemUnlocked(player, shopItem, value, flag, flag2, flag3, flag4, itemId);
+      }
+   }
+
+   private static Object getSellLock() {
+      OnyxShop instance = plugin;
+      return instance != null && instance.sellLimits && instance.getLimitedSellProvider() != null
+         ? instance.getLimitedSellProvider().getSellLock()
+         : OnyxShopHook.class;
+   }
+
+   private static TransactionResult sellItemUnlocked(Player player, ShopItem shopItem, int value, boolean flag, boolean flag2, boolean flag3, boolean flag4, @NotNull String itemId) {
       Objects.requireNonNull(player, "Player cannot be null");
       Objects.requireNonNull(shopItem, "ShopItem cannot be null");
       if (value < 1) {
@@ -386,6 +402,11 @@ public class OnyxShopHook {
                      if (preTransactionEvent.isCancelled()) {
                         callPostS(shopItem, player, value, prices, Transaction.Result.TRANSACTION_CANCELLED);
                         return new TransactionResult(Transaction.Result.TRANSACTION_CANCELLED);
+                     } else if (!arePricesValid(prices)) {
+                        // A listener is allowed to change the payout, not to turn it into a
+                        // negative deposit (which withdraws money from the seller).
+                        callPostS(shopItem, player, value, prices, Transaction.Result.NEGATIVE_ITEM_PRICE);
+                        return new TransactionResult(Transaction.Result.NEGATIVE_ITEM_PRICE, prices, value);
                      } else {
                         plugin.getEcoHandler().deposit(prices, player);
                         if (shopItem.isSellCommand()) {
@@ -558,7 +579,7 @@ public class OnyxShopHook {
             return new TransactionResult(Transaction.Result.REQUIREMENTS_FAILED);
          } else {
             HashMap map = new HashMap();
-            if (flag3 ? PlayerItems.canBuy(player, shopItem) : PlayerItems.getFinalAmount(shopItem, player, value, false) >= value) {
+            if (flag3 ? plugin.dropItemsOnGround || PlayerItems.canBuy(player, shopItem) : PlayerItems.getFinalAmount(shopItem, player, value, false) >= value) {
                value = flag3 ? PlayerItems.getFinalAmount(shopItem, player, value, true) : value;
                if (!flag3 && shopItem.isMaxBuy(value)) {
                   callPostB(shopItem, player, value, map, Transaction.Result.TO_MANY_ITEMS);
@@ -648,16 +669,55 @@ public class OnyxShopHook {
                         callPostB(shopItem, player, value, prices, Transaction.Result.INSUFFICIENT_FUNDS);
                         return new TransactionResult(Transaction.Result.INSUFFICIENT_FUNDS, prices, value);
                      } else {
+                        if (shopItem.getLimitedStockMode() != 0) {
+                           int reserved = plugin.getLimitedStockProvider().reserveStock(shopItem, player.getUniqueId(), value);
+                           if (reserved < value) {
+                              if (reserved > 0) {
+                                 plugin.getLimitedStockProvider().sellItems(shopItem, player.getUniqueId(), reserved);
+                              }
+
+                              plugin.getEcoHandler().deposit(prices, player);
+                              if (flag4) {
+                                 SendMessage.chatToPlayer(player, Lang.NOT_ENOUGH_STOCK_AVAILABLE.get(player));
+                                 plugin.getSoundEffects().insufficientStock(player);
+                              }
+
+                              callPostB(shopItem, player, value, prices, Transaction.Result.NO_ITEM_STOCK_LEFT);
+                              return new TransactionResult(Transaction.Result.NO_ITEM_STOCK_LEFT, prices, value);
+                           }
+                        }
+
                         if (shopItem.isBuyCommand()) {
                            CommandHelper.executeCommandItem(shopItem, player, CommandType.BUY, prices.toString(), value);
                         }
 
                         if (!shopItem.isBuyCommand() || shopItem.isGiveItem()) {
-                           PlayerItems.giveItems(player, shopItem, value);
-                        }
+                           int undelivered = PlayerItems.giveItems(player, shopItem, value);
+                           if (undelivered > 0 && value > 0) {
+                              Map<EcoType, Double> refund = new HashMap<>();
+                              for (Object key : prices.keySet()) {
+                                 refund.put((EcoType)key, ((Double)prices.get(key)) / value * undelivered);
+                              }
 
-                        if (shopItem.getLimitedStockMode() != 0) {
-                           buyItemStock(shopItem, player.getUniqueId(), value);
+                              plugin.getEcoHandler().deposit(refund, player);
+                              if (shopItem.getLimitedStockMode() != 0) {
+                                 plugin.getLimitedStockProvider().sellItems(shopItem, player.getUniqueId(), undelivered);
+                              }
+
+                              if (flag4) {
+                                 SendMessage.chatToPlayer(
+                                    player, Lang.COULD_NOT_STORE_ALL_ITEMS.get(player).replace("%amount%", Integer.toString(undelivered))
+                                 );
+                              }
+
+                              Map<EcoType, Double> net = new HashMap<>();
+                              for (Object key : prices.keySet()) {
+                                 net.put((EcoType)key, ((Double)prices.get(key)) - refund.get(key));
+                              }
+
+                              prices = net;
+                              value -= undelivered;
+                           }
                         }
 
                         if (shopItem.isDynamicPricing()) {
@@ -882,7 +942,7 @@ public class OnyxShopHook {
 
    private static boolean arePricesValid(Map<EcoType, Double> map) {
       for (Double amount : map.values()) {
-         if (amount == null || !(amount >= 0.0)) {
+         if (amount == null || !Double.isFinite(amount) || amount < 0.0) {
             return false;
          }
       }

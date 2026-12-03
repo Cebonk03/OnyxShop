@@ -720,6 +720,12 @@ public class CreateItemMethodes {
 
       if (section.contains("stack-size")) {
          int size = section.getInt("stack-size");
+         if (size < 1) {
+            throw new ItemLoadException(
+               "Cannot set the stack size to %stack-size%, it needs to be a number between 1 and 64.".replace("%stack-size%", String.valueOf(size))
+            );
+         }
+
          if (!OnyxShop.getInstance().allowIllegalStacks && size > itemStack.getMaxStackSize()) {
             throw new ItemLoadException(
                "Cannot set the stack size of item %material% to %stack-size% because it would exceed the vanilla max stack size."

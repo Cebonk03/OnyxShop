@@ -30,21 +30,21 @@ public class SQLBatch {
    }
 
    public void saveLast() {
-      LinkedHashSet<Query> snapshot;
+      // Enqueue under the same lock as addQuery so a reset cannot be overtaken by a newer batch.
+      // The queue remains the single FIFO writer: older queued updates run before this reset, and
+      // anything added while draining runs after it. Do not execute the snapshot directly.
       synchronized (this.batch) {
-         if (this.batch.isEmpty()) {
-            return;
+         if (!this.batch.isEmpty()) {
+            LinkedHashSet<Query> snapshot = new LinkedHashSet<>(this.batch);
+            this.batch.clear();
+            this.queue.enqueue(this.type, snapshot);
          }
-
-         snapshot = new LinkedHashSet<>(this.batch);
-         this.batch.clear();
       }
 
-      this.database.executeBatch(this.type, snapshot);
+      this.queue.drain();
    }
 
    public void drain() {
-      this.queue.drain();
       this.saveLast();
    }
 

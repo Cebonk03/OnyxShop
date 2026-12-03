@@ -118,8 +118,6 @@ permissions:
       OnyxShop.editshop.edititem: true
       OnyxShop.editshop.deleteitem: true
       OnyxShop.editshop.addhanditem: true
-      OnyxShop.editshop.import: true
-      OnyxShop.editshop.migrate: true
       OnyxShop.editshop.editor: true
       OnyxShop.editshop.update: true
       OnyxShop.editshop.addsection: true

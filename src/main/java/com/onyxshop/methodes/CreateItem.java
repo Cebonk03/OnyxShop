@@ -529,6 +529,12 @@ public class CreateItem {
 
             if (section.contains("stack-size")) {
                int size = section.getInt("stack-size");
+               if (size < 1) {
+                  throw new ItemLoadException(
+                     "Cannot set the stack size to %stack-size%, it needs to be a number between 1 and 64.".replace("%stack-size%", String.valueOf(size))
+                  );
+               }
+
                if (!OnyxShop.getInstance().allowIllegalStacks && size > itemStack.getMaxStackSize()) {
                   throw new ItemLoadException(
                      "Cannot set the stack size of item %material% to %stack-size% because it would exceed the vanilla max stack size."
@@ -653,6 +659,12 @@ public class CreateItem {
          : itemStack.getType().name() + ":" + itemStack.getDurability();
    }
 
+   static void putStackSize(Map<String, Object> shopIds, int amount) {
+      if (amount > 1) {
+         shopIds.put("stack-size", amount);
+      }
+   }
+
    public Map<String, Object> getShopItem(ItemStack itemStack, double amount, double amount2, boolean flag) {
       HashMap shopIds = new HashMap();
       if (!flag) {
@@ -661,6 +673,7 @@ public class CreateItem {
             shopIds.put("material", item);
             shopIds.put("buy", amount);
             shopIds.put("sell", amount2);
+            putStackSize(shopIds, itemStack.getAmount());
             return shopIds;
          }
       }
@@ -668,9 +681,7 @@ public class CreateItem {
       shopIds.put("material", this.getMaterial(itemStack));
       shopIds.put("buy", amount);
       shopIds.put("sell", amount2);
-      if (itemStack.getAmount() > 1) {
-         shopIds.put("stack-size", itemStack.getAmount());
-      }
+      putStackSize(shopIds, itemStack.getAmount());
 
       if (itemStack.hasItemMeta()) {
          ItemMeta itemMeta = itemStack.getItemMeta();

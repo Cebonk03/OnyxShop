@@ -36,7 +36,7 @@ public interface Database {
 
    void setItemRestockTimes(Map<String, Long> restockTimes) throws SQLException;
 
-   int getItemStock(String itemId) throws SQLException;
+   Integer getItemStock(String itemId) throws SQLException;
 
    Map<String, Long> getItemRestockTime() throws SQLException;
 
@@ -48,7 +48,7 @@ public interface Database {
 
    void setPlayerRestockTimes(Map<String, Map<UUID, Long>> map) throws SQLException;
 
-   int getPlayerStockAmount(UUID playerId, String itemId) throws SQLException;
+   Integer getPlayerStockAmount(UUID playerId, String itemId) throws SQLException;
 
    Map<String, Map<UUID, Long>> getPlayerRestockTimes() throws SQLException;
 
@@ -94,7 +94,7 @@ public interface Database {
 
    void setSellLimitRestockTimes(Map<String, Long> limits) throws SQLException;
 
-   int getSellLimit(String text) throws SQLException;
+   Integer getSellLimit(String text) throws SQLException;
 
    Map<String, Long> getSellLimitRestockTimes() throws SQLException;
 
@@ -106,7 +106,7 @@ public interface Database {
 
    void setPlayerSellLimitRestockTimes(Map<String, Map<UUID, Long>> map) throws SQLException;
 
-   int getPlayerSellLimit(UUID playerId, String text) throws SQLException;
+   Integer getPlayerSellLimit(UUID playerId, String text) throws SQLException;
 
    Map<String, Map<UUID, Long>> getPlayerSellLimitRestockTimes() throws SQLException;
 

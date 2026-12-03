@@ -17,17 +17,28 @@ public class DisplayCacheProvider {
 
    public DisplayCacheProvider(OnyxShop plugin) {
       this.plugin = plugin;
-      this.plugin.displayCache = true;
       this.task = this.setupTask();
+      // Invalid/DISABLED values return no task. Leaving the flag true would make providers read
+      // caches that are never refreshed again (and made reload/stop NPE on task.cancel()).
+      this.plugin.displayCache = this.task != null;
    }
 
    public void reload() {
-      this.task.cancel();
+      if (this.task != null) {
+         this.task.cancel();
+      }
+
       this.task = this.setupTask();
+      this.plugin.displayCache = this.task != null;
    }
 
    public void stop() {
-      this.task.cancel();
+      if (this.task != null) {
+         this.task.cancel();
+         this.task = null;
+      }
+
+      this.plugin.displayCache = false;
    }
 
    private ScheduledTask setupTask() {

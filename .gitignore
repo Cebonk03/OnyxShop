@@ -17,6 +17,8 @@ out/
 
 # Logs and scratch files
 *.log
+*.log.gz
+logs/
 *.tmp
 *.bak
 

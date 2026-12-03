@@ -126,7 +126,7 @@ public interface Database {
 
    Map<String, Map<UUID, Integer>> getAllPlayerSellLimits() throws SQLException;
 
-   void executeBatch(SQLBatch.Type type, Set<Query> values);
+   void executeBatch(SQLBatch.Type type, Set<Query> values) throws SQLException;
 
    void executeQuery(SQLBatch.Type type, Query... types);
 

@@ -344,10 +344,6 @@ public class ConfigManager {
    }
 
    private void loadSections() throws ConfigLoadException, ConfigSaveException {
-      if (!sections.isEmpty()) {
-         sections.clear();
-      }
-
       int value = 0;
       if (!this.sectionsFolder.exists() || !this.sectionsFolder.isDirectory()) {
          String text = ServerInfo.getVersion().newerOrEqualAs(ServerInfo.Version.v26_1) ? "2" : "1";
@@ -361,22 +357,30 @@ public class ConfigManager {
          }
       }
 
-      for (File file : this.sectionsFolder.listFiles()) {
+      File[] files = this.sectionsFolder.listFiles();
+      if (files == null) {
+         throw new ConfigLoadException("Cannot list section configuration directory " + this.sectionsFolder.getPath());
+      }
+
+      Map<String, Config> loaded = new HashMap<>();
+      for (File file : files) {
          if (file.isDirectory()) {
-            Map map = this.loadFromDir(file, false, 1);
+            Map<String, Config> map = this.loadFromDir(file, false, 1);
             value += map.size();
-            sections.putAll(map);
+            loaded.putAll(map);
          } else if (file.getName().toLowerCase(java.util.Locale.ENGLISH).endsWith(".yml")) {
             Config config = this.loadConf(file, false);
             if (config != null) {
                value++;
-               sections.put(file.getName().substring(0, file.getName().length() - 4), config);
+               loaded.put(file.getName().substring(0, file.getName().length() - 4), config);
             }
          } else {
             SendMessage.logDebugMessage("Skipping non-config file " + file.getName());
          }
       }
 
+      sections.clear();
+      sections.putAll(loaded);
       SendMessage.infoMessage(Lang.LOADED_SECTION_CONFIGURATIONS.get().replace("%total%", String.valueOf(value)));
    }
 
@@ -405,10 +409,6 @@ public class ConfigManager {
    }
 
    private void loadShops() throws ConfigLoadException, ConfigSaveException {
-      if (!shops.isEmpty()) {
-         shops.clear();
-      }
-
       int value = 0;
       if (!this.shopsFolder.exists() || !this.shopsFolder.isDirectory()) {
          String text = this.plugin.version + "-shops";
@@ -431,31 +431,44 @@ public class ConfigManager {
          this.createExampleShop();
       }
 
-      for (File file : this.shopsFolder.listFiles()) {
+      File[] files = this.shopsFolder.listFiles();
+      if (files == null) {
+         throw new ConfigLoadException("Cannot list shop configuration directory " + this.shopsFolder.getPath());
+      }
+
+      Map<String, Config> loaded = new HashMap<>();
+      for (File file : files) {
          if (file.isDirectory()) {
-            Map map = this.loadFromDir(file, false, 1);
+            Map<String, Config> map = this.loadFromDir(file, false, 1);
             value += map.size();
-            shops.putAll(map);
+            loaded.putAll(map);
          } else if (file.getName().toLowerCase(java.util.Locale.ENGLISH).endsWith(".yml")) {
             Config config = this.loadConf(file, false);
             if (config != null) {
                value++;
-               shops.put(file.getName().substring(0, file.getName().length() - 4), config);
+               loaded.put(file.getName().substring(0, file.getName().length() - 4), config);
             }
          } else {
             SendMessage.logDebugMessage("Skipping non-config file " + file.getName());
          }
       }
 
+      shops.clear();
+      shops.putAll(loaded);
       SendMessage.infoMessage(Lang.LOADED_SHOP_CONFIGURATIONS.get().replace("%total%", String.valueOf(value)));
    }
 
-   private Map<String, Config> loadFromDir(File file, boolean flag, int value) {
-      HashMap map = new HashMap();
+   private Map<String, Config> loadFromDir(File file, boolean flag, int value) throws ConfigLoadException {
+      HashMap<String, Config> map = new HashMap<>();
+      File[] files = file.listFiles();
+      if (files == null) {
+         throw new ConfigLoadException("Cannot list configuration directory " + file.getPath());
+      }
 
-      for (File file2 : file.listFiles()) {
+      for (File file2 : files) {
          if (file2.isDirectory() && value <= 2) {
-            return this.loadFromDir(file2, flag, ++value);
+            map.putAll(this.loadFromDir(file2, flag, value + 1));
+            continue;
          }
 
          if (file2.getName().toLowerCase(java.util.Locale.ENGLISH).endsWith(".yml")) {

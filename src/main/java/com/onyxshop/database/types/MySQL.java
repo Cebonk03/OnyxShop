@@ -553,36 +553,20 @@ public class MySQL implements Database {
    }
 
    @Override
-   public void executeBatch(SQLBatch.Type type, Set<Query> values) {
+   public void executeBatch(SQLBatch.Type type, Set<Query> values) throws SQLException {
+      Connection connection = this.pool.getConnection();
+
       try {
-         Connection connection = this.pool.getConnection();
+         Statement statement = connection.createStatement();
 
          try {
-            Statement statement = connection.createStatement();
-
-            try {
-               for (Query query : values) {
-                  statement.executeUpdate(query.format(this.getTable(type, query)));
-               }
-            } catch (Throwable exception) {
-               if (statement != null) {
-                  try {
-                     statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
-                  }
-               }
-
-               throw exception;
-            }
-
-            if (statement != null) {
-               statement.close();
+            for (Query query : values) {
+               statement.executeUpdate(query.format(this.getTable(type, query)));
             }
          } catch (Throwable exception) {
-            if (connection != null) {
+            if (statement != null) {
                try {
-                  connection.close();
+                  statement.close();
                } catch (Throwable exception2) {
                   exception.addSuppressed(exception2);
                }
@@ -591,11 +575,23 @@ public class MySQL implements Database {
             throw exception;
          }
 
-         if (connection != null) {
-            connection.close();
+         if (statement != null) {
+            statement.close();
          }
-      } catch (SQLException exception) {
-         exception.printStackTrace();
+      } catch (Throwable exception) {
+         if (connection != null) {
+            try {
+               connection.close();
+            } catch (Throwable exception2) {
+               exception.addSuppressed(exception2);
+            }
+         }
+
+         throw exception;
+      }
+
+      if (connection != null) {
+         connection.close();
       }
    }
 

@@ -8,14 +8,34 @@ import com.onyxshop.database.queries.Query;
 import com.onyxshop.methodes.SendMessage;
 
 public class SQLBatchQueue {
+   private static final int MAX_ATTEMPTS = 3;
+   private static final long[] RETRY_DELAY_MS = {100L, 500L};
    private final OnyxShop plugin;
    private final Database database;
+   private final SQLBatchQueue.BatchFailureHandler failureHandler;
    private final ConcurrentLinkedQueue<SQLBatchQueue.Batch> queue = new ConcurrentLinkedQueue<>();
    private final AtomicBoolean running = new AtomicBoolean(false);
 
    public SQLBatchQueue(OnyxShop plugin, Database database) {
+      this(plugin, database, (type, queries, exception) -> {
+         SendMessage.warnMessage(
+            "Failed to execute queued SQL batch "
+               + type
+               + " ("
+               + queries
+               + " queries) after "
+               + MAX_ATTEMPTS
+               + " attempts: "
+               + exception.getMessage()
+         );
+         exception.printStackTrace();
+      });
+   }
+
+   SQLBatchQueue(OnyxShop plugin, Database database, SQLBatchQueue.BatchFailureHandler failureHandler) {
       this.plugin = plugin;
       this.database = database;
+      this.failureHandler = failureHandler;
    }
 
    public void addToQueue(SQLBatch.Type type, Set<Query> values) {
@@ -48,12 +68,7 @@ public class SQLBatchQueue {
       while (true) {
          SQLBatchQueue.Batch batch;
          if ((batch = this.queue.poll()) != null) {
-            try {
-               this.database.executeBatch(batch.type, batch.batch);
-            } catch (Exception exception) {
-               SendMessage.warnMessage("Failed to execute a queued SQL batch:");
-               exception.printStackTrace();
-            }
+            this.executeWithRetry(batch);
          } else {
             this.running.set(false);
             if (this.queue.isEmpty() || !this.running.compareAndSet(false, true)) {
@@ -61,6 +76,39 @@ public class SQLBatchQueue {
             }
          }
       }
+   }
+
+   private void executeWithRetry(SQLBatchQueue.Batch batch) {
+      for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+         try {
+            this.database.executeBatch(batch.type, batch.batch);
+            return;
+         } catch (Exception exception) {
+            if (attempt == MAX_ATTEMPTS) {
+               this.failureHandler.failed(batch.type, batch.batch.size(), exception);
+               return;
+            }
+
+            try {
+               Thread.sleep(RETRY_DELAY_MS[attempt - 1]);
+            } catch (InterruptedException interruptedException) {
+               Thread.currentThread().interrupt();
+               SendMessage.warnMessage(
+                  "Interrupted while retrying queued SQL batch "
+                     + batch.type
+                     + " ("
+                     + batch.batch.size()
+                     + " queries): "
+                     + exception.getMessage()
+               );
+               return;
+            }
+         }
+      }
+   }
+
+   interface BatchFailureHandler {
+      void failed(SQLBatch.Type type, int queries, Exception exception);
    }
 
    private static class Batch {

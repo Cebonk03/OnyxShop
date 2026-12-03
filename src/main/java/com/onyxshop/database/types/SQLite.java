@@ -571,18 +571,15 @@ public class SQLite implements Database {
    }
 
    @Override
-   public synchronized void executeBatch(SQLBatch.Type type, Set<Query> values) {
-      try {
-         Statement statement = this.conn.createStatement();
+   public synchronized void executeBatch(SQLBatch.Type type, Set<Query> values) throws SQLException {
+      Statement statement = this.conn.createStatement();
 
+      try {
          for (Query query : values) {
             statement.executeUpdate(query.format(this.getTable(type, query)));
          }
-
+      } finally {
          statement.close();
-      } catch (SQLException exception) {
-         SendMessage.errorMessage("SQLite write batch failed: " + exception.getMessage());
-         exception.printStackTrace();
       }
    }
 

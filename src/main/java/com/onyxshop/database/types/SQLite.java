@@ -619,23 +619,7 @@ public class SQLite implements Database {
    }
 
    @Override
-   public void saveTransaction(TransactionEntry entry) throws SQLException {
-      try (PreparedStatement statement = this.conn.prepareStatement(
-         "INSERT INTO transaction_log (date,uuid,data,amount,action,type,method) VALUES(?,?,?,?,?,?,?);"
-      )) {
-         statement.setLong(1, entry.date);
-         statement.setString(2, entry.playerUUID);
-         statement.setString(3, entry.dataJson);
-         statement.setInt(4, entry.amount);
-         statement.setString(5, entry.action);
-         statement.setString(6, entry.type);
-         statement.setString(7, entry.method);
-         statement.executeUpdate();
-      }
-   }
-
-   @Override
-   public List<TransactionEntry> loadTransactions(long from, long to) throws SQLException {
+   public synchronized List<TransactionEntry> loadTransactions(long from, long to) throws SQLException {
       ArrayList<TransactionEntry> transactions = new ArrayList<>();
 
       try (PreparedStatement statement = this.conn.prepareStatement(
@@ -665,7 +649,7 @@ public class SQLite implements Database {
    }
 
    @Override
-   public int removeExpiredTransactions(long olderThan) throws SQLException {
+   public synchronized int removeExpiredTransactions(long olderThan) throws SQLException {
       try (PreparedStatement statement = this.conn.prepareStatement("DELETE FROM transaction_log WHERE date < ?;")) {
          statement.setLong(1, olderThan);
          return statement.executeUpdate();

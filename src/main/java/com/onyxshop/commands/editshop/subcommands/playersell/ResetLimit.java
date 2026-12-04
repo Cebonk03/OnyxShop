@@ -54,7 +54,7 @@ public class ResetLimit extends SubCommad {
    @Override
    public void perform(Object sender, String[] args) {
       if (args.length > 2) {
-         this.playerName = args[2].equals("*") ? null : args[2];
+         this.playerName = args[2].equals("*") || args[2].equalsIgnoreCase("all") ? null : args[2];
          if (args.length > 3) {
             String selection = args[3].equals("*") ? null : args[3];
             if (selection != null) {

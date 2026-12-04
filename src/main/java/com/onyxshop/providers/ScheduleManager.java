@@ -1,7 +1,6 @@
 package com.onyxshop.providers;
 
 import java.util.Date;
-import java.util.TimeZone;
 import java.util.LinkedList;
 import java.util.Objects;
 import com.onyxshop.OnyxShop;
@@ -106,7 +105,7 @@ public class ScheduleManager {
     * the expression never fires again.
     */
    public LinkedList<Date> validate(String cronExpression) {
-      CronTrigger cronTrigger = TriggerBuilder.newTrigger().withSchedule(CronScheduleBuilder.cronSchedule(cronExpression).inTimeZone(TimeZone.getTimeZone(ConfigManager.getConfig().getString("scheduler.timezone", "UTC")))).build();
+      CronTrigger cronTrigger = TriggerBuilder.newTrigger().withSchedule(CronScheduleBuilder.cronSchedule(cronExpression).inTimeZone(ConfigManager.getSchedulerTimeZone())).build();
       LinkedList fireTimes = new LinkedList();
       Date date = cronTrigger.getFireTimeAfter(new Date());
       if (date == null) {

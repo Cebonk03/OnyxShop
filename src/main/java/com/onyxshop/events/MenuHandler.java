@@ -1612,8 +1612,9 @@ public class MenuHandler implements Listener {
    }
 
 /**
-    * Quick-buy flow for one configured item; returns true when the item was delivered and the
-    * stock/log side effects were applied.
+    * Quick-buy flow for one configured item; returns true when limited stock, dynamic pricing or
+    * the transaction log was updated (unlimited, non-dynamic items return false), so callers must
+    * not treat false as "purchase failed".
     */
    public boolean purchaseItem(Player player, ShopItem shopItem) {
       int stackSize = shopItem.getStackSize();

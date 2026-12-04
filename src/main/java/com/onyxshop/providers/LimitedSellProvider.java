@@ -6,7 +6,6 @@ import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
-import java.util.TimeZone;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -39,6 +38,7 @@ import com.onyxshop.objects.ShopItem;
 import com.onyxshop.objects.jobs.RestockItemLimit;
 import com.onyxshop.objects.shops.ShopType;
 import com.onyxshop.util.TimeUtils;
+import com.onyxshop.util.scheduler.ScheduledTask;
 import org.bukkit.entity.Player;
 import org.quartz.CronScheduleBuilder;
 import org.quartz.CronTrigger;
@@ -66,20 +66,24 @@ public class LimitedSellProvider {
    private final Database database;
    private final OnyxShop plugin;
    private SQLBatch sqlBatch;
+   private ScheduledTask saveTask;
    private final boolean cache;
 
    public LimitedSellProvider(OnyxShop plugin, Database database) {
       this.plugin = plugin;
       this.database = database;
-      // See LimitedStockProvider: the in-memory limits are authoritative on every backend and
-      // writes go through the ordered batch writer so reads never observe a stale queued row.
-      this.cache = true;
+      // See LimitedStockProvider: only SQLite keeps authoritative in-memory limits; shared
+      // databases must read from and write to the database so servers observe each other.
+      this.cache = database instanceof SQLite;
       this.sqlBatch = new SQLBatch(this.plugin, this.database, SQLBatch.Type.SELL_LIMIT);
       SendMessage.infoMessage(Lang.LOADING_LIMITED_SELL.get());
       this.loadLimitedSellModes();
       this.loadRestockTimes();
       this.loadItemLimits();
       this.startRestockTimers();
+      if (this.cache) {
+         this.saveTask = this.plugin.runTaskAsyncTimer(this.sqlBatch::saveLast, 600L, 600L);
+      }
 
       this.reloadOriginals();
       this.plugin.sellLimits = true;
@@ -209,7 +213,7 @@ public class LimitedSellProvider {
          .build();
       Trigger trigger = TriggerBuilder.newTrigger()
          .withIdentity(item.getItemPath() + "_TRIGGER", "ONYX_RESTOCK_ITEM_LIMIT")
-         .withSchedule(CronScheduleBuilder.cronSchedule(frequencySpec).inTimeZone(TimeZone.getTimeZone(ConfigManager.getConfig().getString("scheduler.timezone", "UTC"))))
+         .withSchedule(CronScheduleBuilder.cronSchedule(frequencySpec).inTimeZone(ConfigManager.getSchedulerTimeZone()))
          .build();
       Date next;
       if (!this.restockSchedulers.containsKey(item)) {
@@ -382,6 +386,11 @@ public class LimitedSellProvider {
    }
 
    public void stop() {
+      if (this.saveTask != null) {
+         this.saveTask.cancel();
+         this.saveTask = null;
+      }
+
       if (this.cache) {
          this.sqlBatch.drain();
       } else {
@@ -973,8 +982,15 @@ public class LimitedSellProvider {
 
    private void setPlayerLimit(UUID playerId, String itemPath, int limit) {
       // updateCachedPlayerLimit already enqueues the correct playerstock/sellLimits query in
-      // cache mode; enqueueing again here would overwrite the row and clear its restock timer.
+      // cache mode; shared databases must be written synchronously so other servers see it.
       this.updateCachedPlayerLimit(itemPath, playerId, limit);
+      if (!this.cache) {
+         if (playerId == null) {
+            this.database.setPlayerSellLimit(itemPath, limit);
+         } else {
+            this.database.setPlayerSellLimit(playerId, itemPath, limit);
+         }
+      }
    }
 
    public int getPlayerLimit(UUID playerId, String itemPath) {

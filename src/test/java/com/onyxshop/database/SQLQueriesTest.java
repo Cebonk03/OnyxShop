@@ -83,7 +83,7 @@ class SQLQueriesTest {
          new RemovePlayerStockQuery("uuid'quote", "Chef's Hat").getValues()
       );
       assertEquals(
-         Arrays.asList("Chef's Hat", "uuid'quote", 17L),
+         Arrays.asList("Chef's Hat", "uuid'quote", "17"),
          new PlayerRestockTimerQuery("Chef's Hat", "uuid'quote", 17L).getValues()
       );
       assertEquals(

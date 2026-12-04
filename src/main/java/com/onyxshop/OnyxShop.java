@@ -263,6 +263,7 @@ public final class OnyxShop extends JavaPlugin {
       if (ConfigManager.badYaml == null) {
          this.startupReload.setupPluginVersion();
          SendMessage.init();
+         OnyxShopHook.setPlugin(this);
          this.itemManager.registerHooks();
          if (!this.ecoHandler.registerPaymentSolutions()) {
             this.getServer().getPluginManager().disablePlugin(this);
@@ -285,6 +286,9 @@ public final class OnyxShop extends JavaPlugin {
             this.startupReload.checkDebugMode();
             this.startupReload.loadInventoryTitles();
             this.providerManager.reloadProviders();
+            // The transaction log persists through the provider database, so it must be built
+            // only after reloadProviders() has assigned one.
+            this.getTransactionLog().setup();
             this.startupReload.loadItems(false);
             this.soundEffects.reload();
             this.registerPermissions();
@@ -325,6 +329,7 @@ public final class OnyxShop extends JavaPlugin {
       this.startupReload.checkDebugMode();
       this.startupReload.loadInventoryTitles();
       this.providerManager.reloadProviders();
+      this.getTransactionLog().setup();
       this.startupReload.loadItems(false);
       this.soundEffects.reload();
       this.registerPermissions();
@@ -1427,10 +1432,21 @@ public final class OnyxShop extends JavaPlugin {
    }
 
    public void closeOpenGUIS() {
+      this.closeOpenGUIS(true);
+   }
+
+   /**
+    * Closes open shop menus. During reloads callers pass {@code includeSellGui == false}: closing
+    * a sell GUI finalizes it and sells whatever the player staged, which a reload must not do.
+    * Disable paths pass {@code true} so staged items are still settled on shutdown.
+    */
+   public void closeOpenGUIS(boolean includeSellGui) {
       try {
          for (Player player : this.getServer().getOnlinePlayers()) {
-            if (InventoryUtil.getTopHolder(player) instanceof ShopInventory
-               || InventoryUtil.getTopHolder(player) instanceof com.onyxshop.inventorys.editor.ItemEditor) {
+            Object holder = InventoryUtil.getTopHolder(player);
+            if (holder instanceof com.onyxshop.inventorys.editor.ItemEditor
+               || holder instanceof ShopInventory
+                  && (includeSellGui || !(holder instanceof com.onyxshop.objects.SellGUI))) {
                player.closeInventory();
             }
          }

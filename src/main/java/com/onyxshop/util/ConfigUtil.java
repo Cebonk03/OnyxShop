@@ -89,10 +89,13 @@ public class ConfigUtil {
             }
 
             int suffixCounter = 1;
-            String backupName = fileName.split("\\.")[0] + " " + dateTimeFormatter.format(localDateTime) + " " + suffixCounter + "." + fileName.split("\\.")[1];
+            String baseName = fileName.split("\\.")[0] + " " + dateTimeFormatter.format(localDateTime);
+            String extension = fileName.split("\\.")[1];
+            String backupName = baseName + " " + suffixCounter + "." + extension;
 
             while (new File(backupDir.toString(), backupName).exists()) {
                suffixCounter++;
+               backupName = baseName + " " + suffixCounter + "." + extension;
             }
 
             Files.copy(path, Paths.get(backupDir.toString(), backupName));

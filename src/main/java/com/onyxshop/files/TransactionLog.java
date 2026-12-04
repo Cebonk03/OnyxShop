@@ -25,18 +25,20 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.Map.Entry;
 import java.util.stream.Stream;
@@ -271,10 +273,39 @@ public class TransactionLog {
          + topPlayersBuilder
          + topItemsBuilder
          + "],\"dates\":"
-         + Arrays.toString(this.db.getAllLoaded().stream().map(element -> "\"" + element.toString() + "\"").toArray())
+         + this.buildLoadedMonths(transactions)
          + ",\"logs\":"
          + serializedTransactions
          + "}";
+   }
+
+   /**
+    * Distinct {@code month/year} labels present in the exported rows, newest first. The exporter
+    * used to advertise only the month the log was constructed in, which hid older rows that the
+    * payload actually contained.
+    */
+   private String buildLoadedMonths(ArrayList transactions) {
+      Calendar calendar = Calendar.getInstance();
+      Set<String> months = new LinkedHashSet<>();
+
+      for (Object element : transactions) {
+         if (element instanceof TransactionLog.AdvancedTransaction) {
+            calendar.setTimeInMillis(((TransactionLog.AdvancedTransaction)element).date);
+            months.add((calendar.get(2) + 1) + "/" + calendar.get(1));
+         }
+      }
+
+      StringBuilder dates = new StringBuilder("[");
+      Iterator<String> iterator = months.iterator();
+
+      while (iterator.hasNext()) {
+         dates.append('"').append(iterator.next()).append('"');
+         if (iterator.hasNext()) {
+            dates.append(", ");
+         }
+      }
+
+      return dates.append(']').toString();
    }
 
    private List<TransactionLog.SimplePrice> getCashFlow(ArrayList<TransactionLog.AdvancedTransaction> advancedTransactions, Transaction.Mode mode) {
@@ -601,15 +632,36 @@ public class TransactionLog {
       private final TransactionLog.SimpleMonth month = new TransactionLog.SimpleMonth(
          Calendar.getInstance().get(2) + 1, Calendar.getInstance().get(1)
       );
-      private final SQLBatch sqlBatch = new SQLBatch(
-         TransactionLog.this.plugin, TransactionLog.this.plugin.getProviderManager().getDatabase(), SQLBatch.Type.TRANSACTION
-      );
+      private SQLBatch sqlBatch;
+      private com.onyxshop.database.Database batchDatabase;
+      private boolean warnedNoDatabase;
 
-      public List<TransactionLog.SimpleMonth> getAllLoaded() {
-         return Collections.singletonList(this.month);
+      /**
+       * Resolves the batch writer against the current provider database, rebuilding it when the
+       * provider swaps databases (for example on {@code /sreload}). Returns {@code null} while no
+       * database exists, so callers must skip the write instead of capturing a null reference.
+       */
+      private synchronized SQLBatch batch() {
+         com.onyxshop.database.Database database = TransactionLog.this.plugin.getProviderManager().getDatabase();
+         if (database == null) {
+            if (!this.warnedNoDatabase) {
+               this.warnedNoDatabase = true;
+               SendMessage.warnMessage("Transaction log database is not ready yet; transaction rows are dropped until it is");
+            }
+
+            return null;
+         }
+
+         if (this.sqlBatch == null || this.batchDatabase != database) {
+            this.warnedNoDatabase = false;
+            this.sqlBatch = new SQLBatch(TransactionLog.this.plugin, database, SQLBatch.Type.TRANSACTION);
+            this.batchDatabase = database;
+         }
+
+         return this.sqlBatch;
       }
 
-      public List<TransactionLog.SimpleMonth> getAllSince(TransactionLog.SimpleMonth simpleMonth) {
+      public List<TransactionLog.SimpleMonth> getAllLoaded() {
          return Collections.singletonList(this.month);
       }
 
@@ -635,18 +687,39 @@ public class TransactionLog {
       }
 
       private void save(String playerId, String dataJson, int amount, Transaction.Type type, Transaction.Mode mode) {
-         this.sqlBatch.addQuery(
+         SQLBatch sqlBatch = this.batch();
+         if (sqlBatch == null) {
+            return;
+         }
+
+         sqlBatch.addQuery(
             new TransactionQuery(
-               System.currentTimeMillis(), playerId, dataJson, amount, mode.name(), type.enumName(), type.enumName()
+               System.currentTimeMillis(),
+               playerId,
+               dataJson,
+               amount,
+               mode.name(),
+               type.enumName(),
+               // The method column is a write-only duplicate of type kept for schema compatibility
+               // with existing pre-release tables; nothing reads it back.
+               type.enumName()
             )
          );
       }
 
       private ArrayList<TransactionLog.SimpleTransaction> getAllSimple() throws SQLException {
-         this.sqlBatch.drain();
-         ArrayList<TransactionLog.SimpleTransaction> simpleTransactions = new ArrayList<>();
+         SQLBatch sqlBatch = this.batch();
+         if (sqlBatch != null) {
+            sqlBatch.drain();
+         }
 
-         for (com.onyxshop.objects.TransactionEntry entry : TransactionLog.this.plugin.getProviderManager().getDatabase().loadTransactions(0L, Long.MAX_VALUE)) {
+         com.onyxshop.database.Database database = TransactionLog.this.plugin.getProviderManager().getDatabase();
+         ArrayList<TransactionLog.SimpleTransaction> simpleTransactions = new ArrayList<>();
+         if (database == null) {
+            return simpleTransactions;
+         }
+
+         for (com.onyxshop.objects.TransactionEntry entry : database.loadTransactions(0L, Long.MAX_VALUE)) {
             JsonObject data = new JsonParser().parse(entry.dataJson).getAsJsonObject();
             if (data.has("item")) {
                simpleTransactions.add(
@@ -665,10 +738,18 @@ public class TransactionLog {
       }
 
       private ArrayList<TransactionLog.AdvancedTransaction> getAllAdvanced(TransactionLog.SimpleMonth simpleMonth) throws SQLException {
-         this.sqlBatch.drain();
-         ArrayList<TransactionLog.AdvancedTransaction> advancedTransactions = new ArrayList<>();
+         SQLBatch sqlBatch = this.batch();
+         if (sqlBatch != null) {
+            sqlBatch.drain();
+         }
 
-         for (com.onyxshop.objects.TransactionEntry entry : TransactionLog.this.plugin.getProviderManager().getDatabase().loadTransactions(0L, Long.MAX_VALUE)) {
+         com.onyxshop.database.Database database = TransactionLog.this.plugin.getProviderManager().getDatabase();
+         ArrayList<TransactionLog.AdvancedTransaction> advancedTransactions = new ArrayList<>();
+         if (database == null) {
+            return advancedTransactions;
+         }
+
+         for (com.onyxshop.objects.TransactionEntry entry : database.loadTransactions(0L, Long.MAX_VALUE)) {
             JsonObject data = new JsonParser().parse(entry.dataJson).getAsJsonObject();
             Object items = data.has("items")
                ? TransactionLog.this.deserializeItems(data.get("items").getAsString())
@@ -690,7 +771,10 @@ public class TransactionLog {
       }
 
       private void saveUnsaved() {
-         this.sqlBatch.drain();
+         SQLBatch sqlBatch = this.batch();
+         if (sqlBatch != null) {
+            sqlBatch.drain();
+         }
       }
    }
 

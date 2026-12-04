@@ -43,9 +43,10 @@ import org.json.simple.parser.ParseException;
  * the same code works across the supported server versions and mappings.
  *
  * <p>The reflection handles are resolved once in the static initializer and only
- * read afterwards. Network fetches are dispatched through the plugin scheduler
- * and never block the calling thread; the public {@code setSkullTexture} methods
- * therefore update the item later, possibly on a different tick.</p>
+ * read afterwards. Network fetches dispatched through the async overload go through the plugin
+ * scheduler and do not block the calling thread; the synchronous path ({@code async == false})
+ * fetches on the caller and therefore must not be used from the server thread. The public
+ * {@code setSkullTexture} methods update the item later, possibly on a different tick.</p>
  */
 public class SkullUtil {
    private static final String VALUE_PROPERTY = "{\"textures\":{\"SKIN\":";

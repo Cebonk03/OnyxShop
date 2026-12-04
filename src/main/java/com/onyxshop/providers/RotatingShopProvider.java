@@ -7,7 +7,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
-import java.util.TimeZone;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -647,7 +646,7 @@ public class RotatingShopProvider extends RotatingShop {
                   .build();
                Trigger trigger = TriggerBuilder.newTrigger()
                   .withIdentity(this.getSection() + "_TRIGGER", "ONYX_ROTATING_SHOP")
-                  .withSchedule(CronScheduleBuilder.cronSchedule(cronSpec).inTimeZone(TimeZone.getTimeZone(ConfigManager.getConfig().getString("scheduler.timezone", "UTC"))))
+                  .withSchedule(CronScheduleBuilder.cronSchedule(cronSpec).inTimeZone(ConfigManager.getSchedulerTimeZone()))
                   .build();
                ScheduleManager scheduleManager = this.plugin.getScheduleManager();
                if (!scheduleManager.hasJob(jobDetail.getKey())) {

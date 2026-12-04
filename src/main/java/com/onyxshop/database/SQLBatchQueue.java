@@ -11,14 +11,14 @@ import com.onyxshop.methodes.SendMessage;
 /**
  * Off-thread FIFO writer for {@link SQLBatch} snapshots. {@link #addToQueue} enqueues and, via a
  * compare-and-set on its running flag, schedules exactly one async drain; {@link #drain()} runs
- * the same loop synchronously for shutdown paths. Failed batches are retried three times, then
- * reported and re-queued after a delay, so a briefly unavailable database does not lose writes.
+ * the same loop synchronously for shutdown paths. Failed batches are retried three times and then
+ * reported and dropped: replaying a stale snapshot later could overwrite newer writes with old
+ * absolute values.
  * The in-memory shop caches are authoritative: the server thread never waits on this queue.
  */
 public class SQLBatchQueue {
    private static final int MAX_ATTEMPTS = 3;
    private static final long[] RETRY_DELAY_MS = {100L, 500L};
-   private static final long REQUEUE_DELAY_TICKS = 600L;
    private final OnyxShop plugin;
    private final Database database;
    private final SQLBatchQueue.BatchFailureHandler failureHandler;
@@ -97,13 +97,6 @@ public class SQLBatchQueue {
             if (attempt == MAX_ATTEMPTS) {
                this.failedBatches.incrementAndGet();
                this.failureHandler.failed(batch.type, batch.batch.size(), exception);
-               if (!batch.requeued) {
-                  batch.requeued = true;
-                  if (this.plugin != null) {
-                     this.plugin.runTaskLater(() -> this.addToQueue(batch.type, batch.batch), REQUEUE_DELAY_TICKS);
-                  }
-               }
-
                return;
             }
 
@@ -134,11 +127,10 @@ public class SQLBatchQueue {
       return this.failedBatches.get();
    }
 
-   /** One queued snapshot plus its requeue latch, so a failed batch is re-added only once. */
+   /** One queued snapshot. */
    private static class Batch {
       private final SQLBatch.Type type;
       private final Set<Query> batch;
-      private boolean requeued;
 
       private Batch(SQLBatch.Type type, Set<Query> queries) {
          this.type = type;

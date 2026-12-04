@@ -66,7 +66,9 @@ public class DynamicPricingProvider {
       SendMessage.infoMessage(Lang.LOADING_DYNAMIC_PRICING.get());
       this.database = database;
       this.settingsCache = new DynamicPricingCache(plugin);
-      this.cache = true;
+      // Only SQLite keeps the in-memory stock authoritative; shared databases read the stock
+      // per price calculation so one server's sales are visible to the others.
+      this.cache = database instanceof SQLite;
       this.sqlBatch = new SQLBatch(this.plugin, this.database, SQLBatch.Type.STOCK);
       this.magicNumber = this.maxStock * 2;
       this.initStocks();
@@ -178,13 +180,27 @@ public class DynamicPricingProvider {
 
    private void setDynamicStockSafe(String itemId, int stock) {
       int clamped = Math.max(0, Math.min(this.maxStocks.get(itemId) / 2, stock));
-      this.CASHED_STOCK.put(itemId, clamped);
-      this.sqlBatch.addQuery(new DynamicStockQuery(itemId, clamped));
+      if (this.cache || this.plugin.displayCache) {
+         this.CASHED_STOCK.put(itemId, clamped);
+      }
+
+      if (this.cache) {
+         this.sqlBatch.addQuery(new DynamicStockQuery(itemId, clamped));
+      } else {
+         this.database.setDynamicStock(itemId, clamped);
+      }
    }
 
    private void setDynamicStock(String itemId, int stock) {
-      this.CASHED_STOCK.put(itemId, stock);
-      this.sqlBatch.addQuery(new DynamicStockQuery(itemId, stock));
+      if (this.cache || this.plugin.displayCache) {
+         this.CASHED_STOCK.put(itemId, stock);
+      }
+
+      if (this.cache) {
+         this.sqlBatch.addQuery(new DynamicStockQuery(itemId, stock));
+      } else {
+         this.database.setDynamicStock(itemId, stock);
+      }
    }
 
    private Map<String, Integer> loadPrices() {
@@ -515,8 +531,16 @@ public class DynamicPricingProvider {
 
    private int loadStockForItem(String itemId) {
       int stock = this.maxStocks.get(itemId) / 2;
-      this.CASHED_STOCK.put(itemId, stock);
-      this.sqlBatch.addQuery(new DynamicStockQuery(itemId, stock));
+      if (this.cache || this.plugin.displayCache) {
+         this.CASHED_STOCK.put(itemId, stock);
+      }
+
+      if (this.cache) {
+         this.sqlBatch.addQuery(new DynamicStockQuery(itemId, stock));
+      } else {
+         this.database.setDynamicStock(itemId, stock);
+      }
+
       return stock;
    }
 

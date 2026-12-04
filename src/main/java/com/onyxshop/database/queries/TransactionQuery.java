@@ -2,10 +2,13 @@ package com.onyxshop.database.queries;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 import com.onyxshop.database.SQLQueries;
 
-/** Inserts one transaction-log row into the audit table. */
+/**
+ * Inserts one transaction-log row into the audit table. Rows are append-only: {@code SQLBatch}
+ * deduplicates queries by equality, so two instances must never compare equal or two identical
+ * transactions recorded in the same millisecond would collapse into one audit row.
+ */
 public class TransactionQuery implements Query {
    private final long date;
    private final String playerUUID;
@@ -42,20 +45,11 @@ public class TransactionQuery implements Query {
 
    @Override
    public boolean equals(Object other) {
-      if (this == other) {
-         return true;
-      } else if (other != null && this.getClass() == other.getClass()) {
-         TransactionQuery transactionQuery = (TransactionQuery)other;
-         return this.date == transactionQuery.date
-            && this.playerUUID.equals(transactionQuery.playerUUID)
-            && this.dataJson.equals(transactionQuery.dataJson);
-      } else {
-         return false;
-      }
+      return this == other;
    }
 
    @Override
    public int hashCode() {
-      return Objects.hash(this.date, this.playerUUID, this.dataJson);
+      return System.identityHashCode(this);
    }
 }

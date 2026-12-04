@@ -28,7 +28,8 @@ public class RestockScheduleQuery implements Query {
 
    @Override
    public List<Object> getValues() {
-      return Arrays.asList(this.item.getItemPath(), this.item.mode, this.next);
+      // The schedule timestamp column is TEXT; binding a boxed long fails on PostgreSQL.
+      return Arrays.asList(this.item.getItemPath(), this.item.mode, String.valueOf(this.next));
    }
 
    @Override

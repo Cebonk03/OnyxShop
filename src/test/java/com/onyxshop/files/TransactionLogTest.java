@@ -3,6 +3,10 @@ package com.onyxshop.files;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.onyxshop.database.Database;
+import com.onyxshop.database.SQLBatch;
+import com.onyxshop.database.queries.Query;
+import com.onyxshop.database.queries.TransactionQuery;
 import com.onyxshop.database.types.SQLite;
 import com.onyxshop.objects.TransactionEntry;
 import java.lang.reflect.Field;
@@ -10,9 +14,11 @@ import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -21,6 +27,33 @@ import org.junit.jupiter.api.Test;
  * part of the transaction.
  */
 class TransactionLogTest {
+   @Test
+   void identicalLookingTransactionsAreNeverDeduplicated() throws Exception {
+      java.util.List<Set<Query>> batches = new ArrayList<>();
+      Database database = (Database)java.lang.reflect.Proxy.newProxyInstance(
+         Database.class.getClassLoader(),
+         new Class<?>[]{Database.class},
+         (proxy, method, args) -> {
+            if (method.getName().equals("executeBatch")) {
+               batches.add(new HashSet<>((Set<Query>)args[1]));
+               return null;
+            }
+
+            return defaults(method);
+         }
+      );
+      SQLBatch batch = new SQLBatch(null, database, SQLBatch.Type.TRANSACTION);
+
+      // Same millisecond, same player, same payload, but BUY and SELL are two distinct audit
+      // rows; a Set-backed dedupe must not collapse them.
+      batch.addQuery(new TransactionQuery(1L, "uuid", DATA, 5, "BUY", "QUICK_BUY", "quickbuy"));
+      batch.addQuery(new TransactionQuery(1L, "uuid", DATA, 5, "SELL", "QUICK_SELL", "quicksell"));
+      batch.saveLast();
+
+      assertEquals(1, batches.size());
+      assertEquals(2, batches.get(0).size(), "append-only audit rows must never be deduplicated");
+   }
+
    private static final String DATA = "{\"items\":\"[{\\\"itemPath\\\":\\\"Chef's Hat\\\",\\\"amount\\\":2},{\\\"itemPath\\\":\\\"Stone\\\",\\\"amount\\\":3}]\",\"prices\":\"{}\"}";
 
    @Test
@@ -29,7 +62,12 @@ class TransactionLogTest {
       RecordingConnection recording = new RecordingConnection();
       setField(provider, "conn", recording.proxy());
 
-      provider.saveTransaction(new TransactionEntry(1L, "uuid'quote", DATA, 5, "SELL", "SELL_ALL", "sellall"));
+      provider.executeBatch(
+         SQLBatch.Type.TRANSACTION,
+         Collections.singleton(
+            new TransactionQuery(1L, "uuid'quote", DATA, 5, "SELL", "SELL_ALL", "sellall")
+         )
+      );
 
       assertTrue(recording.sql.contains("transaction_log"));
       assertTrue(recording.sql.contains("(date,uuid,data,amount,action,type,method)"), "the transaction payload must be a data column");

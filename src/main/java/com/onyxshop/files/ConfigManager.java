@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.Collectors;
@@ -70,6 +71,25 @@ public class ConfigManager {
       String configuredValue = config == null ? defaultText : config.getString(path, defaultText);
       long millis = parseDuration(configuredValue);
       return millis >= 0L ? millis : parseDuration(defaultText);
+   }
+
+   /**
+    * Timezone used by cron schedules from {@code scheduler.timezone}. An unknown id falls back to
+    * UTC with a warning, instead of {@link TimeZone#getTimeZone(String)}'s silent GMT fallback.
+    */
+   public static TimeZone getSchedulerTimeZone() {
+      String configured = config == null ? "UTC" : config.getString("scheduler.timezone", "UTC");
+      if (configured == null) {
+         configured = "UTC";
+      }
+
+      TimeZone timeZone = TimeZone.getTimeZone(configured);
+      if (!timeZone.getID().equals(configured)) {
+         SendMessage.warnMessage("Unknown scheduler.timezone '" + configured + "', using UTC instead");
+         return TimeZone.getTimeZone("UTC");
+      }
+
+      return timeZone;
    }
 
    private static long parseDuration(String rawDuration) {

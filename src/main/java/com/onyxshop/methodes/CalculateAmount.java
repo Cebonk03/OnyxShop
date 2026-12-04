@@ -119,8 +119,9 @@ public class CalculateAmount {
    }
 
    /**
-    * Applies the highest discount percentage the player is permitted to use. A discount of
-    * {@code -1} is treated as the "free" sentinel and clamped to zero.
+    * Applies the highest discount percentage the player is permitted to use. Discounts are
+    * percentages of the price (100 means free); the returned price is clamped at zero, while a
+    * negative configured discount increases the price, so nothing clamps {@code -1} to "free".
     */
    public static double calculateDiscount(Player player, String playerName, double price) {
       double bestDiscount = 0.0;

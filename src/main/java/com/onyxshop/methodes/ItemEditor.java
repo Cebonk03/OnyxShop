@@ -851,7 +851,11 @@ public class ItemEditor {
          new AnvilGUI.Builder()
             .onComplete((viewer, input) -> {
                try {
-                  Double parsedPrice = Double.parseDouble(input);
+                  Double parsedPrice = ItemEditorInput.parsePrice(input);
+                  if (parsedPrice == null) {
+                     return AnvilGUI.Response.text(Lang.NO_VALID_AMOUNT.get().getLegacy());
+                  }
+
                   this.plugin.runTaskLaterFor(() -> this.openItemEditorCreateItem(player, shopItem, materialName, parsedPrice, null), player, 1L);
                   return AnvilGUI.Response.close();
                } catch (NumberFormatException exception) {
@@ -868,7 +872,11 @@ public class ItemEditor {
          new AnvilGUI.Builder()
             .onComplete((viewer, input) -> {
                try {
-                  Double parsedPrice = Double.parseDouble(input);
+                  Double parsedPrice = ItemEditorInput.parsePrice(input);
+                  if (parsedPrice == null) {
+                     return AnvilGUI.Response.text(Lang.NO_VALID_AMOUNT.get().getLegacy());
+                  }
+
                   this.plugin.runTaskLaterFor(() -> this.openItemEditorCreateItem(player, shopItem, materialName, buyPrice, parsedPrice), player, 1L);
                   return AnvilGUI.Response.close();
                } catch (NumberFormatException exception) {

@@ -3,7 +3,8 @@ package com.onyxshop.objects.stands;
 import java.util.Objects;
 
 /**
-* Immutable per-stand settings parsed from the serialized settings string.
+* Per-stand settings parsed from the serialized settings string. Mutable: {@link #toggleHologram()}
+* flips the hologram flag and is called from the stand-management GUI.
 */
 public final class StandSettings {
    private boolean hologram = true;

@@ -573,23 +573,6 @@ public class MySQL implements Database {
    }
 
    @Override
-   public void saveTransaction(TransactionEntry entry) throws SQLException {
-      try (Connection connection = this.pool.getConnection();
-           PreparedStatement statement = connection.prepareStatement(
-              "INSERT INTO " + this.transactionLog + " (date,uuid,data,amount,action,type,method) VALUES(?,?,?,?,?,?,?);"
-           )) {
-         statement.setLong(1, entry.date);
-         statement.setString(2, entry.playerUUID);
-         statement.setString(3, entry.dataJson);
-         statement.setInt(4, entry.amount);
-         statement.setString(5, entry.action);
-         statement.setString(6, entry.type);
-         statement.setString(7, entry.method);
-         statement.executeUpdate();
-      }
-   }
-
-   @Override
    public List<TransactionEntry> loadTransactions(long from, long to) throws SQLException {
       ArrayList<TransactionEntry> transactions = new ArrayList<>();
 

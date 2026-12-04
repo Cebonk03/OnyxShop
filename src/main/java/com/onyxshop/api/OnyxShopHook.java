@@ -55,6 +55,11 @@ public class OnyxShopHook {
    private static OnyxShop plugin;
 
    public OnyxShopHook(OnyxShop plugin) {
+      OnyxShopHook.setPlugin(plugin);
+   }
+
+   /** Binds the static facade to the active plugin instance; called on every enable. */
+   public static void setPlugin(OnyxShop plugin) {
       OnyxShopHook.plugin = plugin;
    }
 
@@ -1008,11 +1013,11 @@ public class OnyxShopHook {
    }
 
    /**
-    * Returns the epoch millisecond restock time for an item, or {@code null} when none is scheduled.
+    * Remaining milliseconds until the item's global restock time.
     *
     * @param shopItem the shop item
     * @param uniqueId the player id, or {@code null} for the global stock
-    * @return the next restock time, or {@code null}
+    * @return the remaining milliseconds, or {@code -1} when no restock is scheduled
     * @throws IllegalStateException if limited stock is not enabled
     */
    public static Long getItemStockRestockTime(ShopItem shopItem, @Nullable UUID uniqueId) {
@@ -1057,11 +1062,11 @@ public class OnyxShopHook {
    }
 
    /**
-    * Returns the epoch millisecond sell-limit restock time, or {@code null} when none is scheduled.
+    * Remaining milliseconds until the player's sell-limit restock time.
     *
     * @param shopItem the shop item
     * @param uniqueId the player id, or {@code null} for the global limit
-    * @return the next restock time, or {@code null}
+    * @return the remaining milliseconds, or {@code -1} when no restock is scheduled
     * @throws IllegalStateException if sell limits are not enabled
     */
    public static Long getSellLimitRestockTime(ShopItem shopItem, @Nullable UUID uniqueId) {

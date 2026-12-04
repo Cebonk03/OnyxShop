@@ -27,7 +27,9 @@ public class GlobalRestockTimerQuery implements Query {
 
    @Override
    public List<Object> getValues() {
-      return Arrays.asList(this.itemPath, this.timer);
+      // Bound as text for the same reason as {@link PlayerRestockTimerQuery}: the column is
+      // VARCHAR and PostgreSQL rejects an int8 parameter without an explicit cast.
+      return Arrays.asList(this.itemPath, String.valueOf(this.timer));
    }
 
    @Override

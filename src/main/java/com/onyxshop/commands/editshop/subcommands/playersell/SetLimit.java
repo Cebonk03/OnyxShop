@@ -57,7 +57,7 @@ public class SetLimit extends SubCommad {
    @Override
    public void perform(Object sender, String[] args) {
       if (args.length > 2) {
-         this.playerName = args[2].equalsIgnoreCase("all") ? null : args[2];
+         this.playerName = args[2].equalsIgnoreCase("all") || args[2].equals("*") ? null : args[2];
          if (args.length > 3) {
             this.section = this.methods.getSection(sender, args[3]);
             if (this.section != null) {

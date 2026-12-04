@@ -26,6 +26,11 @@ class ConfigManagerLoadTest {
    Path tempDir;
 
    @Test
+   void schedulerTimezoneDefaultsToUtcWithoutConfig() {
+      assertEquals("UTC", ConfigManager.getSchedulerTimeZone().getID(), "a missing config must default to UTC, not the GMT fallback");
+   }
+
+   @Test
    void unreadableSectionsDirectoryIsReported() throws Exception {
       ConfigManager manager = allocate(ConfigManager.class);
       String path = "/audit/sections";

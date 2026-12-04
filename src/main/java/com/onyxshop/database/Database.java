@@ -132,8 +132,6 @@ public interface Database {
 
    Map<String, Integer> getOriginalLimits() throws SQLException;
 
-   void saveTransaction(TransactionEntry entry) throws SQLException;
-
    /** Loads transactions with {@code from <= date <= to} (epoch millis). */
    List<TransactionEntry> loadTransactions(long from, long to) throws SQLException;
 

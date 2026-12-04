@@ -35,7 +35,7 @@ public class Sreload extends PluginCommand {
          Player player = (Player)sender;
          if (this.hasAccessInWorld(player)) {
             long startTime = System.currentTimeMillis();
-            this.plugin.closeOpenGUIS();
+            this.plugin.closeOpenGUIS(false);
             this.plugin.getConfigManager().reload();
             Lang.CONFIGS_RELOADED.reload();
             this.plugin.getMetaUtils().update();
@@ -58,6 +58,7 @@ public class Sreload extends PluginCommand {
                this.plugin.startupReload.checkDebugMode();
                this.plugin.startupReload.loadInventoryTitles();
                this.plugin.getProviderManager().reloadProviders();
+               this.plugin.getTransactionLog().setup();
                this.plugin.startupReload.loadItems(true);
                this.plugin.getSoundEffects().reload();
                this.plugin.reloadModifiers();
@@ -71,7 +72,7 @@ public class Sreload extends PluginCommand {
          }
       } else if (sender instanceof ConsoleCommandSender || sender instanceof BlockCommandSender || sender instanceof RemoteConsoleCommandSender) {
          long startTime = System.currentTimeMillis();
-         this.plugin.closeOpenGUIS();
+         this.plugin.closeOpenGUIS(false);
          this.plugin.getConfigManager().reload();
          Lang.CONFIGS_RELOADED.reload();
          this.plugin.getMetaUtils().update();
@@ -93,6 +94,7 @@ public class Sreload extends PluginCommand {
             this.plugin.startupReload.checkDebugMode();
             this.plugin.startupReload.loadInventoryTitles();
             this.plugin.getProviderManager().reloadProviders();
+            this.plugin.getTransactionLog().setup();
             this.plugin.startupReload.loadItems(true);
             this.plugin.getSoundEffects().reload();
             this.plugin.reloadModifiers();

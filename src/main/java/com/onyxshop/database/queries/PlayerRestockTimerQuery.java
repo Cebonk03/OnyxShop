@@ -29,7 +29,9 @@ public class PlayerRestockTimerQuery implements Query {
 
    @Override
    public List<Object> getValues() {
-      return Arrays.asList(this.itemPath, this.playerUUID, this.timer);
+      // Bound as text: the restock column is TEXT/VARCHAR and PostgreSQL has no implicit
+      // bigint -> text assignment cast for a prepared parameter.
+      return Arrays.asList(this.itemPath, this.playerUUID, String.valueOf(this.timer));
    }
 
    @Override

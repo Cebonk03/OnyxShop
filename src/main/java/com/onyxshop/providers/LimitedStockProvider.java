@@ -6,7 +6,6 @@ import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
-import java.util.TimeZone;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -41,6 +40,7 @@ import com.onyxshop.objects.ShopItem;
 import com.onyxshop.objects.jobs.RestockItemStock;
 import com.onyxshop.objects.shops.ShopType;
 import com.onyxshop.util.TimeUtils;
+import com.onyxshop.util.scheduler.ScheduledTask;
 import org.bukkit.entity.Player;
 import org.quartz.CronScheduleBuilder;
 import org.quartz.CronTrigger;
@@ -68,21 +68,25 @@ public class LimitedStockProvider {
    private final OnyxShop plugin;
    private final Database database;
    private SQLBatch sqlBatch;
+   private ScheduledTask saveTask;
    private final boolean cache;
 
    public LimitedStockProvider(OnyxShop plugin, Database database) {
       this.plugin = plugin;
       this.database = database;
-      // Every backend now keeps the in-memory stock authoritative and persists through the
-      // ordered async batch writer; reads must never hit the database between a reservation and
-      // its queued write or two purchases can observe the same pre-decrement value.
-      this.cache = true;
+      // SQLite is single-server, so the in-memory map can be authoritative and flushed through
+      // the ordered batch writer. MySQL/PostgreSQL are shared between servers: reads must go to
+      // the database and writes stay synchronous, or one server would overwrite another's sales.
+      this.cache = database instanceof SQLite;
       this.sqlBatch = new SQLBatch(this.plugin, this.database, SQLBatch.Type.STOCK);
       SendMessage.infoMessage(Lang.LOADING_ITEM_STOCK.get());
       this.loadItemStockModes();
       this.loadRestockTimes();
       this.loadItemStock();
       this.startRestockTimers();
+      if (this.cache) {
+         this.saveTask = this.plugin.runTaskAsyncTimer(this.sqlBatch::saveLast, 600L, 600L);
+      }
 
       this.reloadOriginals();
       this.plugin.itemStock = true;
@@ -212,7 +216,7 @@ public class LimitedStockProvider {
          .build();
       Trigger trigger = TriggerBuilder.newTrigger()
          .withIdentity(item.getItemPath() + "_TRIGGER", "ONYX_RESTOCK_ITEM_STOCK")
-         .withSchedule(CronScheduleBuilder.cronSchedule(frequencySpec).inTimeZone(TimeZone.getTimeZone(ConfigManager.getConfig().getString("scheduler.timezone", "UTC"))))
+         .withSchedule(CronScheduleBuilder.cronSchedule(frequencySpec).inTimeZone(ConfigManager.getSchedulerTimeZone()))
          .build();
       Date next;
       if (!this.restockSchedulers.containsKey(item)) {
@@ -386,6 +390,11 @@ public class LimitedStockProvider {
    }
 
    public void stop() {
+      if (this.saveTask != null) {
+         this.saveTask.cancel();
+         this.saveTask = null;
+      }
+
       if (this.cache) {
          this.sqlBatch.drain();
       } else {
@@ -547,7 +556,11 @@ public class LimitedStockProvider {
    }
 
    private void persistItemStock(String itemId, int stock) {
-      this.sqlBatch.addQuery(new ItemStockQuery(itemId, stock));
+      if (this.cache) {
+         this.sqlBatch.addQuery(new ItemStockQuery(itemId, stock));
+      } else {
+         this.database.setItemStock(itemId, stock);
+      }
    }
 
    public int getItemStock(String itemId) {
@@ -1071,8 +1084,15 @@ public class LimitedStockProvider {
    }
 
    private void persistPlayerStock(UUID playerId, String itemId, int stock) {
-      // updateCachedPlayerStock already enqueues the correct playerstock query in cache mode and
-      // handles the null-player default row; enqueueing here too would double-write it.
+      // In cache mode updateCachedPlayerStock already enqueued the playerstock query and handles
+      // the null-player default row; shared databases must be written synchronously instead.
+      if (!this.cache) {
+         if (playerId == null) {
+            this.database.setPlayerStockAmount(itemId, stock);
+         } else {
+            this.database.setPlayerStockAmount(playerId, itemId, stock);
+         }
+      }
    }
 
    public int getPlayerStock(UUID playerId, String itemId) {

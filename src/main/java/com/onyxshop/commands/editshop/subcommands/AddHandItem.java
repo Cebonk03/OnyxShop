@@ -23,10 +23,11 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.StringUtil;
 
 /**
- * {@code /editshop addhanditem <section> <buyPrice> <sellPrice> [<displayName...>]} —
- * appends the item currently held by the player to the named section, placing it at the
- * next free slot/page position. Passing {@code -unsafe} in the arguments skips the safety
- * checks performed when serialising the item.
+ * {@code /editshop addhanditem <section> <buyPrice> <sellPrice>} — appends the item currently
+ * held by the player to the named section, placing it at the next free slot/page position.
+ * Unlike {@code additem} there is no display-name argument; extra arguments are ignored.
+ * Passing {@code -unsafe} in the arguments skips the safety checks performed when serialising
+ * the item.
  */
 public class AddHandItem extends SubCommad {
    private final Methods methods;

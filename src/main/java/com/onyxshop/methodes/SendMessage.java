@@ -89,7 +89,6 @@ public class SendMessage {
       }
 
       RESET = ChatUtil.getAdventureUtils() != null ? "<white>" : "§f";
-      plugin.getTransactionLog().setup();
    }
 
    /**

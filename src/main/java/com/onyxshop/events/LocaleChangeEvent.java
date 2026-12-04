@@ -8,7 +8,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerLocaleChangeEvent;
 
 /**
- * Applies per-player language changes and refreshes the open shop menus.
+ * Applies per-player language changes by storing the new locale on the user; open menus are not
+ * re-rendered and pick up the new language when the player reopens them.
  */
 public class LocaleChangeEvent implements Listener {
    public LocaleChangeEvent() {

@@ -35,7 +35,7 @@ public class PreTransactionEvent extends CustomEvent implements Cancellable {
       this.price = price;
       this.originalPrice = this.price;
       this.prices = new HashMap<>();
-      this.originalPrices = this.prices;
+      this.originalPrices = Collections.unmodifiableMap(this.prices);
       this.items = new HashMap<>();
       this.transactionType = type;
    }

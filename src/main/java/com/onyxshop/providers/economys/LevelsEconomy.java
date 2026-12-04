@@ -14,6 +14,12 @@ import com.onyxshop.util.EconomyType;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
+/**
+ * Economy provider backed by the player's vanilla experience levels.
+ *
+ * Operations mutate the player's level directly and therefore must run on the
+ * server thread. Currency strings come from {@code currency-formats.levels}.
+ */
 public class LevelsEconomy implements EconomyProvider {
    private String friendly;
    private String singular;
@@ -102,41 +108,41 @@ public class LevelsEconomy implements EconomyProvider {
       this.friendly = PlaceholderAPIHook.translate(null, this.friendly);
    }
 
-   private void formatSingular(String text) {
-      String text2 = ChatUtil.formatColors(
+   private void formatSingular(String configPath) {
+      String currencyName = ChatUtil.formatColors(
          ConfigManager.getConfig()
-            .getString(text + ".singular", Lang.LEVELS_CURRENCY_NAME_SINGULAR.get().getLegacy())
+            .getString(configPath + ".singular", Lang.LEVELS_CURRENCY_NAME_SINGULAR.get().getLegacy())
             .replace("%translations-levels-currency-name-singular%", Lang.LEVELS_CURRENCY_NAME_SINGULAR.get().getLegacy())
       );
-      if (!text2.isEmpty()) {
-         if (this.isSymbol(text2)) {
-            this.singular = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", text2).getLegacy();
+      if (!currencyName.isEmpty()) {
+         if (this.isSymbol(currencyName)) {
+            this.singular = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", currencyName).getLegacy();
          } else {
-            this.singular = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", text2).getLegacy();
+            this.singular = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", currencyName).getLegacy();
          }
       } else {
          this.singular = Lang.CURRENCYSYMBOL.get().getLegacy();
       }
    }
 
-   private void formatPlural(String text) {
-      String text2 = ChatUtil.formatColors(
+   private void formatPlural(String configPath) {
+      String currencyName = ChatUtil.formatColors(
          ConfigManager.getConfig()
-            .getString(text + ".plural", Lang.LEVELS_CURRENCY_NAME_PLURAL.get().getLegacy())
+            .getString(configPath + ".plural", Lang.LEVELS_CURRENCY_NAME_PLURAL.get().getLegacy())
             .replace("%translations-levels-currency-name-plural%", Lang.LEVELS_CURRENCY_NAME_PLURAL.get().getLegacy())
       );
-      if (!text2.isEmpty()) {
-         if (this.isSymbol(text2)) {
-            this.plural = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", text2).getLegacy();
+      if (!currencyName.isEmpty()) {
+         if (this.isSymbol(currencyName)) {
+            this.plural = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", currencyName).getLegacy();
          } else {
-            this.plural = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", text2).getLegacy();
+            this.plural = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", currencyName).getLegacy();
          }
       } else {
          this.plural = Lang.CURRENCYSYMBOL.get().getLegacy();
       }
    }
 
-   private boolean isSymbol(String text) {
-      return text.chars().count() == 1L;
+   private boolean isSymbol(String currencyName) {
+      return currencyName.chars().count() == 1L;
    }
 }

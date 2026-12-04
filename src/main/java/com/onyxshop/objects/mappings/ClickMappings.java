@@ -11,72 +11,76 @@ import com.onyxshop.methodes.SendMessage;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.event.inventory.ClickType;
 
+/**
+* Mapping from click actions and item types to click types, loaded from config. Instances
+* are built during startup and then treated as immutable.
+*/
 public class ClickMappings {
    private final Map<ClickType, ClickAction> mappings = new HashMap<>();
 
-   public ClickMappings(String text) {
+   public ClickMappings(String sectionPrefix) {
       HashMap<ClickAction, ClickType> map = new HashMap<>();
       ClickAction[] clickAction = new ClickAction[]{ClickAction.BUY, ClickAction.SELL, ClickAction.SELL_ALL, ClickAction.GUI_EDITOR};
       ClickType[] clickType = new ClickType[]{ClickType.LEFT, ClickType.SHIFT_LEFT, ClickType.RIGHT, ClickType.SHIFT_RIGHT, ClickType.UNKNOWN};
-      ConfigurationSection section = (text != null ? ConfigManager.getSection(text) : ConfigManager.getConfig()).getConfigurationSection("click-mappings");
+      ConfigurationSection section = (sectionPrefix != null ? ConfigManager.getSection(sectionPrefix) : ConfigManager.getConfig()).getConfigurationSection("click-mappings");
 
-      for (String text2 : section.getKeys(false)) {
-         ClickAction clickAction2 = null;
-         ClickType clickType2 = null;
+      for (String actionName : section.getKeys(false)) {
+         ClickAction parsedAction = null;
+         ClickType parsedClickType = null;
 
          try {
-            clickAction2 = ClickAction.valueOf(text2);
+            parsedAction = ClickAction.valueOf(actionName);
          } catch (IllegalArgumentException exception) {
             SendMessage.warnMessage(
-               Lang.INVALID_CLICK_ACTION.get().replace("%click-action%", text2).replace("%click-mapping%", text2 + ": " + section.getString(text2))
+               Lang.INVALID_CLICK_ACTION.get().replace("%click-action%", actionName).replace("%click-mapping%", actionName + ": " + section.getString(actionName))
             );
-            if (text != null) {
-               SendMessage.errorSections(text, "click-mappings");
+            if (sectionPrefix != null) {
+               SendMessage.errorSections(sectionPrefix, "click-mappings");
             } else {
                SendMessage.errorItemConfig("click-mappings");
             }
          }
 
          try {
-            String text3 = section.getString(text2, "NONE");
-            if (text3.equals("NONE")) {
-               clickType2 = ClickType.UNKNOWN;
+            String clickTypeName = section.getString(actionName, "NONE");
+            if (clickTypeName.equals("NONE")) {
+               parsedClickType = ClickType.UNKNOWN;
             } else {
-               clickType2 = ClickType.valueOf(section.getString(text2, "null"));
-               ClickType clickType3 = clickType2;
-               if (Arrays.stream(clickType).noneMatch(element -> element == clickType3)) {
+               parsedClickType = ClickType.valueOf(section.getString(actionName, "null"));
+               ClickType validatedClickType = parsedClickType;
+               if (Arrays.stream(clickType).noneMatch(element -> element == validatedClickType)) {
                   throw new IllegalArgumentException();
                }
             }
          } catch (IllegalArgumentException exception) {
-            clickType2 = null;
+            parsedClickType = null;
             SendMessage.warnMessage(
                Lang.INVALID_CLICK_TYPE
                   .get()
-                  .replace("%click-type%", section.getString(text2, "null"))
-                  .replace("%click-mapping%", text2 + ": " + section.getString(text2))
+                  .replace("%click-type%", section.getString(actionName, "null"))
+                  .replace("%click-mapping%", actionName + ": " + section.getString(actionName))
             );
-            if (text != null) {
-               SendMessage.errorSections(text, "click-mappings");
+            if (sectionPrefix != null) {
+               SendMessage.errorSections(sectionPrefix, "click-mappings");
             } else {
                SendMessage.errorItemConfig("click-mappings");
             }
          }
 
-         ConfigurationSection section2 = ConfigManager.getConfig().getDef().getConfigurationSection("click-mappings");
-         if (clickType2 == null && clickAction2 != null) {
-            clickType2 = ClickType.valueOf(ConfigManager.getConfig().getDef().getString("click-mappings." + clickAction2));
+         ConfigurationSection defaultMappingsSection = ConfigManager.getConfig().getDef().getConfigurationSection("click-mappings");
+         if (parsedClickType == null && parsedAction != null) {
+            parsedClickType = ClickType.valueOf(ConfigManager.getConfig().getDef().getString("click-mappings." + parsedAction));
          }
 
-         if (clickAction2 == null && clickType2 != null) {
-            for (String text3 : section2.getKeys(false)) {
-               if (section2.getString(text3).equals(clickType2.name())) {
-                  clickAction2 = ClickAction.valueOf(text3);
+         if (parsedAction == null && parsedClickType != null) {
+            for (String defaultActionName : defaultMappingsSection.getKeys(false)) {
+               if (defaultMappingsSection.getString(defaultActionName).equals(parsedClickType.name())) {
+                  parsedAction = ClickAction.valueOf(defaultActionName);
                }
             }
          }
 
-         map.put(clickAction2, clickType2);
+         map.put(parsedAction, parsedClickType);
       }
 
       if (!map.containsKey(ClickAction.BUY)) {

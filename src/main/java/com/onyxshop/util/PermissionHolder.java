@@ -4,6 +4,11 @@ import java.util.Objects;
 import java.util.UUID;
 import org.bukkit.entity.Player;
 
+/**
+ * Cache key for permission lookups: player UUID, world name, and permission node.
+ * Equality is world-sensitive, while the hash intentionally uses only the UUID
+ * and node.
+ */
 public class PermissionHolder {
    final UUID uuid;
    final String world;
@@ -28,11 +33,11 @@ public class PermissionHolder {
    }
 
    @Override
-   public boolean equals(Object value) {
-      if (this == value) {
+   public boolean equals(Object other) {
+      if (this == other) {
          return true;
-      } else if (value != null && this.getClass() == value.getClass()) {
-         PermissionHolder permissionHolder = (PermissionHolder)value;
+      } else if (other != null && this.getClass() == other.getClass()) {
+         PermissionHolder permissionHolder = (PermissionHolder)other;
          return this.uuid.equals(permissionHolder.getOwner()) && this.permission.equals(permissionHolder.getPermission()) && this.world.equals(permissionHolder.getWorld());
       } else {
          return false;

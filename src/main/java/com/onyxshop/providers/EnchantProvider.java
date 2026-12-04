@@ -8,8 +8,12 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Adapter for one enchantment plugin; converts between shop enchantment ids and real enchanted
+ * item stacks. Enchant ids are provider-specific (book items on non-vanilla providers).
+ */
 public interface EnchantProvider {
-   SimpleEnchantment getEnchant(String itemId, int value) throws ItemLoadException;
+   SimpleEnchantment getEnchant(String itemId, int strength) throws ItemLoadException;
 
    boolean canEnchantItem(ItemStack itemStack, SimpleEnchantment simpleEnchantment);
 

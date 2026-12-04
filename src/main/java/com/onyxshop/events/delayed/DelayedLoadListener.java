@@ -9,28 +9,34 @@ import com.onyxshop.methodes.SendMessage;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 
+/**
+ * Defers plugin startup work until the named providers have loaded, or runs it after a timeout
+ * fallback so startup cannot hang forever.
+ */
 public class DelayedLoadListener implements Listener {
    private boolean enabled;
    private final Runnable onComplete;
    private final Set<DelayedLoadListener.Type> loaded = new HashSet<>();
    private final Set<DelayedLoadListener.Type> waitFor = new HashSet<>();
 
-   public DelayedLoadListener(OnyxShop plugin, Runnable task, boolean flag, boolean flag2, boolean flag3, boolean flag4) {
+   public DelayedLoadListener(
+      OnyxShop plugin, Runnable task, boolean waitForItems, boolean waitForSpawners, boolean waitForEconomy, boolean waitForPlaceholders
+   ) {
       SendMessage.infoMessage("Providers not enabled yet, waiting...");
       this.onComplete = task;
-      if (flag) {
+      if (waitForItems) {
          this.waitFor.add(DelayedLoadListener.Type.ITEMS);
       }
 
-      if (flag2) {
+      if (waitForSpawners) {
          this.waitFor.add(DelayedLoadListener.Type.SPAWNERS);
       }
 
-      if (flag3) {
+      if (waitForEconomy) {
          this.waitFor.add(DelayedLoadListener.Type.ECONOMY);
       }
 
-      if (flag4) {
+      if (waitForPlaceholders) {
          this.waitFor.add(DelayedLoadListener.Type.PLACEHOLDERS);
       }
 
@@ -57,13 +63,16 @@ public class DelayedLoadListener implements Listener {
       if (!this.enabled) {
          SendMessage.warnMessage(
             "Provider(s) "
-               + Arrays.toString(this.waitFor.stream().filter(element -> !this.loaded.contains(element)).toArray())
+               + Arrays.toString(this.waitFor.stream().filter(providerType -> !this.loaded.contains(providerType)).toArray())
                + " not enabled yet after waiting for server to finish, loading now..."
          );
          this.onComplete.run();
       }
    }
 
+   /**
+    * Optional providers that can gate delayed startup work.
+    */
    public static enum Type {
       ITEMS,
       SPAWNERS,

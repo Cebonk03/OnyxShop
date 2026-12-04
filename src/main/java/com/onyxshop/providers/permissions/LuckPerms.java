@@ -8,6 +8,12 @@ import net.luckperms.api.model.group.Group;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.RegisteredServiceProvider;
 
+/**
+ * Permissions provider bridging the LuckPerms plugin API.
+ *
+ * Group names are resolved by scanning loaded groups' nodes for the requested
+ * permission; this is a linear scan, so callers should cache the result.
+ */
 public class LuckPerms implements PermissionsProvider {
    private net.luckperms.api.LuckPerms api;
    private OnyxShop plugin;
@@ -34,7 +40,7 @@ public class LuckPerms implements PermissionsProvider {
    @Override
    public String getGroupName(String name) {
       for (Group group : this.api.getGroupManager().getLoadedGroups()) {
-         if (!group.getNodes().stream().noneMatch(entry -> entry.getKey().equalsIgnoreCase(name) && entry.getValue())) {
+         if (!group.getNodes().stream().noneMatch(node -> node.getKey().equalsIgnoreCase(name) && node.getValue())) {
             return group.getDisplayName() == null ? group.getName() : ChatUtil.formatColors(group.getDisplayName());
          }
       }

@@ -14,6 +14,9 @@ import com.onyxshop.providers.requirements.items.region.RegionProvider;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 
+/**
+ * Region provider backed by WorldGuard; queries regions across every loaded world.
+ */
 public class WorldGuardIntegration implements RegionProvider {
    private final OnyxShop plugin;
 
@@ -59,12 +62,12 @@ public class WorldGuardIntegration implements RegionProvider {
    }
 
    @Override
-   public boolean isLoaded(String text) {
+   public boolean isLoaded(String regionId) {
       RegionContainer regionContainer = WorldGuard.getInstance().getPlatform().getRegionContainer();
 
       for (World world : this.plugin.getServer().getWorlds()) {
          com.sk89q.worldguard.protection.managers.RegionManager regionManager = regionContainer.get(BukkitAdapter.adapt(world));
-         if (regionManager != null && regionManager.hasRegion(text)) {
+         if (regionManager != null && regionManager.hasRegion(regionId)) {
             return true;
          }
       }

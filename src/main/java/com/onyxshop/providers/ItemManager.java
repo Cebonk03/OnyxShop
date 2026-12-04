@@ -34,6 +34,11 @@ import org.bukkit.Bukkit;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.PluginManager;
 
+/**
+ * Registry of external item providers (ItemsAdder, MMOItems, OraxHex, etc.) and of the custom item
+ * ids shops reference. Providers are only registered when their backing plugin is enabled; item
+ * ids use the {@code prefix:value} form.
+ */
 public class ItemManager {
    private final OnyxShop plugin;
    private static DelayedItemHandler delayedItemHandler;
@@ -122,8 +127,8 @@ public class ItemManager {
       if (!itemId.contains(":")) {
          return null;
       } else {
-         String[] values = itemId.split(":", 2);
-         ItemProviderType itemProviderType = ItemProviderType.fromPrefix(values[0].toLowerCase(Locale.ROOT));
+         String[] idParts = itemId.split(":", 2);
+         ItemProviderType itemProviderType = ItemProviderType.fromPrefix(idParts[0].toLowerCase(Locale.ROOT));
          if (itemProviderType == null) {
             return null;
          } else if (itemProviderType != ItemProviderType.EXTERNAL) {
@@ -142,7 +147,7 @@ public class ItemManager {
                   throw new ItemLoadException("Item provider not enabled yet!");
                }
 
-               return this.providers.get(itemProviderType).getItem(values[1]);
+               return this.providers.get(itemProviderType).getItem(idParts[1]);
             }
          } else {
             ItemProvider itemProvider = this.providers.get(new ExternalItemType(itemId.split(":")[1]));
@@ -172,8 +177,8 @@ public class ItemManager {
    }
 
    public void registerItem(String itemId, ItemType itemType) {
-      String text = this.providers.get(itemType).getID(itemId);
-      this.loadedItems.put(text, new ItemManager.CustomItem(itemId, itemType));
+      String customItemId = this.providers.get(itemType).getID(itemId);
+      this.loadedItems.put(customItemId, new ItemManager.CustomItem(itemId, itemType));
    }
 
    public Set<String> getAllLoaded() {
@@ -194,6 +199,10 @@ public class ItemManager {
       Bukkit.getPluginManager().callEvent(new ProviderLoadEvent(DelayedLoadListener.Type.ITEMS));
    }
 
+   /**
+    * A registered shop item id bound to the provider that owns it; resolves the live item stack
+    * on demand through that provider.
+    */
    public final class CustomItem {
       private final ItemType type;
       private final String id;

@@ -17,6 +17,13 @@ import com.onyxshop.util.EconomyType;
 import com.onyxshop.util.exceptions.EconomyLoadException;
 import org.bukkit.OfflinePlayer;
 
+/**
+ * Economy provider bridging the UltraEconomy plugin API.
+ *
+ * Supports multi-currency: the optional currency id from the constructor selects
+ * one, otherwise the first available currency is used. Currency strings come from
+ * {@code currency-formats.ultra-economy[:currency]}.
+ */
 public class UltraEconomy implements EconomyProvider {
    private UltraEconomyAPI ue;
    private Currency cur;
@@ -28,8 +35,8 @@ public class UltraEconomy implements EconomyProvider {
    private boolean wait = false;
    private PriceFormatter.Format priceFormat;
 
-   public UltraEconomy(String text) {
-      this.currency = text;
+   public UltraEconomy(String currencyId) {
+      this.currency = currencyId;
    }
 
    @Override
@@ -47,7 +54,7 @@ public class UltraEconomy implements EconomyProvider {
    }
 
    private void registerCurrency() throws EconomyLoadException {
-      String text;
+      String currencyKey;
       if (this.currency != null && !this.currency.isEmpty()) {
          Optional optional = this.ue.getCurrencies().name(this.currency);
          if (!optional.isPresent()) {
@@ -55,19 +62,19 @@ public class UltraEconomy implements EconomyProvider {
          }
 
          this.cur = (Currency)optional.get();
-         text = this.currency;
+         currencyKey = this.currency;
          SendMessage.infoMessage("Successfully registered currency '" + this.currency + "' from UltraEconomy");
       } else {
          try {
             this.cur = (Currency)this.ue.getCurrencies().get(0);
-            text = this.cur.getName();
+            currencyKey = this.cur.getName();
             SendMessage.infoMessage("Successfully hooked into UltraEconomy and using default currency: " + this.cur.getKey() + "(" + this.cur.getName() + ")");
          } catch (IndexOutOfBoundsException exception) {
             throw new EconomyLoadException("Failed to find a currency in UltraEconomy");
          }
       }
 
-      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.ultra-economy:" + text);
+      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.ultra-economy:" + currencyKey);
       if (!ConfigManager.getConfig().contains(pathIgnoreCase)) {
          pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.ultra-economy");
       }
@@ -158,38 +165,38 @@ public class UltraEconomy implements EconomyProvider {
       this.friendly = PlaceholderAPIHook.translate(null, this.friendly);
    }
 
-   private void formatSingular(String text) {
-      String text2 = ChatUtil.formatColors(
+   private void formatSingular(String configPath) {
+      String currencyName = ChatUtil.formatColors(
          ConfigManager.getConfig()
-            .getString(text + ".singular", this.cur.getFormat().getSingularFormat().replace("{Amount} ", "").replace(" {Amount}", "").replace("{Amount}", ""))
+            .getString(configPath + ".singular", this.cur.getFormat().getSingularFormat().replace("{Amount} ", "").replace(" {Amount}", "").replace("{Amount}", ""))
       );
-      if (this.isSymbol(text2)) {
-         this.singular = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", text2).getLegacy();
+      if (this.isSymbol(currencyName)) {
+         this.singular = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", currencyName).getLegacy();
       } else {
-         this.singular = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", text2).getLegacy();
+         this.singular = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", currencyName).getLegacy();
       }
    }
 
-   private void formatPlural(String text) {
-      String text2 = ChatUtil.formatColors(
+   private void formatPlural(String configPath) {
+      String currencyName = ChatUtil.formatColors(
          ConfigManager.getConfig()
-            .getString(text + ".plural", this.cur.getFormat().getPluralFormat().replace("{Amount} ", "").replace(" {Amount}", "").replace("{Amount}", ""))
+            .getString(configPath + ".plural", this.cur.getFormat().getPluralFormat().replace("{Amount} ", "").replace(" {Amount}", "").replace("{Amount}", ""))
       );
-      if (this.isSymbol(text2)) {
-         this.plural = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", text2).getLegacy();
+      if (this.isSymbol(currencyName)) {
+         this.plural = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", currencyName).getLegacy();
       } else {
-         this.plural = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", text2).getLegacy();
+         this.plural = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", currencyName).getLegacy();
       }
    }
 
-   private void formatFriendly(String text) {
+   private void formatFriendly(String configPath) {
       this.friendly = ChatUtil.formatColors(
          ConfigManager.getConfig()
-            .getString(text + ".friendly", this.cur.getFormat().getPluralFormat().replace("{Amount} ", "").replace(" {Amount}", "").replace("{Amount}", ""))
+            .getString(configPath + ".friendly", this.cur.getFormat().getPluralFormat().replace("{Amount} ", "").replace(" {Amount}", "").replace("{Amount}", ""))
       );
    }
 
-   private boolean isSymbol(String text) {
-      return text.chars().count() == 1L;
+   private boolean isSymbol(String currencyName) {
+      return currencyName.chars().count() == 1L;
    }
 }

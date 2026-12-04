@@ -9,6 +9,18 @@ import com.onyxshop.OnyxShop;
 import com.onyxshop.files.Lang;
 import com.onyxshop.methodes.SendMessage;
 
+/**
+ * Translation table between legacy item NBT keys ({@code SkullOwner::Id}) and
+ * modern data-component keys ({@code profile::id}). {@link #getTag(String)} picks
+ * the representation the running server understands and warns, when asked, about
+ * tags that do not exist on that version.
+ *
+ * <p>Keys may list version-gated alternatives such as
+ * {@code "1.20.5|hide_tooltip"}; the first alternative supported by
+ * {@link ServerInfo#getVersion()} wins. The {@link #registered} set is filled
+ * once from the active version module through reflection and is immutable
+ * afterwards.</p>
+ */
 public enum NBTMaps {
    MAX_STACK_SIZE(null, "max_stack_size"),
    MAX_DAMAGE(null, "max_damage"),
@@ -71,142 +83,159 @@ public enum NBTMaps {
    final String COMPOUND;
    static final Set<String> registered = getRegistered();
 
-   private NBTMaps(String text, String text2) {
-      this.NBT = text;
-      this.COMPOUND = text2;
+   private NBTMaps(String legacyTag, String componentTag) {
+      this.NBT = legacyTag;
+      this.COMPOUND = componentTag;
    }
 
-   private NBTMaps(String text, String... values) {
-      this.NBT = text;
-      String text2 = null;
+   private NBTMaps(String legacyTag, String... candidates) {
+      this.NBT = legacyTag;
+      String componentTag = null;
 
-      for (String text3 : values) {
-         if (!text3.contains("|")) {
-            text2 = text3;
-         } else if (ServerInfo.getVersion().newerOrEqualAs(ServerInfo.Version.getFromSimple(text3.split("\\|")[0]))) {
-            text2 = text3.split("\\|")[1];
+      for (String candidate : candidates) {
+         if (!candidate.contains("|")) {
+            componentTag = candidate;
+         } else if (ServerInfo.getVersion().newerOrEqualAs(ServerInfo.Version.getFromSimple(candidate.split("\\|")[0]))) {
+            componentTag = candidate.split("\\|")[1];
          }
       }
 
-      this.COMPOUND = text2 == null ? values[0] : text2;
+      this.COMPOUND = componentTag == null ? candidates[0] : componentTag;
    }
 
+   /** Returns the key form matching the running server's capabilities. */
    public String getTag() {
       return ServerInfo.supportsComponents() ? this.COMPOUND : this.NBT;
    }
 
-   public static List<String> getTags(boolean flag, String... values) {
-      return Arrays.stream(values).map(element -> getTag(element, null, null, flag)).collect(Collectors.toList());
+   /** Resolves a batch of tag names with one shared warning policy. */
+   public static List<String> getTags(boolean warnOnMismatch, String... tags) {
+      return Arrays.stream(tags).map(element -> getTag(element, null, null, warnOnMismatch)).collect(Collectors.toList());
    }
 
-   public static String getTag(String text) {
-      return getTag(text, null, null, true);
+   public static String getTag(String tagName) {
+      return getTag(tagName, null, null, true);
    }
 
-   public static String getTag(String text, String text2, String text3) {
-      return getTag(text, text2, text3, true);
+   public static String getTag(String tagName, String origin, String configPath) {
+      return getTag(tagName, origin, configPath, true);
    }
 
-   public static String getTag(String text, String text2, String text3, boolean flag) {
-      boolean flag2 = ServerInfo.supportsComponents();
-      NBTMaps nbtMaps = null;
-      boolean flag3 = false;
-      if (text.contains("::")) {
+   /**
+    * Resolves {@code tagName} to the key for the current server version.
+    *
+    * @param origin caller description used in error messages
+    * @param configPath config location reported alongside warnings; may be null
+    * @param warnOnMismatch when true, unresolved or version-incompatible tags
+    *     are reported to the console and the player-facing log
+    * @return the resolved key, or the original name when it cannot be resolved
+    */
+   public static String getTag(String tagName, String origin, String configPath, boolean warnOnMismatch) {
+      boolean supportsComponents = ServerInfo.supportsComponents();
+      NBTMaps nbtMap = null;
+      boolean matchedPrefix = false;
+      if (tagName.contains("::")) {
          try {
-            nbtMaps = getFromSimple(text);
+            nbtMap = getFromSimple(tagName);
          } catch (IllegalArgumentException exception) {
          }
       } else {
          try {
-            nbtMaps = getFromSimple(text);
+            nbtMap = getFromSimple(tagName);
          } catch (IllegalArgumentException exception) {
-            for (NBTMaps nbtMaps2 : values()) {
-               if (nbtMaps2.NBT != null && nbtMaps2.NBT.contains("::") && nbtMaps2.NBT.split("::")[0].equals(text)) {
-                  nbtMaps = nbtMaps2;
-                  flag3 = true;
+            for (NBTMaps candidate : values()) {
+               if (candidate.NBT != null && candidate.NBT.contains("::") && candidate.NBT.split("::")[0].equals(tagName)) {
+                  nbtMap = candidate;
+                  matchedPrefix = true;
                   break;
                }
 
-               if (nbtMaps2.COMPOUND != null && nbtMaps2.COMPOUND.contains("::") && nbtMaps2.COMPOUND.split("::")[0].equals(text)) {
-                  nbtMaps = nbtMaps2;
-                  flag3 = true;
+               if (candidate.COMPOUND != null && candidate.COMPOUND.contains("::") && candidate.COMPOUND.split("::")[0].equals(tagName)) {
+                  nbtMap = candidate;
+                  matchedPrefix = true;
                   break;
                }
             }
          }
       }
 
-      if (nbtMaps != null) {
-         String text4 = !flag2 ? nbtMaps.NBT : nbtMaps.COMPOUND;
-         if (text4 == null) {
-            if (flag) {
-               SendMessage.warnMessage("Found incompatible NBT tag: NBT tag for given component tag '" + text + "' doesn't exist for current MC version");
-               if (text3 != null) {
-                  logPath(text3, text2);
+      if (nbtMap != null) {
+         String resolvedTag = !supportsComponents ? nbtMap.NBT : nbtMap.COMPOUND;
+         if (resolvedTag == null) {
+            if (warnOnMismatch) {
+               SendMessage.warnMessage("Found incompatible NBT tag: NBT tag for given component tag '" + tagName + "' doesn't exist for current MC version");
+               if (configPath != null) {
+                  logPath(configPath, origin);
                }
             }
 
-            return text;
+            return tagName;
          } else {
-            text4 = flag3 ? text4.split("::")[0] : text4;
-            if (!text.equals(text4) && flag) {
+            resolvedTag = matchedPrefix ? resolvedTag.split("::")[0] : resolvedTag;
+            if (!tagName.equals(resolvedTag) && warnOnMismatch) {
                SendMessage.warnMessage(
                   "Found incompatible NBT/component tag for current minecraft version: Did you mean '"
-                     + text4
+                     + resolvedTag
                      + "' instead of '"
-                     + text
+                     + tagName
                      + "'?\nPlease correct the value manually in config to get rid of this message"
                );
-               if (text3 != null) {
-                  logPath(text3, text2);
+               if (configPath != null) {
+                  logPath(configPath, origin);
                }
             }
 
-            return text4;
+            return resolvedTag;
          }
-      } else if (!flag2 || !text.startsWith(CUSTOM_DATA.COMPOUND) && !registered.contains(text.split("::")[0])) {
-         if (flag2 && !text.startsWith(CUSTOM_DATA.COMPOUND)) {
-            if (flag) {
-               SendMessage.warnMessage("Found unknown component tag '" + text + "' for current minecraft version, check spelling or make sure it exists");
-               if (text3 != null) {
-                  logPath(text3, text2);
+      } else if (!supportsComponents || !tagName.startsWith(CUSTOM_DATA.COMPOUND) && !registered.contains(tagName.split("::")[0])) {
+         if (supportsComponents && !tagName.startsWith(CUSTOM_DATA.COMPOUND)) {
+            if (warnOnMismatch) {
+               SendMessage.warnMessage("Found unknown component tag '" + tagName + "' for current minecraft version, check spelling or make sure it exists");
+               if (configPath != null) {
+                  logPath(configPath, origin);
                }
             }
 
-            return CUSTOM_DATA.COMPOUND + text;
+            return CUSTOM_DATA.COMPOUND + tagName;
          } else {
-            return text;
+            return tagName;
          }
       } else {
-         return text;
+         return tagName;
       }
    }
 
-   private static NBTMaps getFromSimple(String text) {
-      for (NBTMaps nbtMaps : values()) {
-         if (nbtMaps.NBT != null && nbtMaps.NBT.equals(text) || nbtMaps.COMPOUND != null && nbtMaps.COMPOUND.equals(text)) {
-            return nbtMaps;
+   private static NBTMaps getFromSimple(String tagName) {
+      for (NBTMaps nbtMap : values()) {
+         if (nbtMap.NBT != null && nbtMap.NBT.equals(tagName) || nbtMap.COMPOUND != null && nbtMap.COMPOUND.equals(tagName)) {
+            return nbtMap;
          }
       }
 
       throw new IllegalArgumentException();
    }
 
-   private static void logPath(String path, String text) {
-      if (text == null) {
+   /** Reports a problem against either a config file path or the shops file. */
+   private static void logPath(String path, String origin) {
+      if (origin == null) {
          SendMessage.errorItemConfig(Lang.ITEMS_PATH_IN_CONFIG.get().toString().replace("%location%", path));
       } else {
-         SendMessage.errorItemShops(Lang.ITEMS_LOCATION_IN_SHOPS.get().toString().replace("%section%", text).replace("%location%", path));
+         SendMessage.errorItemShops(Lang.ITEMS_LOCATION_IN_SHOPS.get().toString().replace("%section%", origin).replace("%location%", path));
       }
    }
 
+   /**
+    * Asks the active version module for its set of supported component keys via
+    * reflection. Returns an empty set when components are unsupported, so tag
+    * validation degrades to a no-op on legacy servers.
+    */
    private static Set<String> getRegistered() {
       if (!ServerInfo.supportsComponents()) {
          return new HashSet<>();
       } else {
          try {
-            String shopId = OnyxShop.getInstance().versionHandler.getClass().getName();
-            return (Set<String>)ReflectUtil.invokeLegacyVersionMethod("getRegistered", shopId + "$Components");
+            String versionHandlerClass = OnyxShop.getInstance().versionHandler.getClass().getName();
+            return (Set<String>)ReflectUtil.invokeLegacyVersionMethod("getRegistered", versionHandlerClass + "$Components");
          } catch (Exception exception) {
             return new HashSet<>();
          }
@@ -214,9 +243,9 @@ public enum NBTMaps {
    }
 
    private static void doExistCheck() {
-      for (NBTMaps nbtMaps : values()) {
-         if (!registered.contains(nbtMaps.COMPOUND.split("::")[0])) {
-            SendMessage.errorMessage("!! Mapping for '" + nbtMaps.COMPOUND + "' doesn't exist anymore or got renamed in current minecraft version!");
+      for (NBTMaps nbtMap : values()) {
+         if (!registered.contains(nbtMap.COMPOUND.split("::")[0])) {
+            SendMessage.errorMessage("!! Mapping for '" + nbtMap.COMPOUND + "' doesn't exist anymore or got renamed in current minecraft version!");
          }
       }
    }

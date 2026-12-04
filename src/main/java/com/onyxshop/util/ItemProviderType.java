@@ -3,6 +3,11 @@ package com.onyxshop.util;
 import java.util.Objects;
 import com.onyxshop.util.serializer.SerializerType;
 
+/**
+ * Registered item-provider definitions (ExecutableItems, ItemsAdder, MMOItems,
+ * HeadDatabase, ...). Each constant carries the provider name, the config prefix
+ * used to address its items, and optional tag/serializer capabilities.
+ */
 public class ItemProviderType {
    public static final ItemProviderType EXECUTEABLE_ITEMS = new ItemProviderType("ExecutableItems", "ei", TaggableItemType.EXECUTABLE_ITEMS);
    public static final ItemProviderType HEAD_DATABASE = new ItemProviderType("HeadDatabase", "hdb");
@@ -89,18 +94,18 @@ public class ItemProviderType {
    }
 
    @Override
-   public boolean equals(Object value) {
-      if (this == value) {
+   public boolean equals(Object other) {
+      if (this == other) {
          return true;
-      } else if (!(value instanceof ItemProviderType)) {
-         if (value instanceof ItemType) {
-            ItemType itemType = (ItemType)value;
+      } else if (!(other instanceof ItemProviderType)) {
+         if (other instanceof ItemType) {
+            ItemType itemType = (ItemType)other;
             return itemType.providerType == this;
          } else {
             return false;
          }
       } else {
-         ItemProviderType itemProviderType = (ItemProviderType)value;
+         ItemProviderType itemProviderType = (ItemProviderType)other;
          return this.name.equals(itemProviderType.name) && this.prefix.equals(itemProviderType.prefix);
       }
    }

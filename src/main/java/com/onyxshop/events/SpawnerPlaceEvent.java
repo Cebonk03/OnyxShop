@@ -13,6 +13,9 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.persistence.PersistentDataType;
 
+/**
+ * Records and validates spawners placed by players so the shop can track player-placed spawners.
+ */
 public class SpawnerPlaceEvent implements Listener {
    private final boolean self;
    private final OnyxShop plugin;

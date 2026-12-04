@@ -12,6 +12,13 @@ import com.onyxshop.util.Transaction;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 
+/**
+ * PlaceholderAPI expansion exposing shop prices, discounts, multipliers, rotation,
+ * and transaction statistics under the {@code onyxshop} identifier.
+ *
+ * All placeholders are resolved synchronously on the calling thread; cache
+ * lookups may return a "loading" message until the async caches are filled.
+ */
 public class PAPIExpansion extends PlaceholderExpansion {
    private final PlaceholderProvider provider;
 
@@ -41,24 +48,24 @@ public class PAPIExpansion extends PlaceholderExpansion {
 
    public String onRequest(OfflinePlayer offlinePlayer, String params) {
       if (params.startsWith("buyprice_")) {
-         String text = params.replace("buyprice_", "").replace(">", ".");
-         return !text.contains(".") ? "§cInvalid item path for '" + text + "'" : this.provider.getItemBuyPrice(text.split("\\.", 2));
+         String itemPath = params.replace("buyprice_", "").replace(">", ".");
+         return !itemPath.contains(".") ? "§cInvalid item path for '" + itemPath + "'" : this.provider.getItemBuyPrice(itemPath.split("\\.", 2));
       } else if (params.startsWith("sellprice_")) {
-         String text = params.replace("sellprice_", "").replace(">", ".");
-         return !text.contains(".") ? "§cInvalid item path for '" + text + "'" : this.provider.getItemSellPrice(text.split("\\.", 2));
+         String itemPath = params.replace("sellprice_", "").replace(">", ".");
+         return !itemPath.contains(".") ? "§cInvalid item path for '" + itemPath + "'" : this.provider.getItemSellPrice(itemPath.split("\\.", 2));
       } else if (params.startsWith("discount_")) {
          if (!OnyxShop.getInstance().discountsActive) {
             return "§cDiscounts not enabled";
          } else {
-            String text = params.replace("discount_", "");
-            return offlinePlayer != null && offlinePlayer.isOnline() ? this.provider.getDiscount(offlinePlayer.getPlayer(), text) : "§cInvalid player";
+            String discountPath = params.replace("discount_", "");
+            return offlinePlayer != null && offlinePlayer.isOnline() ? this.provider.getDiscount(offlinePlayer.getPlayer(), discountPath) : "§cInvalid player";
          }
       } else if (params.startsWith("sell-multiplier_")) {
          if (!OnyxShop.getInstance().multipliers) {
             return "§cSell multipliers not enabled";
          } else {
-            String text = params.replace("sell-multiplier_", "");
-            return offlinePlayer != null && offlinePlayer.isOnline() ? this.provider.getMultiplier(offlinePlayer.getPlayer(), text) : "§cInvalid player";
+            String multiplierPath = params.replace("sell-multiplier_", "");
+            return offlinePlayer != null && offlinePlayer.isOnline() ? this.provider.getMultiplier(offlinePlayer.getPlayer(), multiplierPath) : "§cInvalid player";
          }
       } else if (params.startsWith("shop_rotation_")) {
          String shopId = params.replace("shop_rotation_", "");
@@ -162,22 +169,22 @@ public class PAPIExpansion extends PlaceholderExpansion {
    }
 
    private PAPIExpansion.PlayerData getPlayerData(String params) {
-      String[] values = params.split("_");
-      if (values.length < 2) {
+      String[] parts = params.split("_");
+      if (parts.length < 2) {
          return null;
       } else {
-         for (int index = 1; index < values.length; index++) {
+         for (int index = 1; index < parts.length; index++) {
             TransactionLog.TimeFrame timeFrame;
             try {
-               timeFrame = TransactionLog.TimeFrame.valueOf(values[index].toUpperCase(Locale.ENGLISH));
+               timeFrame = TransactionLog.TimeFrame.valueOf(parts[index].toUpperCase(Locale.ENGLISH));
             } catch (IllegalArgumentException exception) {
                continue;
             }
 
-            UUID playerUUID = this.getPlayerUUID(String.join("_", Arrays.copyOfRange(values, 0, index)));
+            UUID playerUUID = this.getPlayerUUID(String.join("_", Arrays.copyOfRange(parts, 0, index)));
             if (playerUUID != null) {
-               String text = index + 1 < values.length ? String.join("_", Arrays.copyOfRange(values, index + 1, values.length)).replace(">", ".") : null;
-               return new PAPIExpansion.PlayerData(playerUUID, timeFrame, text);
+               String itemPath = index + 1 < parts.length ? String.join("_", Arrays.copyOfRange(parts, index + 1, parts.length)).replace(">", ".") : null;
+               return new PAPIExpansion.PlayerData(playerUUID, timeFrame, itemPath);
             }
          }
 
@@ -193,12 +200,12 @@ public class PAPIExpansion extends PlaceholderExpansion {
       }
    }
 
-   private SimplePair<TransactionLog.TimeFrame, String> getData(String text) {
-      String[] values = text.split("_", 2);
+   private SimplePair<TransactionLog.TimeFrame, String> getData(String placeholderParams) {
+      String[] parts = placeholderParams.split("_", 2);
 
       try {
-         TransactionLog.TimeFrame timeFrame = TransactionLog.TimeFrame.valueOf(values[0].toUpperCase(Locale.ENGLISH));
-         return new SimplePair<>(timeFrame, values.length > 1 ? values[1].replace(">", ".") : null);
+         TransactionLog.TimeFrame timeFrame = TransactionLog.TimeFrame.valueOf(parts[0].toUpperCase(Locale.ENGLISH));
+         return new SimplePair<>(timeFrame, parts.length > 1 ? parts[1].replace(">", ".") : null);
       } catch (IllegalArgumentException exception) {
          return null;
       }
@@ -214,6 +221,7 @@ public class PAPIExpansion extends PlaceholderExpansion {
       }
    }
 
+   /** Every placeholder category the expansion can resolve. */
    private static enum PlaceholderType {
       PLAYER_MOST_BOUGHT_ITEMS_CURRENT_MONTH,
       PLAYER_MOST_BOUGHT_ITEMS_CURRENT_MONTH_AMOUNT,
@@ -244,18 +252,20 @@ public class PAPIExpansion extends PlaceholderExpansion {
       }
    }
 
+   /** Resolved player/timeframe/item tuple for per-player placeholders. */
    private static final class PlayerData {
       final UUID uuid;
       final TransactionLog.TimeFrame timeFrame;
       final String path;
 
-      PlayerData(UUID playerId, TransactionLog.TimeFrame timeFrame, String text) {
+      PlayerData(UUID playerId, TransactionLog.TimeFrame timeFrame, String itemPath) {
          this.uuid = playerId;
          this.timeFrame = timeFrame;
-         this.path = text;
+         this.path = itemPath;
       }
    }
 
+   /** Ordinal words accepted as the index segment of ranking placeholders. */
    private static enum SimpleIndex {
       FIRST(0),
       SECOND(1),
@@ -274,9 +284,9 @@ public class PAPIExpansion extends PlaceholderExpansion {
          this.index = index;
       }
 
-      public static PAPIExpansion.SimpleIndex get(String text) {
+      public static PAPIExpansion.SimpleIndex get(String enumName) {
          try {
-            return valueOf(text);
+            return valueOf(enumName);
          } catch (IllegalArgumentException exception) {
             return null;
          }

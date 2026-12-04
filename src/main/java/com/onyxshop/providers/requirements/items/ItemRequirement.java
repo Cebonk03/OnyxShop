@@ -16,6 +16,10 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * Requires the player to carry a configured item stack (matching material, amount and NBT tags).
+ * When the item provider is not ready yet, loading defers through {@link DelayedItemProvider}.
+ */
 public class ItemRequirement implements com.onyxshop.providers.requirements.ItemRequirement, DelayedItemProvider {
    private final ItemFormat format;
    private String itemName;
@@ -24,15 +28,15 @@ public class ItemRequirement implements com.onyxshop.providers.requirements.Item
    private final String customMSG;
    private final RequirementManager.RequirementLore lore;
 
-   public ItemRequirement(String itemId, List<String> values, String text, String text2, int value) throws ItemRequirementLoadException {
+   public ItemRequirement(String requirementSpec, List<String> loreLines, String customMessage, String itemPath, int requirementIndex) throws ItemRequirementLoadException {
       try {
-         this.format = new ItemFormat(itemId, text2, value);
+         this.format = new ItemFormat(requirementSpec, itemPath, requirementIndex);
       } catch (NumberFormatException exception) {
-         throw new ItemRequirementLoadException("Invalid amount for " + itemId + ", should be number");
+         throw new ItemRequirementLoadException("Invalid amount for " + requirementSpec + ", should be number");
       }
 
-      this.lore = RequirementManager.getLore(values, Lang.ITEM_REQUIREMENT_LORE.get().toString(), itemId);
-      this.customMSG = text;
+      this.lore = RequirementManager.getLore(loreLines, Lang.ITEM_REQUIREMENT_LORE.get().toString(), requirementSpec);
+      this.customMSG = customMessage;
       this.load();
    }
 
@@ -76,7 +80,7 @@ public class ItemRequirement implements com.onyxshop.providers.requirements.Item
 
    @Override
    public boolean isMet(Player player) {
-      int value = 0;
+      int totalAmount = 0;
 
       for (int index = 0; index < 36; index++) {
          ItemStack itemStack = player.getInventory().getItem(index);
@@ -84,8 +88,8 @@ public class ItemRequirement implements com.onyxshop.providers.requirements.Item
             && !itemStack.getType().equals(Material.AIR)
             && itemStack.getType() == this.requirement.getType()
             && OnyxShop.getInstance().isSimilar(itemStack, this.requirement, this.iTags)) {
-            value += itemStack.getAmount();
-            if (value >= this.requirement.getAmount()) {
+            totalAmount += itemStack.getAmount();
+            if (totalAmount >= this.requirement.getAmount()) {
                return true;
             }
          }
@@ -95,18 +99,18 @@ public class ItemRequirement implements com.onyxshop.providers.requirements.Item
    }
 
    @Override
-   public String[] getLore(Player player, boolean flag, boolean flag2) {
-      return this.lore.isReplaced() ? this.lore.get(player, flag, flag2) : this.lore.get(player, flag, flag2, "%itemName%", this.itemName);
+   public String[] getLore(Player player, boolean useFastLore, boolean forcePlainLore) {
+      return this.lore.isReplaced() ? this.lore.get(player, useFastLore, forcePlainLore) : this.lore.get(player, useFastLore, forcePlainLore, "%itemName%", this.itemName);
    }
 
    @Override
    public void sendNotMetMessage(Player player) {
-      Translatable text = this.customMSG != null ? SendMessage.fromConfig(this.customMSG) : Lang.ITEM_REQUIREMENT_NOT_MET.get(player);
-      if (!text.isEmpty()) {
+      Translatable notMetMessage = this.customMSG != null ? SendMessage.fromConfig(this.customMSG) : Lang.ITEM_REQUIREMENT_NOT_MET.get(player);
+      if (!notMetMessage.isEmpty()) {
          if (!this.lore.isReplaced()) {
-            SendMessage.chatToPlayer(player, text);
+            SendMessage.chatToPlayer(player, notMetMessage);
          } else {
-            SendMessage.chatToPlayer(player, text.replace("%itemName%", this.itemName).replace("%amount%", String.valueOf(this.requirement.getAmount())));
+            SendMessage.chatToPlayer(player, notMetMessage.replace("%itemName%", this.itemName).replace("%amount%", String.valueOf(this.requirement.getAmount())));
          }
       }
    }

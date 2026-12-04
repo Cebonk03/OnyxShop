@@ -22,6 +22,10 @@ import com.onyxshop.util.exceptions.ItemLoadException;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 
+/**
+ * Multi-currency buy pricing, pricing each economy type separately and optionally applying
+ * dynamic stock scaling. Loaded from config during item construction, then read-only.
+ */
 public class AdvancedBuyPrice {
    private final Map<EcoType, Double> buyPrices = new LinkedHashMap<>();
    private final String section;
@@ -85,13 +89,13 @@ public class AdvancedBuyPrice {
       List stringList = ConfigManager.getShop(this.section).getStringList(this.getItemLoc() + ".buy-prices.prices");
 
       for (int size = 0; size < stringList.size(); size++) {
-         String text = (String)stringList.get(size);
+         String template = (String)stringList.get(size);
 
          try {
             String sectionId = shopItem.section + "." + (shopItem.rotates() ? "" : "pages.") + shopItem.itemLoc;
-            EcoType ecoType = OnyxShop.getInstance().getEcoHandler().getEcoType(sectionId + ".buy-prices.prices", text.split("::")[0], size);
+            EcoType ecoType = OnyxShop.getInstance().getEcoHandler().getEcoType(sectionId + ".buy-prices.prices", template.split("::")[0], size);
             if (ecoType != null) {
-               double amount = Double.parseDouble(text.split("::")[1]);
+               double amount = Double.parseDouble(template.split("::")[1]);
                if (!(amount < 0.0)) {
                   this.buyPrices.put(ecoType, amount / this.stackSize);
                   if (ChatUtil.hasRGB(OnyxShop.getInstance().getEcoHandler().getEcon(ecoType).getPlural())
@@ -105,7 +109,7 @@ public class AdvancedBuyPrice {
                throw new ItemLoadException(Lang.BUY_VALUE_WRONG.get());
             }
 
-            SendMessage.warnMessage(Lang.INVALID_BUY_PRICE.get().replace("%price%", text));
+            SendMessage.warnMessage(Lang.INVALID_BUY_PRICE.get().replace("%price%", template));
             SendMessage.errorShops(this.section, this.itemLoc);
          }
       }
@@ -119,8 +123,8 @@ public class AdvancedBuyPrice {
       return this.buyPrices.get(this.getTypes().get(0));
    }
 
-   public double getFirstPrice(Player player, int price, Modifiers modifiers, boolean flag) {
-      return this.getBuyPrice(this.getTypes().get(0), player, price, modifiers, flag);
+   public double getFirstPrice(Player player, int price, Modifiers modifiers, boolean useCachedStock) {
+      return this.getBuyPrice(this.getTypes().get(0), player, price, modifiers, useCachedStock);
    }
 
    public Map<EcoType, Double> getBuyPrices() {
@@ -134,18 +138,18 @@ public class AdvancedBuyPrice {
       return this.getBuyPrices(ecoType, value, false);
    }
 
-   public Map<EcoType, Double> getBuyPrices(EcoType ecoType, int value, boolean flag) {
+   public Map<EcoType, Double> getBuyPrices(EcoType ecoType, int value, boolean useCachedStock) {
       return this.buyPrices
          .entrySet()
          .stream()
          .filter(entry -> ecoType == null || ecoType.equals(entry.getKey()))
-         .collect(Collectors.toMap(Entry::getKey, entry -> this.getBuyPrice((EcoType)entry.getKey(), value, flag), (element, value2) -> element, LinkedHashMap::new));
+         .collect(Collectors.toMap(Entry::getKey, entry -> this.getBuyPrice((EcoType)entry.getKey(), value, useCachedStock), (element, duplicate) -> element, LinkedHashMap::new));
    }
 
-   private double getBuyPrice(EcoType ecoType, int price, boolean flag) {
+   private double getBuyPrice(EcoType ecoType, int price, boolean useCachedStock) {
       double amount = this.buyPrices.get(ecoType);
       return this.dynamicPricing && amount > 0.0
-         ? OnyxShop.getInstance().round(ecoType, OnyxShop.getInstance().getDynamicPricingProvider().getBuyPrice(this.itemPath, amount, price, flag))
+         ? OnyxShop.getInstance().round(ecoType, OnyxShop.getInstance().getDynamicPricingProvider().getBuyPrice(this.itemPath, amount, price, useCachedStock))
          : amount * price;
    }
 
@@ -153,22 +157,22 @@ public class AdvancedBuyPrice {
       return this.getBuyPrices(ecoType, player, value, modifiers, false);
    }
 
-   public Map<EcoType, Double> getBuyPrices(EcoType ecoType, Player player, int value, Modifiers modifiers, boolean flag) {
+   public Map<EcoType, Double> getBuyPrices(EcoType ecoType, Player player, int value, Modifiers modifiers, boolean useCachedStock) {
       return this.buyPrices
          .entrySet()
          .stream()
          .filter(entry -> ecoType == null || ecoType.equals(entry.getKey()))
          .collect(
             Collectors.toMap(
-               Entry::getKey, entry -> this.getBuyPrice((EcoType)entry.getKey(), player, value, modifiers, flag), (element, value2) -> element, LinkedHashMap::new
+               Entry::getKey, entry -> this.getBuyPrice((EcoType)entry.getKey(), player, value, modifiers, useCachedStock), (element, duplicate) -> element, LinkedHashMap::new
             )
          );
    }
 
-   private double getBuyPrice(EcoType ecoType, Player player, int price, Modifiers modifiers, boolean flag) {
+   private double getBuyPrice(EcoType ecoType, Player player, int price, Modifiers modifiers, boolean useCachedStock) {
       double amount = this.buyPrices.get(ecoType);
       if (this.dynamicPricing && amount > 0.0) {
-         double buyPrice = OnyxShop.getInstance().getDynamicPricingProvider().getBuyPrice(this.itemPath, amount, price, flag);
+         double buyPrice = OnyxShop.getInstance().getDynamicPricingProvider().getBuyPrice(this.itemPath, amount, price, useCachedStock);
          return this.getPlayerBuyPrice(player, ecoType, buyPrice, modifiers);
       } else {
          return this.getPlayerBuyPrice(player, ecoType, amount * price, modifiers);
@@ -179,13 +183,13 @@ public class AdvancedBuyPrice {
       return this.buyPrices
          .entrySet()
          .stream()
-         .collect(Collectors.toMap(Entry::getKey, entry -> (Double)entry.getValue() * value, (element, value2) -> element, LinkedHashMap::new));
+         .collect(Collectors.toMap(Entry::getKey, entry -> (Double)entry.getValue() * value, (element, duplicate) -> element, LinkedHashMap::new));
    }
 
-   public String formatBuyPrices(String text) {
-      String text2 = ChatColor.RESET.toString();
-      if (text != null) {
-         text2 = ChatUtil.getLastColor(text.split("%buyPrice%")[0]);
+   public String formatBuyPrices(String template) {
+      String currentColor = ChatColor.RESET.toString();
+      if (template != null) {
+         currentColor = ChatUtil.getLastColor(template.split("%buyPrice%")[0]);
       }
 
       Map<EcoType, Double> buyPrices = this.getBuyPrices();
@@ -198,10 +202,10 @@ public class AdvancedBuyPrice {
                return OnyxShop.getInstance().formatPrice((EcoType)entry.getKey(), (Double)entry.getValue());
             }
 
-            builder.append(text2).append(this.all ? Lang.AND_PRICE_SEPARATOR_LONG.get().getLegacy() : Lang.OR_PRICE_SEPARATOR_LONG.get().getLegacy());
+            builder.append(currentColor).append(this.all ? Lang.AND_PRICE_SEPARATOR_LONG.get().getLegacy() : Lang.OR_PRICE_SEPARATOR_LONG.get().getLegacy());
          } else {
             if (size != buyPrices.size()) {
-               builder.append(text2).append(this.all ? Lang.AND_PRICE_SEPARATOR_SHORT.get().getLegacy() : Lang.OR_PRICE_SEPARATOR_SHORT.get().getLegacy());
+               builder.append(currentColor).append(this.all ? Lang.AND_PRICE_SEPARATOR_SHORT.get().getLegacy() : Lang.OR_PRICE_SEPARATOR_SHORT.get().getLegacy());
             }
 
             size--;
@@ -217,13 +221,13 @@ public class AdvancedBuyPrice {
       return this.formatBuyPrices(type, ecoType, value, false);
    }
 
-   public String formatBuyPrices(String type, EcoType ecoType, int value, boolean flag) {
-      String text = ChatColor.RESET.toString();
+   public String formatBuyPrices(String type, EcoType ecoType, int value, boolean useCachedStock) {
+      String template = ChatColor.RESET.toString();
       if (type != null) {
-         text = ChatUtil.getLastColor(type);
+         template = ChatUtil.getLastColor(type);
       }
 
-      Map<EcoType, Double> buyPrices = this.getBuyPrices(ecoType, value, flag);
+      Map<EcoType, Double> buyPrices = this.getBuyPrices(ecoType, value, useCachedStock);
       StringBuilder builder = new StringBuilder();
       int size = buyPrices.size();
 
@@ -233,10 +237,10 @@ public class AdvancedBuyPrice {
                return OnyxShop.getInstance().formatPrice((EcoType)entry.getKey(), (Double)entry.getValue());
             }
 
-            builder.append(text).append(this.all ? Lang.AND_PRICE_SEPARATOR_LONG.get().getLegacy() : Lang.OR_PRICE_SEPARATOR_LONG.get().getLegacy());
+            builder.append(template).append(this.all ? Lang.AND_PRICE_SEPARATOR_LONG.get().getLegacy() : Lang.OR_PRICE_SEPARATOR_LONG.get().getLegacy());
          } else {
             if (size != buyPrices.size()) {
-               builder.append(text).append(this.all ? Lang.AND_PRICE_SEPARATOR_SHORT.get().getLegacy() : Lang.OR_PRICE_SEPARATOR_SHORT.get().getLegacy());
+               builder.append(template).append(this.all ? Lang.AND_PRICE_SEPARATOR_SHORT.get().getLegacy() : Lang.OR_PRICE_SEPARATOR_SHORT.get().getLegacy());
             }
 
             size--;
@@ -252,13 +256,13 @@ public class AdvancedBuyPrice {
       return this.formatBuyPrices(type, ecoType, player, value, modifiers, false);
    }
 
-   public String formatBuyPrices(String type, EcoType ecoType, Player player, int value, Modifiers modifiers, boolean flag) {
-      String text = ChatColor.RESET.toString();
+   public String formatBuyPrices(String type, EcoType ecoType, Player player, int value, Modifiers modifiers, boolean useCachedStock) {
+      String template = ChatColor.RESET.toString();
       if (type != null) {
-         text = ChatUtil.getLastColor(type);
+         template = ChatUtil.getLastColor(type);
       }
 
-      Map<EcoType, Double> buyPrices = this.getBuyPrices(ecoType, player, value, modifiers, flag);
+      Map<EcoType, Double> buyPrices = this.getBuyPrices(ecoType, player, value, modifiers, useCachedStock);
       StringBuilder builder = new StringBuilder();
       int size = buyPrices.size();
 
@@ -268,10 +272,10 @@ public class AdvancedBuyPrice {
                return OnyxShop.getInstance().formatPrice((EcoType)entry.getKey(), (Double)entry.getValue());
             }
 
-            builder.append(text).append(this.all ? Lang.AND_PRICE_SEPARATOR_LONG.get(player).getLegacy() : Lang.OR_PRICE_SEPARATOR_LONG.get(player).getLegacy());
+            builder.append(template).append(this.all ? Lang.AND_PRICE_SEPARATOR_LONG.get(player).getLegacy() : Lang.OR_PRICE_SEPARATOR_LONG.get(player).getLegacy());
          } else {
             if (size != buyPrices.size()) {
-               builder.append(text).append(this.all ? Lang.AND_PRICE_SEPARATOR_SHORT.get(player).getLegacy() : Lang.OR_PRICE_SEPARATOR_SHORT.get(player).getLegacy());
+               builder.append(template).append(this.all ? Lang.AND_PRICE_SEPARATOR_SHORT.get(player).getLegacy() : Lang.OR_PRICE_SEPARATOR_SHORT.get(player).getLegacy());
             }
 
             size--;

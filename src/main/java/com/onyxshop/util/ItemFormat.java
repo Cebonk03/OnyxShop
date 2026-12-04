@@ -9,6 +9,12 @@ import com.onyxshop.util.exceptions.ItemLoadException;
 import org.bukkit.ChatColor;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * One parsed shop item definition: the source format string, config path, page
+ * index, the built stack, and its ignored NBT tags. Construction parses
+ * immediately and stores any failure in {@link #getErrorMessage()} instead of
+ * throwing.
+ */
 public class ItemFormat {
    private final String format;
    private final String path;
@@ -18,10 +24,10 @@ public class ItemFormat {
    private ItemStack stack;
    private String id;
 
-   public ItemFormat(String itemId, String text, int value) {
-      this.format = itemId;
-      this.path = text;
-      this.i = value;
+   public ItemFormat(String itemFormat, String configPath, int itemIndex) {
+      this.format = itemFormat;
+      this.path = configPath;
+      this.i = itemIndex;
       this.load();
    }
 
@@ -38,7 +44,7 @@ public class ItemFormat {
                .addAll(
                   Arrays.asList(((String)itemIds.get("ignored-tags")).split(","))
                      .stream()
-                     .map(element -> NBTMaps.getTag(element, this.path.split("\\.")[0], "." + this.path.split("\\.", 2)[1]))
+                     .map(ignoredTag -> NBTMaps.getTag(ignoredTag, this.path.split("\\.")[0], "." + this.path.split("\\.", 2)[1]))
                      .collect(Collectors.toList())
                );
          }

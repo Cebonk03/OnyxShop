@@ -36,6 +36,12 @@ import com.onyxshop.util.TimeUtils;
 import com.onyxshop.util.scheduler.ScheduledTask;
 import org.bukkit.entity.Player;
 
+/**
+ * Computes buy/sell prices from stock levels and keeps the stock values in memory (and mirrored
+ * to the database by a periodic batch task). Reads are snapshot-based: page renders use a cached
+ * snapshot via {@link #getStock(String, boolean, LoreFormatter.PageIndex)} rather than hitting
+ * the database per item.
+ */
 public class DynamicPricingProvider {
    private final Database database;
    private final OnyxShop plugin;
@@ -81,74 +87,74 @@ public class DynamicPricingProvider {
       this.buyPriceScaling = this.getBuyPriceScaling();
       this.sellPriceScaling = this.getSellPriceScaling();
       this.loadCashedStock();
-      Map map = this.loadPrices();
-      this.checkForMaxStockUpdates(map);
-      this.loadReversibleMaxStocks(map);
+      Map priceByItem = this.loadPrices();
+      this.checkForMaxStockUpdates(priceByItem);
+      this.loadReversibleMaxStocks(priceByItem);
    }
 
-   private void checkForMaxStockUpdates(Map<String, Integer> stocks) {
-      Set<String> values = new HashSet<>();
+   private void checkForMaxStockUpdates(Map<String, Integer> stockByItem) {
+      Set<String> changedShops = new HashSet<>();
 
-      for (String text : ConfigManager.getShops()) {
-         int staticMaxStock = this.getStaticMaxStock(text, null, 0);
+      for (String shopId : ConfigManager.getShops()) {
+         int staticMaxStock = this.getStaticMaxStock(shopId, null, 0);
          if (staticMaxStock > 0) {
-            Integer cachedMaxStock = this.settingsCache.getCachedMaxStock(text);
+            Integer cachedMaxStock = this.settingsCache.getCachedMaxStock(shopId);
             if (cachedMaxStock == null || cachedMaxStock != staticMaxStock) {
-               this.settingsCache.saveCachedMaxStock(text, staticMaxStock);
-               values.add(text);
+               this.settingsCache.saveCachedMaxStock(shopId, staticMaxStock);
+               changedShops.add(shopId);
             }
-         } else if (this.settingsCache.getCachedMaxStock(text) != null) {
-            this.settingsCache.removeCachedMaxStock(text);
+         } else if (this.settingsCache.getCachedMaxStock(shopId) != null) {
+            this.settingsCache.removeCachedMaxStock(shopId);
          }
 
-         int maxPrice = this.getMaxPrice(stocks, text);
+         int maxPrice = this.getMaxPrice(stockByItem, shopId);
          if (maxPrice != -1) {
-            Integer cachedMaxPrice = this.settingsCache.getCachedMaxPrice(text);
+            Integer cachedMaxPrice = this.settingsCache.getCachedMaxPrice(shopId);
             if (cachedMaxPrice == null || cachedMaxPrice != maxPrice) {
-               this.settingsCache.saveCachedMaxPrice(text, maxPrice);
-               values.add(text);
+               this.settingsCache.saveCachedMaxPrice(shopId, maxPrice);
+               changedShops.add(shopId);
             }
-         } else if (this.settingsCache.getCachedMaxPrice(text) != null) {
-            this.settingsCache.removeCachedMaxPrice(text);
+         } else if (this.settingsCache.getCachedMaxPrice(shopId) != null) {
+            this.settingsCache.removeCachedMaxPrice(shopId);
          }
       }
 
       Integer cachedMaxStock = this.settingsCache.getCachedMaxStock(null);
       if (cachedMaxStock == null || cachedMaxStock != this.maxStock) {
          this.settingsCache.saveCachedMaxStock(null, this.maxStock);
-         values = ConfigManager.getShops();
+         changedShops = ConfigManager.getShops();
       }
 
-      if (!values.isEmpty()) {
-         this.updateMaxStocks(stocks, (Set<String>)values);
+      if (!changedShops.isEmpty()) {
+         this.updateMaxStocks(stockByItem, (Set<String>)changedShops);
       }
    }
 
-   private void updateMaxStocks(Map<String, Integer> map, Set<String> values) {
+   private void updateMaxStocks(Map<String, Integer> stockByItem, Set<String> shopIds) {
       SendMessage.infoMessage("Detected maxStock change, automatically updating dynamic pricing from database with new maxStock data...");
 
       try {
-         Map itemIds = !this.cache && !this.plugin.displayCache ? this.database.loadDynamicPricingStock() : this.CASHED_STOCK;
-         Map map2 = this.database.loadDynamicMaxStocks();
+         Map cachedStock = !this.cache && !this.plugin.displayCache ? this.database.loadDynamicPricingStock() : this.CASHED_STOCK;
+         Map storedMaxStocks = this.database.loadDynamicMaxStocks();
 
-         for (String text : values) {
-            int staticMaxStock = this.getStaticMaxStock(text, null, 0);
+         for (String shopId : shopIds) {
+            int staticMaxStock = this.getStaticMaxStock(shopId, null, 0);
             if (staticMaxStock <= 0) {
-               Map<String, Integer> invertedStocks = this.getInvertedStocks(map, text);
+               Map<String, Integer> invertedStocks = this.getInvertedStocks(stockByItem, shopId);
 
                for (String key : invertedStocks.keySet()) {
-                  int staticMaxStock2 = this.getStaticMaxStock(text, key.split("\\.", 2)[1], 0);
-                  if (staticMaxStock2 <= 0) {
-                     int value = (Integer)invertedStocks.get(key);
-                     if (itemIds.containsKey(key) && map2.containsKey(key) && !((Integer)map2.get(key)).equals(value)) {
-                        this.database.setDynamicMaxStock(key, value);
-                        double amount = ((Integer)itemIds.get(key)).intValue() * 200.0 / ((Integer)map2.get(key)).intValue();
-                        if (amount > 200.0 || amount < 0.0) {
-                           amount = 100.0;
+                  int itemStaticMaxStock = this.getStaticMaxStock(shopId, key.split("\\.", 2)[1], 0);
+                  if (itemStaticMaxStock <= 0) {
+                     int stockValue = (Integer)invertedStocks.get(key);
+                     if (cachedStock.containsKey(key) && storedMaxStocks.containsKey(key) && !((Integer)storedMaxStocks.get(key)).equals(stockValue)) {
+                        this.database.setDynamicMaxStock(key, stockValue);
+                        double percentage = ((Integer)cachedStock.get(key)).intValue() * 200.0 / ((Integer)storedMaxStocks.get(key)).intValue();
+                        if (percentage > 200.0 || percentage < 0.0) {
+                           percentage = 100.0;
                         }
 
-                        int value2 = (int)Math.round(value / 200.0 * amount);
-                        this.setDynamicStock(key, Math.max(0, Math.min(value, value2)));
+                        int adjustedStock = (int)Math.round(stockValue / 200.0 * percentage);
+                        this.setDynamicStock(key, Math.max(0, Math.min(stockValue, adjustedStock)));
                      }
                   }
                }
@@ -160,116 +166,116 @@ public class DynamicPricingProvider {
       }
    }
 
-   private int getMaxPrice(Map<String, Integer> prices, String text) {
+   private int getMaxPrice(Map<String, Integer> prices, String shopId) {
       return prices.entrySet()
          .stream()
-         .filter(entry -> ((String)entry.getKey()).split("\\.")[0].equals(text))
+         .filter(entry -> ((String)entry.getKey()).split("\\.")[0].equals(shopId))
          .map(Entry::getValue)
          .mapToInt(Integer::intValue)
          .max()
          .orElse(-1);
    }
 
-   private void setDynamicStockSafe(String itemId, int value) {
-      int clamped = Math.max(0, Math.min(this.maxStocks.get(itemId) / 2, value));
+   private void setDynamicStockSafe(String itemId, int stock) {
+      int clamped = Math.max(0, Math.min(this.maxStocks.get(itemId) / 2, stock));
       this.CASHED_STOCK.put(itemId, clamped);
       this.sqlBatch.addQuery(new DynamicStockQuery(itemId, clamped));
    }
 
-   private void setDynamicStock(String itemId, int value) {
-      this.CASHED_STOCK.put(itemId, value);
-      this.sqlBatch.addQuery(new DynamicStockQuery(itemId, value));
+   private void setDynamicStock(String itemId, int stock) {
+      this.CASHED_STOCK.put(itemId, stock);
+      this.sqlBatch.addQuery(new DynamicStockQuery(itemId, stock));
    }
 
    private Map<String, Integer> loadPrices() {
-      HashMap map = new HashMap();
+      HashMap priceByItem = new HashMap();
 
-      for (String text : ConfigManager.getShops()) {
-         for (String text2 : this.plugin.getConfigManager().getItemsRaw(text)) {
-            if (!ConfigManager.getShop(text)
-               .contains((this.plugin.getConfigManager().getShopType(text) == ShopType.ROTATING ? "pages." : "") + text2 + ".action")) {
-               double itemPrice = this.getItemPrice(text, text2);
+      for (String shopId : ConfigManager.getShops()) {
+         for (String itemId : this.plugin.getConfigManager().getItemsRaw(shopId)) {
+            if (!ConfigManager.getShop(shopId)
+               .contains((this.plugin.getConfigManager().getShopType(shopId) == ShopType.ROTATING ? "pages." : "") + itemId + ".action")) {
+               double itemPrice = this.getItemPrice(shopId, itemId);
                if (!(itemPrice <= 0.0)) {
-                  map.put(text + "." + text2, (int)(Math.log(itemPrice + 1.0) * 100.0));
+                  priceByItem.put(shopId + "." + itemId, (int)(Math.log(itemPrice + 1.0) * 100.0));
                }
             }
          }
       }
 
-      return map;
+      return priceByItem;
    }
 
    private Map<String, Integer> getBuyPriceScaling() {
       int price = ConfigManager.getConfig().getInt("dynamic-pricing.buyPriceScaling");
       if (price > 100 || price < 0) {
-         Translatable text = Lang.INVALID_BUY_PRICE_SCALING.get().replace("%scale%", String.valueOf(price));
+         Translatable invalidScalingMessage = Lang.INVALID_BUY_PRICE_SCALING.get().replace("%scale%", String.valueOf(price));
          price = 30;
-         SendMessage.warnMessage(text.replace("%default%", String.valueOf(30)));
+         SendMessage.warnMessage(invalidScalingMessage.replace("%default%", String.valueOf(30)));
       }
 
-      HashMap map = new HashMap();
+      HashMap scalingByShop = new HashMap();
 
-      for (String text : ConfigManager.getSections()) {
-         int value = ConfigManager.getSection(text).getInt("dynamic-pricing.buyPriceScaling", price);
-         if (value > 100 || value < 0) {
-            Translatable text2 = Lang.INVALID_BUY_PRICE_SCALING.get().replace("%scale%", String.valueOf(price));
-            value = price;
-            SendMessage.warnMessage(text2.replace("%default%", String.valueOf(price)));
+      for (String shopId : ConfigManager.getSections()) {
+         int scaling = ConfigManager.getSection(shopId).getInt("dynamic-pricing.buyPriceScaling", price);
+         if (scaling > 100 || scaling < 0) {
+            Translatable errorMessage = Lang.INVALID_BUY_PRICE_SCALING.get().replace("%scale%", String.valueOf(price));
+            scaling = price;
+            SendMessage.warnMessage(errorMessage.replace("%default%", String.valueOf(price)));
          }
 
-         map.put(text, value);
+         scalingByShop.put(shopId, scaling);
       }
 
-      return map;
+      return scalingByShop;
    }
 
    private Map<String, Integer> getSellPriceScaling() {
       int price = ConfigManager.getConfig().getInt("dynamic-pricing.sellPriceScaling");
       if (price > 100 || price < 0) {
-         Translatable text = Lang.INVALID_SELL_PRICE_SCALING.get().replace("%scale%", String.valueOf(price));
+         Translatable invalidScalingMessage = Lang.INVALID_SELL_PRICE_SCALING.get().replace("%scale%", String.valueOf(price));
          price = 20;
-         SendMessage.warnMessage(text.replace("%default%", String.valueOf(20)));
+         SendMessage.warnMessage(invalidScalingMessage.replace("%default%", String.valueOf(20)));
       }
 
-      HashMap map = new HashMap();
+      HashMap scalingByShop = new HashMap();
 
-      for (String text : ConfigManager.getSections()) {
-         int value = ConfigManager.getSection(text).getInt("dynamic-pricing.sellPriceScaling", price);
-         if (value > 100 || value < 0) {
-            Translatable text2 = Lang.INVALID_BUY_PRICE_SCALING.get().replace("%scale%", String.valueOf(price));
-            value = price;
-            SendMessage.warnMessage(text2.replace("%default%", String.valueOf(price)));
+      for (String shopId : ConfigManager.getSections()) {
+         int scaling = ConfigManager.getSection(shopId).getInt("dynamic-pricing.sellPriceScaling", price);
+         if (scaling > 100 || scaling < 0) {
+            Translatable errorMessage = Lang.INVALID_BUY_PRICE_SCALING.get().replace("%scale%", String.valueOf(price));
+            scaling = price;
+            SendMessage.warnMessage(errorMessage.replace("%default%", String.valueOf(price)));
          }
 
-         map.put(text, value);
+         scalingByShop.put(shopId, scaling);
       }
 
-      return map;
+      return scalingByShop;
    }
 
    private void startSaveTask() {
-      long value;
+      long intervalTicks;
       try {
-         value = TimeUtils.getTime(ConfigManager.getConfig().getString("dynamic-pricing.save-period", "1h")) / 1000L * 20L;
+         intervalTicks = TimeUtils.getTime(ConfigManager.getConfig().getString("dynamic-pricing.save-period", "1h")) / 1000L * 20L;
       } catch (ParseException exception) {
-         value = 72000L;
+         intervalTicks = 72000L;
       }
 
-      this.task = this.plugin.runTaskAsyncTimer(this::saveDynamicStock, value, value);
+      this.task = this.plugin.runTaskAsyncTimer(this::saveDynamicStock, intervalTicks, intervalTicks);
    }
 
    public void saveDynamicStock() {
       SendMessage.infoMessage(Lang.SAVING_DYNAMIC_PRICING.get());
       long startTime = System.currentTimeMillis();
-      Map<String, Integer> map = new HashMap<>(this.CASHED_STOCK);
+      Map<String, Integer> stockSnapshot = new HashMap<>(this.CASHED_STOCK);
       this.database
          .saveDynamicStock(
-            map.entrySet()
+            stockSnapshot.entrySet()
                .stream()
                .filter(entry -> !Objects.equals(this.EXPIRED_STOCK.get(entry.getKey()), entry.getValue()))
                .collect(Collectors.toMap(Entry::getKey, Entry::getValue))
          );
-      this.EXPIRED_STOCK = new ConcurrentHashMap<>(map);
+      this.EXPIRED_STOCK = new ConcurrentHashMap<>(stockSnapshot);
       SendMessage.logDebugMessage(Lang.SAVED_DYNAMIC_PRICING.get().replace("%millis%", String.valueOf(System.currentTimeMillis() - startTime)));
    }
 
@@ -300,81 +306,81 @@ public class DynamicPricingProvider {
       }
    }
 
-   public double getBuyPrice(String price, double amount, boolean flag) {
-      return this.getBuyPrice(price, amount, 1, flag);
+   public double getBuyPrice(String itemId, double basePrice, boolean useDisplayCache) {
+      return this.getBuyPrice(itemId, basePrice, 1, useDisplayCache);
    }
 
-   public double getBuyPrice(String price, double amount, int value, boolean flag) {
-      return this.getBuyPrice(price, amount, value, flag, null);
+   public double getBuyPrice(String itemId, double basePrice, int quantity, boolean useDisplayCache) {
+      return this.getBuyPrice(itemId, basePrice, quantity, useDisplayCache, null);
    }
 
-   public double getBuyPrice(String price, double page, int index, boolean flag, LoreFormatter.PageIndex pageIndex) {
-      double buyPriceDifference = this.getBuyPriceDifference(price, page);
-      double amount = 0.0;
-      int stock = this.getStock(price, flag, pageIndex);
+   public double getBuyPrice(String itemId, double basePrice, int quantity, boolean useDisplayCache, LoreFormatter.PageIndex pageIndex) {
+      double buyPriceDifference = this.getBuyPriceDifference(itemId, basePrice);
+      double total = 0.0;
+      int stock = this.getStock(itemId, useDisplayCache, pageIndex);
 
-      for (int index2 = 0; index2 < index; index2++) {
-         amount += page + buyPriceDifference / 100.0 * (100.0 - this.getStockScaleMin(price, stock--));
+      for (int bought = 0; bought < quantity; bought++) {
+         total += basePrice + buyPriceDifference / 100.0 * (100.0 - this.getStockScaleMin(itemId, stock--));
       }
 
-      return amount;
+      return total;
    }
 
-   public void buyItem(String itemId, int value) {
+   public void buyItem(String itemId, int quantity) {
       synchronized (this.PRICE_LOCK) {
-         this.setDynamicStock(itemId, Math.max(this.getStock(itemId, false) - value, 0));
+         this.setDynamicStock(itemId, Math.max(this.getStock(itemId, false) - quantity, 0));
       }
    }
 
-   public double getSellPrice(String price, double amount, boolean flag) {
-      return this.getSellPrice(price, amount, 0, 1, flag);
+   public double getSellPrice(String itemId, double basePrice, boolean useDisplayCache) {
+      return this.getSellPrice(itemId, basePrice, 0, 1, useDisplayCache);
    }
 
-   public double getSellPrice(String price, double amount, int value, int value2, boolean flag) {
-      return this.getSellPrice(price, amount, value, value2, flag, null);
+   public double getSellPrice(String itemId, double basePrice, int quantity, int stockOffset, boolean useDisplayCache) {
+      return this.getSellPrice(itemId, basePrice, quantity, stockOffset, useDisplayCache, null);
    }
 
-   public double getSellPrice(String price, double page, int index, int value, boolean flag, LoreFormatter.PageIndex pageIndex) {
-      double sellPriceDifference = this.getSellPriceDifference(price, page);
-      double amount = 0.0;
-      int stock = this.getStock(price, flag, pageIndex);
+   public double getSellPrice(String itemId, double basePrice, int quantity, int stockOffset, boolean useDisplayCache, LoreFormatter.PageIndex pageIndex) {
+      double sellPriceDifference = this.getSellPriceDifference(itemId, basePrice);
+      double total = 0.0;
+      int stock = this.getStock(itemId, useDisplayCache, pageIndex);
 
-      for (int index2 = 0; index2 < index; index2++) {
-         amount += page + sellPriceDifference / 100.0 * (100.0 - this.getStockScaleAdd(price, value + stock++));
+      for (int sold = 0; sold < quantity; sold++) {
+         total += basePrice + sellPriceDifference / 100.0 * (100.0 - this.getStockScaleAdd(itemId, stockOffset + stock++));
       }
 
-      return amount;
+      return total;
    }
 
-   public void sellItem(String itemId, int value) {
+   public void sellItem(String itemId, int quantity) {
       synchronized (this.PRICE_LOCK) {
-         this.setDynamicStock(itemId, Math.min(this.getStock(itemId, false) + value, this.maxStocks.get(itemId)));
+         this.setDynamicStock(itemId, Math.min(this.getStock(itemId, false) + quantity, this.maxStocks.get(itemId)));
       }
    }
 
-   private double getBuyPriceDifference(String price, double amount) {
-      return amount / 100.0 * this.buyPriceScaling.get(price.split("\\.", 2)[0]).intValue();
+   private double getBuyPriceDifference(String itemId, double basePrice) {
+      return basePrice / 100.0 * this.buyPriceScaling.get(itemId.split("\\.", 2)[0]).intValue();
    }
 
-   private double getSellPriceDifference(String price, double amount) {
-      return amount / 100.0 * this.sellPriceScaling.get(price.split("\\.", 2)[0]).intValue();
+   private double getSellPriceDifference(String itemId, double basePrice) {
+      return basePrice / 100.0 * this.sellPriceScaling.get(itemId.split("\\.", 2)[0]).intValue();
    }
 
-   private double getStockScaleAdd(String itemId, int value) {
-      return Math.min(value * 200.0 / this.maxStocks.get(itemId).intValue(), 200.0);
+   private double getStockScaleAdd(String itemId, int stockLevel) {
+      return Math.min(stockLevel * 200.0 / this.maxStocks.get(itemId).intValue(), 200.0);
    }
 
-   private double getStockScaleMin(String itemId, int value) {
-      return Math.max(value * 200.0 / this.maxStocks.get(itemId).intValue(), 0.0);
+   private double getStockScaleMin(String itemId, int stockLevel) {
+      return Math.max(stockLevel * 200.0 / this.maxStocks.get(itemId).intValue(), 0.0);
    }
 
-   private int getStock(String itemId, boolean flag) {
-      return this.getStock(itemId, flag, null);
+   private int getStock(String itemId, boolean useDisplayCache) {
+      return this.getStock(itemId, useDisplayCache, null);
    }
 
-   private int getStock(String itemId, boolean flag, LoreFormatter.PageIndex pageIndex) {
-      if (!this.cache && (!flag || !this.plugin.displayCache)) {
-         if (flag && pageIndex != null) {
+   private int getStock(String itemId, boolean useDisplayCache, LoreFormatter.PageIndex pageIndex) {
+      if (!this.cache && (!useDisplayCache || !this.plugin.displayCache)) {
+         if (useDisplayCache && pageIndex != null) {
             DynamicPricingProvider.Snapshot snapshot = this.PAGE_STOCK_SNAPSHOT.get();
             if (snapshot == null || snapshot.pageIndex != pageIndex) {
                snapshot = this.loadPageStock(pageIndex);
@@ -388,8 +394,8 @@ public class DynamicPricingProvider {
          Integer dynamicStock = this.database.getDynamicStock(itemId);
          return dynamicStock == null ? this.loadStockForItem(itemId) : dynamicStock;
       } else {
-         Integer value = this.CASHED_STOCK.get(itemId);
-         return value == null ? this.loadStockForItem(itemId) : value;
+         Integer cachedStock = this.CASHED_STOCK.get(itemId);
+         return cachedStock == null ? this.loadStockForItem(itemId) : cachedStock;
       }
    }
 
@@ -459,30 +465,30 @@ public class DynamicPricingProvider {
          price = "pages." + price;
       }
 
-      double amount = ConfigManager.getShop(itemId).getDouble(price + ".buy", -1.0);
-      if (amount <= 0.0) {
+      double basePrice = ConfigManager.getShop(itemId).getDouble(price + ".buy", -1.0);
+      if (basePrice <= 0.0) {
          try {
             if (!ConfigManager.getShop(itemId).getStringList(price + ".buy-prices.prices").isEmpty()) {
                if (ConfigManager.getShop(itemId).getBoolean(price + ".buy-prices.require-all")) {
-                  amount = ConfigManager.getShop(itemId)
+                  basePrice = ConfigManager.getShop(itemId)
                      .getStringList(price + ".buy-prices.prices")
                      .stream()
                      .map(element -> Double.parseDouble(element.split("::")[1]))
                      .count();
                } else {
-                  amount = Double.parseDouble(((String)ConfigManager.getShop(itemId).getStringList(price + ".buy-prices.prices").get(0)).split("::")[1]);
+                  basePrice = Double.parseDouble(((String)ConfigManager.getShop(itemId).getStringList(price + ".buy-prices.prices").get(0)).split("::")[1]);
                }
             } else if (ConfigManager.getShop(itemId).getDouble(price + ".sell", -1.0) >= 0.0) {
-               amount = ConfigManager.getShop(itemId).getDouble(price + ".sell");
+               basePrice = ConfigManager.getShop(itemId).getDouble(price + ".sell");
             } else if (!ConfigManager.getShop(itemId).getStringList(price + ".sell-prices.prices").isEmpty()) {
                if (ConfigManager.getShop(itemId).getBoolean(price + ".sell-prices.give-all")) {
-                  amount = ConfigManager.getShop(itemId)
+                  basePrice = ConfigManager.getShop(itemId)
                      .getStringList(price + ".sell-prices.prices")
                      .stream()
                      .map(element -> Double.parseDouble(element.split("::")[1]))
                      .count();
                } else {
-                  amount = Double.parseDouble(((String)ConfigManager.getShop(itemId).getStringList(price + ".sell-prices.prices").get(0)).split("::")[1]);
+                  basePrice = Double.parseDouble(((String)ConfigManager.getShop(itemId).getStringList(price + ".sell-prices.prices").get(0)).split("::")[1]);
                }
             }
          } catch (NumberFormatException exception) {
@@ -492,144 +498,144 @@ public class DynamicPricingProvider {
          }
       }
 
-      return amount;
+      return basePrice;
    }
 
    private Integer getCachedStock(String itemId) {
-      Integer value = this.CASHED_STOCK.get(itemId);
-      if (value == null) {
-         value = this.database.getDynamicStock(itemId);
-         if (value != null) {
-            this.CASHED_STOCK.put(itemId, value);
+      Integer cachedStock = this.CASHED_STOCK.get(itemId);
+      if (cachedStock == null) {
+         cachedStock = this.database.getDynamicStock(itemId);
+         if (cachedStock != null) {
+            this.CASHED_STOCK.put(itemId, cachedStock);
          }
       }
 
-      return value;
+      return cachedStock;
    }
 
    private int loadStockForItem(String itemId) {
-      int value = this.maxStocks.get(itemId) / 2;
-      this.CASHED_STOCK.put(itemId, value);
-      this.sqlBatch.addQuery(new DynamicStockQuery(itemId, value));
-      return value;
+      int stock = this.maxStocks.get(itemId) / 2;
+      this.CASHED_STOCK.put(itemId, stock);
+      this.sqlBatch.addQuery(new DynamicStockQuery(itemId, stock));
+      return stock;
    }
 
-   private Map<String, Integer> reverse(Map<String, Integer> map) {
-      HashMap map2 = new HashMap();
-      ArrayList values = new ArrayList(map.values());
-      Collections.reverse(values);
-      int value = 0;
+   private Map<String, Integer> reverse(Map<String, Integer> valuesByItem) {
+      HashMap reversed = new HashMap();
+      ArrayList valueList = new ArrayList(valuesByItem.values());
+      Collections.reverse(valueList);
+      int index = 0;
 
-      for (String key : map.keySet()) {
-         map2.put(key, (Integer)values.get(value));
-         value++;
+      for (String key : valuesByItem.keySet()) {
+         reversed.put(key, (Integer)valueList.get(index));
+         index++;
       }
 
-      return map2;
+      return reversed;
    }
 
-   private Map<String, Integer> sortValues(Map<String, Integer> map) {
-      LinkedList<Entry<String, Integer>> values = new LinkedList<>(map.entrySet());
-      values.sort((element, arg2) -> ((Comparable)((Entry)element).getValue()).compareTo(((Entry)arg2).getValue()));
-      LinkedHashMap map2 = new LinkedHashMap();
+   private Map<String, Integer> sortValues(Map<String, Integer> valuesByItem) {
+      LinkedList<Entry<String, Integer>> sortedEntries = new LinkedList<>(valuesByItem.entrySet());
+      sortedEntries.sort((element, other) -> ((Comparable)((Entry)element).getValue()).compareTo(((Entry)other).getValue()));
+      LinkedHashMap sorted = new LinkedHashMap();
 
-      for (Entry entry : values) {
-         map2.put((String)entry.getKey(), (Integer)entry.getValue());
+      for (Entry entry : sortedEntries) {
+         sorted.put((String)entry.getKey(), (Integer)entry.getValue());
       }
 
-      return map2;
+      return sorted;
    }
 
-   public void loadReversibleMaxStocks(Map<String, Integer> map) {
+   public void loadReversibleMaxStocks(Map<String, Integer> priceByItem) {
       try {
-         Map itemIds = !this.cache && !this.plugin.displayCache ? this.database.loadDynamicPricingStock() : this.CASHED_STOCK;
-         Map map2 = this.database.loadDynamicMaxStocks();
+         Map cachedStock = !this.cache && !this.plugin.displayCache ? this.database.loadDynamicPricingStock() : this.CASHED_STOCK;
+         Map storedMaxStocks = this.database.loadDynamicMaxStocks();
 
-         for (String text : ConfigManager.getShops()) {
-            int staticMaxStock = this.getStaticMaxStock(text, null, 0);
-            Map<String, Integer> invertedStocks = this.getInvertedStocks(map, text);
+         for (String shopId : ConfigManager.getShops()) {
+            int staticMaxStock = this.getStaticMaxStock(shopId, null, 0);
+            Map<String, Integer> invertedStocks = this.getInvertedStocks(priceByItem, shopId);
 
             for (String key : invertedStocks.keySet()) {
-               int staticMaxStock2 = this.getStaticMaxStock(text, key.split("\\.", 2)[1], staticMaxStock);
-               if (staticMaxStock2 > 0) {
-                  if (map2.containsKey(key)) {
-                     if (!((Integer)map2.get(key)).equals(staticMaxStock2)) {
-                        SendMessage.warnMessage(Lang.DYNAMIC_PRICING_MAX_STOCK_CHANGE.get().replace("%path%", key).replace("%shop%", text));
-                        this.database.setDynamicMaxStock(key, staticMaxStock2);
-                        this.setDynamicStock(key, staticMaxStock2 / 2);
+               int itemStaticMaxStock = this.getStaticMaxStock(shopId, key.split("\\.", 2)[1], staticMaxStock);
+               if (itemStaticMaxStock > 0) {
+                  if (storedMaxStocks.containsKey(key)) {
+                     if (!((Integer)storedMaxStocks.get(key)).equals(itemStaticMaxStock)) {
+                        SendMessage.warnMessage(Lang.DYNAMIC_PRICING_MAX_STOCK_CHANGE.get().replace("%path%", key).replace("%shop%", shopId));
+                        this.database.setDynamicMaxStock(key, itemStaticMaxStock);
+                        this.setDynamicStock(key, itemStaticMaxStock / 2);
                      }
-                  } else if (itemIds.containsKey(key)) {
-                     this.database.setDynamicMaxStock(key, staticMaxStock2);
+                  } else if (cachedStock.containsKey(key)) {
+                     this.database.setDynamicMaxStock(key, itemStaticMaxStock);
                   }
 
-                  this.maxStocks.put(key, staticMaxStock2);
+                  this.maxStocks.put(key, itemStaticMaxStock);
                } else {
-                  int value = (Integer)invertedStocks.get(key);
-                  if (map2.containsKey(key)) {
-                     if (!((Integer)map2.get(key)).equals(value)) {
-                        SendMessage.warnMessage(Lang.DYNAMIC_PRICING_PRICE_CHANGE.get().replace("%path%", key).replace("%shop%", text));
-                        this.database.setDynamicMaxStock(key, value);
-                        this.setDynamicStock(key, value / 2);
+                  int stockValue = (Integer)invertedStocks.get(key);
+                  if (storedMaxStocks.containsKey(key)) {
+                     if (!((Integer)storedMaxStocks.get(key)).equals(stockValue)) {
+                        SendMessage.warnMessage(Lang.DYNAMIC_PRICING_PRICE_CHANGE.get().replace("%path%", key).replace("%shop%", shopId));
+                        this.database.setDynamicMaxStock(key, stockValue);
+                        this.setDynamicStock(key, stockValue / 2);
                      }
-                  } else if (itemIds.containsKey(key)) {
-                     this.database.setDynamicMaxStock(key, value);
+                  } else if (cachedStock.containsKey(key)) {
+                     this.database.setDynamicMaxStock(key, stockValue);
                   }
 
-                  this.maxStocks.put(key, value);
+                  this.maxStocks.put(key, stockValue);
                }
             }
          }
 
-         this.validateStock(itemIds);
+         this.validateStock(cachedStock);
       } catch (SQLException exception) {
          SendMessage.errorMessage("Exception while loading the Dynamic Stock from database");
          exception.printStackTrace();
       }
    }
 
-   private void validateStock(Map<String, Integer> stocks) {
-      this.maxStocks.forEach((key, value) -> {
-         if (stocks.containsKey(key) && ((Integer)stocks.get(key) > value || (Integer)stocks.get(key) < 0)) {
+   private void validateStock(Map<String, Integer> stockByItem) {
+      this.maxStocks.forEach((key, maxStock) -> {
+         if (stockByItem.containsKey(key) && ((Integer)stockByItem.get(key) > maxStock || (Integer)stockByItem.get(key) < 0)) {
             this.CASHED_STOCK.remove(key);
-            this.setDynamicStock(key, value / 2);
+            this.setDynamicStock(key, maxStock / 2);
          }
       });
    }
 
-   private Map<String, Integer> getInvertedStocks(Map<String, Integer> map, String text) {
-      HashMap map2 = new HashMap();
-      boolean flag = false;
+   private Map<String, Integer> getInvertedStocks(Map<String, Integer> priceByItem, String shopId) {
+      HashMap inverted = new HashMap();
+      boolean stocksChanged = false;
       int stock = Math.min(this.minStock, this.maxStock - 10);
-      double amount = Math.max(
+      double minValue = Math.max(
             1,
-            map.entrySet()
+            priceByItem.entrySet()
                .stream()
-               .filter(entry -> ((String)entry.getKey()).split("\\.")[0].equals(text))
+               .filter(entry -> ((String)entry.getKey()).split("\\.")[0].equals(shopId))
                .map(Entry::getValue)
                .mapToInt(Integer::intValue)
                .min()
                .orElse(10)
          )
          - 1;
-      double amount2 = map.entrySet()
+      double maxValue = priceByItem.entrySet()
          .stream()
-         .filter(entry -> ((String)entry.getKey()).split("\\.")[0].equals(text))
+         .filter(entry -> ((String)entry.getKey()).split("\\.")[0].equals(shopId))
          .map(Entry::getValue)
          .mapToInt(Integer::intValue)
          .max()
          .orElse(this.maxStock);
 
-      for (Entry entry : map.entrySet().stream().filter(entry2 -> ((String)entry2.getKey()).split("\\.")[0].equals(text)).collect(Collectors.toList())) {
-         int value = (int)((((Integer)entry.getValue()).intValue() - amount) / (amount2 - amount) * (this.maxStock - stock - 0) + 0.0);
-         int value2 = this.maxStock - value;
-         map2.put((String)entry.getKey(), value2 % 2 == 0 ? value2 : value2 + 1);
+      for (Entry entry : priceByItem.entrySet().stream().filter(pricedEntry -> ((String)pricedEntry.getKey()).split("\\.")[0].equals(shopId)).collect(Collectors.toList())) {
+         int scaledValue = (int)((((Integer)entry.getValue()).intValue() - minValue) / (maxValue - minValue) * (this.maxStock - stock - 0) + 0.0);
+         int normalized = this.maxStock - scaledValue;
+         inverted.put((String)entry.getKey(), normalized % 2 == 0 ? normalized : normalized + 1);
       }
 
-      return map2;
+      return inverted;
    }
 
-   public String getStatus(ShopItem shopItem, Player player, boolean flag) {
-      double amount = flag
+   public String getStatus(ShopItem shopItem, Player player, boolean buying) {
+      double currentPrice = buying
          ? (
             shopItem.isABuyPricing()
                ? shopItem.getABuyPrice().getFirstPrice(player, shopItem.getStackSize(), shopItem.getBuyModifiers(), true)
@@ -640,13 +646,13 @@ public class DynamicPricingProvider {
                ? shopItem.getASellPrice().getFirstPrice(player, shopItem.getStackSize(), shopItem.getSellModifiers(), true)
                : shopItem.getSellPrice(player, shopItem.getStackSize(), true)
          );
-      double amount2 = flag
+      double basePrice = buying
          ? (shopItem.isABuyPricing() ? shopItem.getABuyPrice().getFirstPrice() : shopItem.getBuyPrice())
          : (shopItem.isASellPricing() ? shopItem.getASellPrice().getFirstPrice() : shopItem.getSellPrice());
-      double amount3 = (amount - amount2) / amount2 * 100.0;
-      return amount3 >= 0.0
-         ? Lang.RISING_DYNAMIC_PRICE_PREFIX.get(player).getLegacy().replace("%percent%", String.format("%.2f", amount3))
-         : Lang.DROPPING_DYNAMIC_PRICE_PREFIX.get(player).getLegacy().replace("%percent%", String.format("%.2f", Math.abs(amount3)));
+      double percentChange = (currentPrice - basePrice) / basePrice * 100.0;
+      return percentChange >= 0.0
+         ? Lang.RISING_DYNAMIC_PRICE_PREFIX.get(player).getLegacy().replace("%percent%", String.format("%.2f", percentChange))
+         : Lang.DROPPING_DYNAMIC_PRICE_PREFIX.get(player).getLegacy().replace("%percent%", String.format("%.2f", Math.abs(percentChange)));
    }
 
    public int getMaxStock(String itemId) {
@@ -669,29 +675,29 @@ public class DynamicPricingProvider {
       }
    }
 
-   public void resetDynamicPricing(String text) {
-      this.setDynamicStock(text, this.maxStocks.get(text) / 2);
+   public void resetDynamicPricing(String itemId) {
+      this.setDynamicStock(itemId, this.maxStocks.get(itemId) / 2);
    }
 
    private int getMaxStockForPrice(double stock) {
-      int value = (int)(stock * 100.0);
-      if (value <= 0) {
+      int stockValue = (int)(stock * 100.0);
+      if (stockValue <= 0) {
          return 0;
-      } else if (value > this.maxStock) {
+      } else if (stockValue > this.maxStock) {
          return this.maxStock;
       } else {
-         return value % 2 == 0 ? value : value + 1;
+         return stockValue % 2 == 0 ? stockValue : stockValue + 1;
       }
    }
 
-   private int getStaticMaxStock(String itemId, String text, int value) {
-      if (text != null && this.plugin.getConfigManager().getShopType(itemId) == ShopType.CATEGORY) {
-         text = "pages." + text;
+   private int getStaticMaxStock(String shopId, String itemPath, int defaultValue) {
+      if (itemPath != null && this.plugin.getConfigManager().getShopType(shopId) == ShopType.CATEGORY) {
+         itemPath = "pages." + itemPath;
       }
 
-      return text != null
-         ? ConfigManager.getShop(itemId).getInt(text + ".dynamic-pricing.max-stock", value)
-         : ConfigManager.getSection(itemId).getInt("dynamic-pricing.max-stock", value);
+      return itemPath != null
+         ? ConfigManager.getShop(shopId).getInt(itemPath + ".dynamic-pricing.max-stock", defaultValue)
+         : ConfigManager.getSection(shopId).getInt("dynamic-pricing.max-stock", defaultValue);
    }
 
    public void stop() {
@@ -709,6 +715,9 @@ public class DynamicPricingProvider {
       this.settingsCache.write();
    }
 
+   /**
+    * Periodically nudges stock back toward each item's configured restoration target.
+    */
    private class PriceRestoration {
       private long frequency;
       private double percent;
@@ -718,13 +727,13 @@ public class DynamicPricingProvider {
 
       public PriceRestoration() {
          try {
-            String text = ConfigManager.getConfig().getString("dynamic-pricing.price-restoration.frequency");
-            if (text == null) {
+            String frequencySpec = ConfigManager.getConfig().getString("dynamic-pricing.price-restoration.frequency");
+            if (frequencySpec == null) {
                SendMessage.errorMessage("Cannot enable dynamic price restoration because no frequency defined in config.yml");
                return;
             }
 
-            this.frequency = TimeUtils.getTime(text) / 1000L * 20L;
+            this.frequency = TimeUtils.getTime(frequencySpec) / 1000L * 20L;
             this.percent = ConfigManager.getConfig().getDouble("dynamic-pricing.price-restoration.percent");
             this.logging = ConfigManager.getConfig().getBoolean("dynamic-pricing.price-restoration.logging", false);
             this.loadItemRestorations();
@@ -745,7 +754,7 @@ public class DynamicPricingProvider {
                   this.frequency,
                   this.frequency
                );
-            SendMessage.infoMessage("Enabled dynamic pricing restoration timer with a frequency of " + text + "...");
+            SendMessage.infoMessage("Enabled dynamic pricing restoration timer with a frequency of " + frequencySpec + "...");
          } catch (ParseException exception) {
             SendMessage.errorMessage("Failed to parse dynamic price restoration frequency with reason: " + exception.getMessage());
          } catch (Exception exception) {
@@ -754,69 +763,69 @@ public class DynamicPricingProvider {
          }
       }
 
-      private Runnable restorePrices(Set<String> values) {
+      private Runnable restorePrices(Set<String> dynamicItemIds) {
          return () -> {
-            for (String text : values) {
-               int stock = DynamicPricingProvider.this.getStock(text, false);
-               int stock2 = DynamicPricingProvider.this.getMaxStock(text) / 2;
-               int orDefault = this.itemRestoration.getOrDefault(text, stock2);
-               if (stock != orDefault) {
-                  int value = (int)Math.max(1.0, Math.ceil(stock2 / 100.0 * this.percent));
-                  int value2 = stock - orDefault;
-                  if (value2 >= 0) {
-                     stock -= Math.min(value, value2);
+            for (String itemId : dynamicItemIds) {
+               int stock = DynamicPricingProvider.this.getStock(itemId, false);
+               int defaultStock = DynamicPricingProvider.this.getMaxStock(itemId) / 2;
+               int targetStock = this.itemRestoration.getOrDefault(itemId, defaultStock);
+               if (stock != targetStock) {
+                  int step = (int)Math.max(1.0, Math.ceil(defaultStock / 100.0 * this.percent));
+                  int difference = stock - targetStock;
+                  if (difference >= 0) {
+                     stock -= Math.min(step, difference);
                   } else {
-                     stock += Math.min(value, Math.abs(value2));
+                     stock += Math.min(step, Math.abs(difference));
                   }
 
-                  if (this.logging && stock == orDefault) {
-                     SendMessage.infoMessage("Completed DynamicPricing restoration for item " + text);
+                  if (this.logging && stock == targetStock) {
+                     SendMessage.infoMessage("Completed DynamicPricing restoration for item " + itemId);
                   }
 
-                  DynamicPricingProvider.this.setDynamicStock(text, stock);
+                  DynamicPricingProvider.this.setDynamicStock(itemId, stock);
                }
             }
          };
       }
 
       private void loadItemRestorations() {
-         for (String itemId : ConfigManager.getShops()) {
-            Config config = ConfigManager.getShop(itemId);
+         for (String sectionId : ConfigManager.getShops()) {
+            Config config = ConfigManager.getShop(sectionId);
 
-            for (String shopId : OnyxShop.getInstance().getConfigManager().getItemsRaw(itemId)) {
-               if (config.contains("pages." + shopId + ".dynamic-pricing.price-restoration.target-value")) {
-                  String text = config.getString("pages." + shopId + ".dynamic-pricing.price-restoration.target-value");
+            for (String itemId : OnyxShop.getInstance().getConfigManager().getItemsRaw(sectionId)) {
+               if (config.contains("pages." + itemId + ".dynamic-pricing.price-restoration.target-value")) {
+                  String targetValueText = config.getString("pages." + itemId + ".dynamic-pricing.price-restoration.target-value");
 
                   try {
-                     int value = Integer.parseInt(text.replace("%", ""));
-                     if (value < -100 || value > 100) {
+                     int targetPercent = Integer.parseInt(targetValueText.replace("%", ""));
+                     if (targetPercent < -100 || targetPercent > 100) {
                         SendMessage.errorMessage("Dynamic pricing restoration target should be lower as 100% and higher as -100%");
-                        SendMessage.errorItemShops(itemId + "." + shopId);
+                        SendMessage.errorItemShops(sectionId + "." + itemId);
                      }
 
-                     if (value > 0) {
-                        value = -1 * value;
-                     } else if (value < 0) {
-                        value = Math.abs(value);
+                     if (targetPercent > 0) {
+                        targetPercent = -1 * targetPercent;
+                     } else if (targetPercent < 0) {
+                        targetPercent = Math.abs(targetPercent);
                      }
 
-                     int stock = DynamicPricingProvider.this.getMaxStock(itemId + "." + shopId) / 2;
-                     int value2 = (int)Math.round(stock + stock / 100.0 * value);
-                     this.itemRestoration.put(itemId + "." + shopId, value2);
+                     int defaultStock = DynamicPricingProvider.this.getMaxStock(sectionId + "." + itemId) / 2;
+                     int targetStock = (int)Math.round(defaultStock + defaultStock / 100.0 * targetPercent);
+                     this.itemRestoration.put(sectionId + "." + itemId, targetStock);
                      SendMessage.logDebugMessage(
                         "Successfully loaded dynamic pricing restoration target for item "
-                           + itemId
+                           + sectionId
                            + "."
-                           + shopId
+                           + itemId
                            + " with default value of '"
-                           + stock
+                           + defaultStock
                            + "' and a overridden target value of '"
-                           + value2
+                           + targetStock
                            + "'"
                      );
                   } catch (NumberFormatException exception) {
-                     SendMessage.errorMessage("Invalid dynamic pricing price restoration value found for " + text);
-                     SendMessage.errorItemShops(itemId + "." + shopId);
+                     SendMessage.errorMessage("Invalid dynamic pricing price restoration value found for " + targetValueText);
+                     SendMessage.errorItemShops(sectionId + "." + itemId);
                   }
                }
             }
@@ -831,6 +840,9 @@ public class DynamicPricingProvider {
       }
    }
 
+   /**
+    * Per-page stock snapshot, cached in a {@link ThreadLocal} for the duration of one render.
+    */
    private static final class Snapshot {
       public final LoreFormatter.PageIndex pageIndex;
       public final Map<String, Integer> snapshot;

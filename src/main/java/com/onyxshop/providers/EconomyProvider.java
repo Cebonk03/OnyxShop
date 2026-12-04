@@ -5,6 +5,10 @@ import com.onyxshop.util.EcoType;
 import com.onyxshop.util.exceptions.EconomyLoadException;
 import org.bukkit.OfflinePlayer;
 
+/**
+ * Economy backend abstraction (Vault and direct hooks); prices are always handled in the
+ * backend's native balance unit and rounded by {@link #round(double)}.
+ */
 public interface EconomyProvider {
    void setup(OnyxShop plugin) throws EconomyLoadException;
 

@@ -1,5 +1,8 @@
 package com.onyxshop.objects.mappings;
 
+/**
+* Mouse actions that can be mapped to a shop interaction.
+*/
 public enum ClickAction {
    BUY,
    SELL,

@@ -1,5 +1,10 @@
 package com.onyxshop.database;
 
+/**
+ * SQL statement templates shared by the database dialects. Templates use {@code %1$s} for the
+ * (possibly prefixed) table name; the {@code _PG} variants use PostgreSQL {@code ON CONFLICT}
+ * upserts while the base variants rely on SQLite/MySQL {@code REPLACE INTO}.
+ */
 public enum SQLQueries {
    SAVE_ITEM_STOCK("REPLACE INTO %1$s(item, amount) VALUES(?, ?);"),
    SAVE_PLAYER_STOCK("REPLACE INTO %1$s(item,uuid,amount) VALUES(?, ?, ?);"),
@@ -28,12 +33,13 @@ public enum SQLQueries {
 
    private final String query;
 
-   private SQLQueries(String text) {
-      this.query = text;
+   private SQLQueries(String queryTemplate) {
+      this.query = queryTemplate;
    }
 
-   public String init(Object... values) {
-      return String.format(this.query, values);
+   /** Formats this template with the given table name (and any literal values). */
+   public String init(Object... formatArguments) {
+      return String.format(this.query, formatArguments);
    }
 
    /**
@@ -52,11 +58,11 @@ public enum SQLQueries {
     * Escapes a string for use inside a single-quoted SQL literal. Kept for the direct admin
     * statements that still build SQL text; the batch path binds values with PreparedStatement.
     */
-   public static String escape(String value) {
-      if (value == null) {
+   public static String escape(String rawValue) {
+      if (rawValue == null) {
          return "";
       }
 
-      return value.replace("\\", "\\\\").replace("'", "''");
+      return rawValue.replace("\\", "\\\\").replace("'", "''");
    }
 }

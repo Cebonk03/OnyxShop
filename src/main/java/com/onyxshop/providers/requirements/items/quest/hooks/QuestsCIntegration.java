@@ -10,6 +10,9 @@ import me.pikamug.quests.player.Quester;
 import me.pikamug.quests.quests.Quest;
 import org.bukkit.entity.Player;
 
+/**
+ * Integration for the Quests plugin API distributed as {@code me.pikamug.quests}.
+ */
 public class QuestsCIntegration implements QuestProvider {
    private final Quests questsAPI;
 
@@ -57,8 +60,8 @@ public class QuestsCIntegration implements QuestProvider {
    }
 
    @Override
-   public boolean isLoaded(String text) {
-      return this.questsAPI.getLoadedQuests().stream().anyMatch(element -> element.getId().equals(text));
+   public boolean isLoaded(String questId) {
+      return this.questsAPI.getLoadedQuests().stream().anyMatch(element -> element.getId().equals(questId));
    }
 
    @Override

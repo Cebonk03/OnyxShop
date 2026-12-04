@@ -2,24 +2,30 @@ package com.onyxshop.util;
 
 import com.onyxshop.files.Lang;
 
+/**
+ * Transaction metadata: direction (buy/sell), outcome, and originating screen or
+ * command. Display names are resolved from the language file on class load.
+ */
 public class Transaction {
    public Transaction() {
    }
 
+   /** Direction of a transaction. */
    public static enum Mode {
       BUY(Lang.BOUGHT.get().getLegacy()),
       SELL(Lang.SOLD.get().getLegacy());
 
       private String name;
 
-      private Mode(String text) {
-         this.name = text;
+      private Mode(String displayName) {
+         this.name = displayName;
       }
 
       public String getName() {
          return this.name;
       }
 
+      /** Maps an originating transaction type to its buy/sell direction. */
       public static Transaction.Mode getFromType(Transaction.Type type) {
          return type != Transaction.Type.BUY_SCREEN
                && type != Transaction.Type.BUY_STACKS_SCREEN
@@ -31,6 +37,7 @@ public class Transaction {
       }
    }
 
+   /** Outcome of a transaction attempt. */
    public static enum Result {
       SUCCESS,
       SUCCESS_COMMANDS_EXECUTED,
@@ -53,6 +60,7 @@ public class Transaction {
       }
    }
 
+   /** Screen or command that initiated a transaction. */
    public static enum Type {
       SELL_GUI_SCREEN(Lang.SELLGUI_SCREEN.get().getLegacy()),
       SELL_ALL_COMMAND(Lang.SELLALL_COMMAND.get().getLegacy()),
@@ -71,32 +79,38 @@ public class Transaction {
       private String name;
       private String customType;
 
-      private Type(String type) {
-         this.name = type;
+      private Type(String displayName) {
+         this.name = displayName;
       }
 
       public String getName() {
          return this.name;
       }
 
-      public Transaction.Type withCustomType(String type) {
-         this.customType = type.toUpperCase().replace(" ", "_");
+      /**
+       * Specializes an API type with the caller's label, substituting it into the
+       * {@code %type%} placeholder of the display name.
+       */
+      public Transaction.Type withCustomType(String customType) {
+         this.customType = customType.toUpperCase().replace(" ", "_");
          this.name = this.name.replace("%type%", this.customType);
          return this;
       }
 
+      /** Enum-style name, suffixed with the custom API type when one was set. */
       public String enumName() {
          return this.name() + (this.customType != null ? "_" + this.customType : "");
       }
 
-      public static Transaction.Type fromValue(String type) {
-         if (type.startsWith("API")) {
-            String[] values = type.split("_", 3);
-            Transaction.Type type2 = valueOf(values[0] + "_" + values[1]);
-            type2.name = type2.name.replace("%type%", type2.customType = values[2]);
-            return type2;
+      /** Parses a type name, restoring an API type's custom label when present. */
+      public static Transaction.Type fromValue(String configuredType) {
+         if (configuredType.startsWith("API")) {
+            String[] parts = configuredType.split("_", 3);
+            Transaction.Type resolvedType = valueOf(parts[0] + "_" + parts[1]);
+            resolvedType.name = resolvedType.name.replace("%type%", resolvedType.customType = parts[2]);
+            return resolvedType;
          } else {
-            return valueOf(type);
+            return valueOf(configuredType);
          }
       }
 

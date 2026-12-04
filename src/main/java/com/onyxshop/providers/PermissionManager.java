@@ -10,6 +10,11 @@ import com.onyxshop.providers.permissions.UltraPerms;
 import com.onyxshop.providers.permissions.VaultPerms;
 import com.onyxshop.util.exceptions.PermissionsHookException;
 
+/**
+ * Detects and initializes the first available permissions backend (LuckPerms, UltraPermissions,
+ * Vault, in that order). Detection runs one tick after construction; consumers must tolerate a
+ * {@code null} provider until then.
+ */
 public class PermissionManager {
    private final OnyxShop plugin;
    private final List<String> supported = Arrays.asList("LuckPerms", "UltraPermissions", "Vault");
@@ -25,10 +30,10 @@ public class PermissionManager {
    }
 
    private void init() {
-      for (String text : this.supported) {
-         if (this.isEnabled(text)) {
+      for (String providerName : this.supported) {
+         if (this.isEnabled(providerName)) {
             try {
-               PermissionsProvider permissionsProvider = this.getProvider(text);
+               PermissionsProvider permissionsProvider = this.getProvider(providerName);
                permissionsProvider.setup(this.plugin);
                this.provider = permissionsProvider;
                break;
@@ -42,8 +47,8 @@ public class PermissionManager {
       }
    }
 
-   private PermissionsProvider getProvider(String text) {
-      switch (text) {
+   private PermissionsProvider getProvider(String providerName) {
+      switch (providerName) {
          case "LuckPerms":
             return new LuckPerms();
          case "UltraPermissions":
@@ -55,7 +60,7 @@ public class PermissionManager {
       }
    }
 
-   private boolean isEnabled(String text) {
-      return this.plugin.getServer().getPluginManager().isPluginEnabled(text);
+   private boolean isEnabled(String pluginName) {
+      return this.plugin.getServer().getPluginManager().isPluginEnabled(pluginName);
    }
 }

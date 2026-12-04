@@ -10,6 +10,13 @@ import com.onyxshop.util.EcoType;
 import com.onyxshop.util.EconomyType;
 import org.bukkit.OfflinePlayer;
 
+/**
+ * Extensible base for economies whose backend is supplied by a subclass.
+ *
+ * Only price formatting is implemented here; balance operations are no-ops and
+ * must be overridden by a concrete adapter. Currency strings come from
+ * {@code currency-formats.<type>[:<currency>]}.
+ */
 public class ExternalEconomyProvider implements EconomyProvider {
    private PriceFormatter.Format formatter;
 
@@ -46,10 +53,12 @@ public class ExternalEconomyProvider implements EconomyProvider {
       return true;
    }
 
+   /** Subclass hook: stable identifier of the external economy provider. */
    public String getName() {
       return "EconomyProviderName";
    }
 
+   /** Subclass hook: optional currency name, or {@code null} for the default currency. */
    public String getCurrencyName() {
       return null;
    }

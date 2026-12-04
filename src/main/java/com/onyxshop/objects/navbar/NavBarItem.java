@@ -26,6 +26,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
+/**
+* A configured navbar button, optionally paginated. The same item can resolve to different
+* stacks depending on the current page and player state.
+*/
 public class NavBarItem implements NavItem {
    private static final String[] localPlaceholders = new String[]{
       "%player_name%", "%player_displayname%", "%player_level%", "%player_balance%", "%page%", "%pages%", "%search-method%"
@@ -58,8 +62,8 @@ public class NavBarItem implements NavItem {
    }
 
    @Override
-   public boolean isStatic(int value, int value2) {
-      return this.staticItem && (this.paginatedItem == null || value2 == 1 || value != 1 && value != 2 && value != value2 - 1 && value != value2);
+   public boolean isStatic(int page, int totalPages) {
+      return this.staticItem && (this.paginatedItem == null || totalPages == 1 || page != 1 && page != 2 && page != totalPages - 1 && page != totalPages);
    }
 
    @Override
@@ -68,9 +72,9 @@ public class NavBarItem implements NavItem {
    }
 
    @Override
-   public NavBar.ItemAction getAction(int value, int value2) {
+   public NavBar.ItemAction getAction(int page, int totalPages) {
       return this.paginatedItem == null
-            || value2 != 1 && (this.action != NavBar.ItemAction.PAGE_BACK || value != 1) && (this.action != NavBar.ItemAction.PAGE_NEXT || value != value2)
+            || totalPages != 1 && (this.action != NavBar.ItemAction.PAGE_BACK || page != 1) && (this.action != NavBar.ItemAction.PAGE_NEXT || page != totalPages)
          ? this.action
          : this.paginatedItem.getA();
    }
@@ -81,8 +85,8 @@ public class NavBarItem implements NavItem {
    }
 
    @Override
-   public List<String> getCommands(int value) {
-      return value == 1 && this.paginatedItem != null && !this.paginatedItem.isDisabled() ? this.paginatedItem.getCommands() : this.commands;
+   public List<String> getCommands(int page) {
+      return page == 1 && this.paginatedItem != null && !this.paginatedItem.isDisabled() ? this.paginatedItem.getCommands() : this.commands;
    }
 
    @Override
@@ -91,9 +95,9 @@ public class NavBarItem implements NavItem {
    }
 
    @Override
-   public String getBedrockTexture(int value, int value2) {
+   public String getBedrockTexture(int page, int totalPages) {
       return this.paginatedItem == null
-            || value2 != 1 && (this.action != NavBar.ItemAction.PAGE_BACK || value != 1) && (this.action != NavBar.ItemAction.PAGE_NEXT || value != value2)
+            || totalPages != 1 && (this.action != NavBar.ItemAction.PAGE_BACK || page != 1) && (this.action != NavBar.ItemAction.PAGE_NEXT || page != totalPages)
          ? this.bedrockTexture
          : this.paginatedItem.getBedrockTexture();
    }
@@ -113,9 +117,9 @@ public class NavBarItem implements NavItem {
          }
 
          if (section.getBoolean("paginated.enabled")) {
-            ConfigurationSection section2 = section.getConfigurationSection("paginated.orElse");
-            if (section2 != null && !section2.getKeys(false).isEmpty()) {
-               this.paginatedItem = new NavBarItem.Paginated(section2);
+            ConfigurationSection orElseSection = section.getConfigurationSection("paginated.orElse");
+            if (orElseSection != null && !orElseSection.getKeys(false).isEmpty()) {
+               this.paginatedItem = new NavBarItem.Paginated(orElseSection);
             } else {
                this.paginatedItem = new NavBarItem.Paginated(itemStack);
             }
@@ -180,10 +184,10 @@ public class NavBarItem implements NavItem {
    }
 
    @Override
-   public ItemStack getItem(Player player, EcoType ecoType, ShopSearch.QueryMethod queryMethod, int value, int value2) {
+   public ItemStack getItem(Player player, EcoType ecoType, ShopSearch.QueryMethod queryMethod, int page, int totalPages) {
       if (!this.staticItem && this.navBarItem != null) {
          if (this.paginatedItem == null
-            || value2 != 1 && (this.action != NavBar.ItemAction.PAGE_BACK || value != 1) && (this.action != NavBar.ItemAction.PAGE_NEXT || value != value2)) {
+            || totalPages != 1 && (this.action != NavBar.ItemAction.PAGE_BACK || page != 1) && (this.action != NavBar.ItemAction.PAGE_NEXT || page != totalPages)) {
             ItemStack itemStack = this.navBarItem.getItem(player);
             if (!itemStack.hasItemMeta()) {
                return itemStack;
@@ -191,14 +195,14 @@ public class NavBarItem implements NavItem {
                ItemMeta itemMeta = itemStack.getItemMeta();
                Map placeholdersFor = getPlaceholdersFor(this.placeholders, player);
                if (!placeholdersFor.isEmpty()) {
-                  this.translateLore(player, ecoType, itemMeta, placeholdersFor, queryMethod, value, value2);
+                  this.translateLore(player, ecoType, itemMeta, placeholdersFor, queryMethod, page, totalPages);
                }
 
                itemStack.setItemMeta(itemMeta);
                return itemStack;
             }
          } else {
-            return this.paginatedItem.getItem(player, ecoType, queryMethod, value, value2);
+            return this.paginatedItem.getItem(player, ecoType, queryMethod, page, totalPages);
          }
       } else {
          return this.navBarItem == null ? null : this.navBarItem.getItem(player);
@@ -206,10 +210,10 @@ public class NavBarItem implements NavItem {
    }
 
    @Override
-   public ItemStack getItem(Player player, EcoType ecoType, int value, int value2) {
+   public ItemStack getItem(Player player, EcoType ecoType, int page, int totalPages) {
       if (!this.staticItem && this.navBarItem != null) {
          if (this.paginatedItem == null
-            || value2 != 1 && (this.action != NavBar.ItemAction.PAGE_BACK || value != 1) && (this.action != NavBar.ItemAction.PAGE_NEXT || value != value2)) {
+            || totalPages != 1 && (this.action != NavBar.ItemAction.PAGE_BACK || page != 1) && (this.action != NavBar.ItemAction.PAGE_NEXT || page != totalPages)) {
             ItemStack itemStack = this.navBarItem.getItem(player);
             if (!itemStack.hasItemMeta()) {
                return itemStack;
@@ -217,14 +221,14 @@ public class NavBarItem implements NavItem {
                ItemMeta itemMeta = itemStack.getItemMeta();
                Map placeholdersFor = getPlaceholdersFor(this.placeholders, player);
                if (!placeholdersFor.isEmpty()) {
-                  this.translateLore(player, ecoType, itemMeta, placeholdersFor, value, value2);
+                  this.translateLore(player, ecoType, itemMeta, placeholdersFor, page, totalPages);
                }
 
                itemStack.setItemMeta(itemMeta);
                return itemStack;
             }
          } else {
-            return this.paginatedItem.getItem(player, ecoType, value, value2);
+            return this.paginatedItem.getItem(player, ecoType, page, totalPages);
          }
       } else {
          return this.navBarItem == null ? null : this.navBarItem.getItem(player);
@@ -279,14 +283,14 @@ public class NavBarItem implements NavItem {
          }
 
          if (itemMeta.hasLore()) {
-            int value = 0;
+            int page = 0;
 
             for (String shopId : OnyxShop.getInstance().getMetaUtils().getRawLore(itemMeta)) {
                if (Placeholder.isPlaceholder(shopId, localPlaceholders)) {
-                  map.put(value, new Placeholder(shopId, localPlaceholders));
+                  map.put(page, new Placeholder(shopId, localPlaceholders));
                }
 
-               value++;
+               page++;
             }
          }
 
@@ -300,24 +304,24 @@ public class NavBarItem implements NavItem {
       if (map == null) {
          return Collections.EMPTY_MAP;
       } else {
-         Map map2 = (Map)map.get(UserManager.getUser(player).getLocale());
-         return map2 != null ? map2 : map.getOrDefault(Lang.getDefaultLocale(), Collections.EMPTY_MAP);
+         Map localePlaceholders = (Map)map.get(UserManager.getUser(player).getLocale());
+         return localePlaceholders != null ? localePlaceholders : map.getOrDefault(Lang.getDefaultLocale(), Collections.EMPTY_MAP);
       }
    }
 
-   private void translateLore(Player player, EcoType ecoType, ItemMeta itemMeta, Map<Integer, Placeholder> map, ShopSearch.QueryMethod queryMethod, int value, int value2) {
+   private void translateLore(Player player, EcoType ecoType, ItemMeta itemMeta, Map<Integer, Placeholder> map, ShopSearch.QueryMethod queryMethod, int page, int totalPages) {
       if (map.containsKey(-1)) {
          OnyxShop.getInstance()
             .getMetaUtils()
-            .setRawDisplayName(itemMeta, ((Placeholder)map.get(-1)).translate(player, this.getPlaceholders(player, ecoType, value, value2, queryMethod)));
+            .setRawDisplayName(itemMeta, ((Placeholder)map.get(-1)).translate(player, this.getPlaceholders(player, ecoType, page, totalPages, queryMethod)));
       }
 
       if (itemMeta.hasLore()) {
          List rawLore = OnyxShop.getInstance().getMetaUtils().getRawLore(itemMeta);
 
-         for (Integer value3 : map.keySet()) {
-            if (value3 != -1) {
-               rawLore.set(value3, ((Placeholder)map.get(value3)).translate(player, this.getPlaceholders(player, ecoType, value, value2, queryMethod)));
+         for (Integer placeholderSlot : map.keySet()) {
+            if (placeholderSlot != -1) {
+               rawLore.set(placeholderSlot, ((Placeholder)map.get(placeholderSlot)).translate(player, this.getPlaceholders(player, ecoType, page, totalPages, queryMethod)));
             }
          }
 
@@ -325,19 +329,19 @@ public class NavBarItem implements NavItem {
       }
    }
 
-   private void translateLore(Player player, EcoType ecoType, ItemMeta itemMeta, Map<Integer, Placeholder> map, int value, int value2) {
+   private void translateLore(Player player, EcoType ecoType, ItemMeta itemMeta, Map<Integer, Placeholder> map, int page, int totalPages) {
       if (map.containsKey(-1)) {
          OnyxShop.getInstance()
             .getMetaUtils()
-            .setRawDisplayName(itemMeta, ((Placeholder)map.get(-1)).translate(player, this.getPlaceholders(player, ecoType, value, value2)));
+            .setRawDisplayName(itemMeta, ((Placeholder)map.get(-1)).translate(player, this.getPlaceholders(player, ecoType, page, totalPages)));
       }
 
       if (itemMeta.hasLore()) {
          List rawLore = OnyxShop.getInstance().getMetaUtils().getRawLore(itemMeta);
 
-         for (Integer value3 : map.keySet()) {
-            if (value3 != -1) {
-               rawLore.set(value3, ((Placeholder)map.get(value3)).translate(player, this.getPlaceholders(player, ecoType, value, value2)));
+         for (Integer placeholderSlot : map.keySet()) {
+            if (placeholderSlot != -1) {
+               rawLore.set(placeholderSlot, ((Placeholder)map.get(placeholderSlot)).translate(player, this.getPlaceholders(player, ecoType, page, totalPages)));
             }
          }
 
@@ -355,9 +359,9 @@ public class NavBarItem implements NavItem {
       if (itemMeta.hasLore()) {
          List rawLore = OnyxShop.getInstance().getMetaUtils().getRawLore(itemMeta);
 
-         for (Integer value : map.keySet()) {
-            if (value != -1) {
-               rawLore.set(value, ((Placeholder)map.get(value)).translate(player, this.getPlaceholders(player, ecoType, 0, 0)));
+         for (Integer page : map.keySet()) {
+            if (page != -1) {
+               rawLore.set(page, ((Placeholder)map.get(page)).translate(player, this.getPlaceholders(player, ecoType, 0, 0)));
             }
          }
 
@@ -365,7 +369,7 @@ public class NavBarItem implements NavItem {
       }
    }
 
-   private Replacement[] getPlaceholders(Player player, EcoType ecoType, int value, int value2) {
+   private Replacement[] getPlaceholders(Player player, EcoType ecoType, int page, int totalPages) {
       return new Replacement[]{
          new Replacement("%player_name%", player::getName),
          new Replacement("%player_displayname%", () -> OnyxShop.getInstance().getDisplayName(player)),
@@ -374,12 +378,12 @@ public class NavBarItem implements NavItem {
             "%player_balance%",
             () -> OnyxShop.getInstance().formatPrice(ecoType, OnyxShop.getInstance().getEcoHandler().getEcon(ecoType).getBalance(player))
          ),
-         new Replacement("%page%", () -> String.valueOf(value)),
-         new Replacement("%pages%", () -> String.valueOf(value2))
+         new Replacement("%page%", () -> String.valueOf(page)),
+         new Replacement("%pages%", () -> String.valueOf(totalPages))
       };
    }
 
-   private Replacement[] getPlaceholders(Player player, EcoType ecoType, int value, int value2, ShopSearch.QueryMethod queryMethod) {
+   private Replacement[] getPlaceholders(Player player, EcoType ecoType, int page, int totalPages, ShopSearch.QueryMethod queryMethod) {
       return new Replacement[]{
          new Replacement("%player_name%", player::getName),
          new Replacement("%player_displayname%", () -> OnyxShop.getInstance().getDisplayName(player)),
@@ -388,15 +392,15 @@ public class NavBarItem implements NavItem {
             "%player_balance%",
             () -> OnyxShop.getInstance().formatPrice(ecoType, OnyxShop.getInstance().getEcoHandler().getEcon(ecoType).getBalance(player))
          ),
-         new Replacement("%page%", () -> String.valueOf(value)),
-         new Replacement("%pages%", () -> String.valueOf(value2)),
+         new Replacement("%page%", () -> String.valueOf(page)),
+         new Replacement("%pages%", () -> String.valueOf(totalPages)),
          new Replacement("%search-method%", queryMethod::getName)
       };
    }
 
-   private Translatable replaceTranslations(String text) {
+   private Translatable replaceTranslations(String rawText) {
       return SendMessage.fromConfig(
-         text.replace("%translations-shopsearch-change-search-method%", Lang.SHOPSEARCH_CHANGE_SEARCH_METHOD.get().toString())
+         rawText.replace("%translations-shopsearch-change-search-method%", Lang.SHOPSEARCH_CHANGE_SEARCH_METHOD.get().toString())
             .replace("%translations-previous-page%", Lang.PREVIOUS_PAGE.get().toString())
             .replace(
                "%translations-current-page%",
@@ -411,6 +415,9 @@ public class NavBarItem implements NavItem {
       );
    }
 
+   /**
+   * Paginated variant of the navbar item, with a fallback stack and a set of allowed pages.
+   */
    public class Paginated {
       private LocalizedItemStack orElse;
       private NavBar.ItemAction action;
@@ -464,7 +471,7 @@ public class NavBarItem implements NavItem {
          return this.commands;
       }
 
-      public ItemStack getItem(Player player, EcoType ecoType, ShopSearch.QueryMethod queryMethod, int value, int value2) {
+      public ItemStack getItem(Player player, EcoType ecoType, ShopSearch.QueryMethod queryMethod, int page, int totalPages) {
          if (!this.staticItem && this.orElse != null) {
             ItemStack itemStack = this.orElse.getItem(player);
             if (!itemStack.hasItemMeta()) {
@@ -477,7 +484,7 @@ public class NavBarItem implements NavItem {
                ItemMeta itemMeta = itemStack.getItemMeta();
                Map placeholdersFor = NavBarItem.getPlaceholdersFor(this.placeholders, player);
                if (!placeholdersFor.isEmpty()) {
-                  NavBarItem.this.translateLore(player, ecoType, itemMeta, placeholdersFor, queryMethod, value, value2);
+                  NavBarItem.this.translateLore(player, ecoType, itemMeta, placeholdersFor, queryMethod, page, totalPages);
                }
 
                itemStack.setItemMeta(itemMeta);
@@ -488,7 +495,7 @@ public class NavBarItem implements NavItem {
          }
       }
 
-      public ItemStack getItem(Player player, EcoType ecoType, int value, int value2) {
+      public ItemStack getItem(Player player, EcoType ecoType, int page, int totalPages) {
          if (!this.staticItem && this.orElse != null) {
             ItemStack itemStack = this.orElse.getItem(player);
             if (!itemStack.hasItemMeta()) {
@@ -501,7 +508,7 @@ public class NavBarItem implements NavItem {
                ItemMeta itemMeta = itemStack.getItemMeta();
                Map placeholdersFor = NavBarItem.getPlaceholdersFor(this.placeholders, player);
                if (!placeholdersFor.isEmpty()) {
-                  NavBarItem.this.translateLore(player, ecoType, itemMeta, placeholdersFor, value, value2);
+                  NavBarItem.this.translateLore(player, ecoType, itemMeta, placeholdersFor, page, totalPages);
                }
 
                itemStack.setItemMeta(itemMeta);

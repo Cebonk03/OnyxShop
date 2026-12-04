@@ -22,6 +22,12 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.StringUtil;
 
+/**
+ * {@code /editshop addhanditem <section> <buyPrice> <sellPrice> [<displayName...>]} —
+ * appends the item currently held by the player to the named section, placing it at the
+ * next free slot/page position. Passing {@code -unsafe} in the arguments skips the safety
+ * checks performed when serialising the item.
+ */
 public class AddHandItem extends SubCommad {
    private final Methods methods;
    private final OnyxShop plugin;
@@ -55,19 +61,19 @@ public class AddHandItem extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
-      if (value instanceof Player) {
-         Player player = (Player)value;
-         if (values.length > 1) {
-            this.section = this.methods.getSection(player, values[1]);
+   public void perform(Object sender, String[] args) {
+      if (sender instanceof Player) {
+         Player player = (Player)sender;
+         if (args.length > 1) {
+            this.section = this.methods.getSection(player, args[1]);
             if (this.section != null) {
-               if (values.length > 2) {
-                  this.buyPrice = this.methods.getPrice(player, values[2]);
+               if (args.length > 2) {
+                  this.buyPrice = this.methods.getPrice(player, args[2]);
                   if (this.buyPrice != null) {
-                     if (values.length > 3) {
-                        this.sellPrice = this.methods.getPrice(player, values[3]);
+                     if (args.length > 3) {
+                        this.sellPrice = this.methods.getPrice(player, args[3]);
                         if (this.sellPrice != null) {
-                           this.addItemToShopsConfig(player, this.plugin.versionHandler.getItemInHand(player), Arrays.asList(values).contains("-unsafe"));
+                           this.addItemToShopsConfig(player, this.plugin.versionHandler.getItemInHand(player), Arrays.asList(args).contains("-unsafe"));
                         }
                      } else {
                         SendMessage.sendMessage(player, this.getSyntax());
@@ -84,25 +90,25 @@ public class AddHandItem extends SubCommad {
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
-      switch (values.length) {
+   public List<String> getTabCompletion(String[] args) {
+      switch (args.length) {
          case 2:
-            if (!values[1].isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[1], this.plugin.getShopSections(), values2);
-               Collections.sort(values2);
-               return values2;
+            if (!args[1].isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[1], this.plugin.getShopSections(), suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return this.plugin.getShopSections();
          case 3:
          case 4:
-            String text = values[values.length - 1];
-            if (!text.isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(text, this.plugin.getExamplePrices(), values2);
-               Collections.sort(values2);
-               return values2;
+            String lastShopId = args[args.length - 1];
+            if (!lastShopId.isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(lastShopId, this.plugin.getExamplePrices(), suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return this.plugin.getExamplePrices();
@@ -111,10 +117,10 @@ public class AddHandItem extends SubCommad {
       }
    }
 
-   private void addItemToShopsConfig(Player player, ItemStack itemStack, boolean flag) {
+   private void addItemToShopsConfig(Player player, ItemStack itemStack, boolean unsafe) {
       SendMessage.chatToPlayer(player, Lang.EDITSHOP_ADDING_ITEM.get().replace("%shop%", this.section));
       String itemId = "pages." + this.getNextAvailablePosition();
-      Map<String, Object> shopItem = this.plugin.createItem.getShopItem(itemStack, this.buyPrice, this.sellPrice, flag);
+      Map<String, Object> shopItem = this.plugin.createItem.getShopItem(itemStack, this.buyPrice, this.sellPrice, unsafe);
 
       for (String key : shopItem.keySet()) {
          ConfigManager.getShop(this.section).set(itemId + "." + key, shopItem.get(key));
@@ -136,22 +142,22 @@ public class AddHandItem extends SubCommad {
             return "page1.items.1";
          } else {
             LinkedList sectionIds = new LinkedList(pages.getKeys(false));
-            String text = (String)sectionIds.get(size - 1);
-            int value = CalculateAmount.getPageContentSlots(config.getInt("pages." + text + ".gui-rows", 6), this.plugin.navBar.isEnabled(this.section));
+            String lastShopId = (String)sectionIds.get(size - 1);
+            int pageSlots = CalculateAmount.getPageContentSlots(config.getInt("pages." + lastShopId + ".gui-rows", 6), this.plugin.navBar.isEnabled(this.section));
             List stringList = ConfigManager.getSection(this.section).getStringList("item-layout");
             if (!stringList.isEmpty()) {
-               ArrayList<Boolean> values = new ArrayList<>();
+               ArrayList<Boolean> slotFilled = new ArrayList<>();
 
-               for (int index = 0; index < value / 9; index++) {
-                  String[] values2 = ((String)stringList.get(index)).split(" ");
-                  if (values2.length != 9) {
+               for (int index = 0; index < pageSlots / 9; index++) {
+                  String[] rowSymbols = ((String)stringList.get(index)).split(" ");
+                  if (rowSymbols.length != 9) {
                      SendMessage.errorMessage(
                         "Invalid item layout for " + this.section + " page '" + size + "': Row " + (index + 1) + " contains less or more symbols, expected 9"
                      );
-                     return this.getNextAvailablePositionFromShop(config, text, value);
+                     return this.getNextAvailablePositionFromShop(config, lastShopId, pageSlots);
                   }
 
-                  if (Arrays.stream(values2).anyMatch(element -> !element.equals("0") && !element.equals("1"))) {
+                  if (Arrays.stream(rowSymbols).anyMatch(symbol -> !symbol.equals("0") && !symbol.equals("1"))) {
                      SendMessage.errorMessage(
                         "Invalid item layout for "
                            + this.section
@@ -161,26 +167,26 @@ public class AddHandItem extends SubCommad {
                            + (index + 1)
                            + " does not match expected values, expected 0 or 1"
                      );
-                     return this.getNextAvailablePositionFromShop(config, text, value);
+                     return this.getNextAvailablePositionFromShop(config, lastShopId, pageSlots);
                   }
 
-                  Arrays.stream(values2).forEach(entry -> values.add(entry.equals("1")));
+                  Arrays.stream(rowSymbols).forEach(symbol -> slotFilled.add(symbol.equals("1")));
                }
 
-               return this.getNextAvailablePositionFromShop(config, text, (int)values.stream().filter(Boolean::booleanValue).count());
+               return this.getNextAvailablePositionFromShop(config, lastShopId, (int)slotFilled.stream().filter(Boolean::booleanValue).count());
             } else {
-               return this.getNextAvailablePositionFromShop(config, text, value);
+               return this.getNextAvailablePositionFromShop(config, lastShopId, pageSlots);
             }
          }
       }
    }
 
-   private String getNextAvailablePositionFromShop(Config config, String shopId, int value) {
+   private String getNextAvailablePositionFromShop(Config config, String shopId, int pageSlots) {
       ConfigurationSection section = config.getConfigurationSection("pages." + shopId + ".items");
       if (section == null) {
          // addItemToShopsConfig prepends "pages." to this result.
          return shopId + ".items.1";
-      } else if (section.getKeys(false).size() >= value) {
+      } else if (section.getKeys(false).size() >= pageSlots) {
          return "page" + Methods.getNextPageNumber(config.getConfigurationSection("pages")) + ".items.1";
       } else {
          Set keys = section.getKeys(false);

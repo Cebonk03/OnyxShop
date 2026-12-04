@@ -45,6 +45,12 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.SkullMeta;
 
+/**
+* A purchasable or sellable entry of a shop section, responsible for its display stack, base
+* and dynamic prices, stock/sell limits, and requirement gates. The {@code buy}/{@code sell}
+* values are unit prices divided by the stack size when the amount is configured per stack;
+* dynamic pricing and multipliers are applied on top at read time, and only on the server thread.
+*/
 public class ShopItem implements DisplayItem {
    private static final String[] pricePlaceholders = new String[]{
       "%buyPrice%", "%buyPriceRaw%", "%sellPrice%", "%sellPriceRaw%", "%player_displayname%", "%player_balance%", "%page%", "%pages%"
@@ -120,32 +126,32 @@ public class ShopItem implements DisplayItem {
       this.section = section.getSection();
       this.itemLoc = shopId;
       this.itemPath = this.section + "." + this.itemLoc;
-      ConfigurationSection section2 = ConfigManager.getShop(this.section).getConfigurationSection((this.rotates ? "" : "pages.") + this.itemLoc);
-      this.hidden = section2.getBoolean("hidden");
-      this.subSection = section2.getString("section");
-      this.permission = section2.getString("permission", "");
+      ConfigurationSection sectionConfig = ConfigManager.getShop(this.section).getConfigurationSection((this.rotates ? "" : "pages.") + this.itemLoc);
+      this.hidden = sectionConfig.getBoolean("hidden");
+      this.subSection = sectionConfig.getString("section");
+      this.permission = sectionConfig.getString("permission", "");
       if (!this.permission.isEmpty()) {
-         this.permRequirement = section2.getBoolean("permission-requirement", true);
+         this.permRequirement = sectionConfig.getBoolean("permission-requirement", true);
       }
 
       if (this.subSection != null) {
          this.displayItem = true;
       }
 
-      this.priorLore = section2.getBoolean("prior-lore", ConfigManager.getConfig().getBoolean("prioritize-item-lore", false));
-      this.maxBuy = section2.getInt("max-buy");
-      this.maxSell = section2.getInt("max-sell");
-      this.minBuy = section2.getInt("min-buy");
-      this.minSell = section2.getInt("min-sell");
-      this.closeMenu = section2.getBoolean("close-menu");
-      this.hideUtilLore = section2.getBoolean("hideUtilLore");
-      this.transactionMessage = section2.getBoolean("transactionMessage", true);
-      this.bedrockTexture = section2.getString("bedrock-texture");
-      this.iTags = section2.getStringList("ignored-tags")
+      this.priorLore = sectionConfig.getBoolean("prior-lore", ConfigManager.getConfig().getBoolean("prioritize-item-lore", false));
+      this.maxBuy = sectionConfig.getInt("max-buy");
+      this.maxSell = sectionConfig.getInt("max-sell");
+      this.minBuy = sectionConfig.getInt("min-buy");
+      this.minSell = sectionConfig.getInt("min-sell");
+      this.closeMenu = sectionConfig.getBoolean("close-menu");
+      this.hideUtilLore = sectionConfig.getBoolean("hideUtilLore");
+      this.transactionMessage = sectionConfig.getBoolean("transactionMessage", true);
+      this.bedrockTexture = sectionConfig.getString("bedrock-texture");
+      this.iTags = sectionConfig.getStringList("ignored-tags")
          .stream()
-         .map(element -> NBTMaps.getTag(element, this.section, this.itemLoc + ".ignored-tags"))
+         .map(rawTag -> NBTMaps.getTag(rawTag, this.section, this.itemLoc + ".ignored-tags"))
          .collect(Collectors.toList());
-      this.enchantedVariants = section2.getBoolean(
+      this.enchantedVariants = sectionConfig.getBoolean(
          "enchanted-variants", ConfigManager.getSection(this.section).getBoolean("enchanted-variants", plugin.allowEnchanted)
       );
       if (this.enchantedVariants) {
@@ -153,28 +159,28 @@ public class ShopItem implements DisplayItem {
          this.iTags.add(NBTMaps.STORED_ENCHANTMENTS.getTag());
       }
 
-      this.disablePricingLore = section2.getBoolean("hidePricingLore", false);
-      this.matchMeta = section2.getBoolean("matchMeta", true) && plugin.matchMeta;
-      this.allowDamaged = section2.getBoolean(
+      this.disablePricingLore = sectionConfig.getBoolean("hidePricingLore", false);
+      this.matchMeta = sectionConfig.getBoolean("matchMeta", true) && plugin.matchMeta;
+      this.allowDamaged = sectionConfig.getBoolean(
          "pages." + this.itemLoc + ".damaged-items.enabled",
          ConfigManager.getSection(this.section).getBoolean("damaged-items.enabled", ConfigManager.getConfig().getBoolean("damaged-items.enabled", true))
       );
-      this.damagedPriceDifference = section2.getDouble(
+      this.damagedPriceDifference = sectionConfig.getDouble(
          "pages." + this.itemLoc + ".damaged-items.price-difference",
          ConfigManager.getSection(this.section)
             .getDouble("damaged-items.price-difference", ConfigManager.getConfig().getDouble("damaged-items.price-difference", 0.85))
       );
-      this.fixedStackSize = section2.getInt("fixed-stack-size", 0);
-      boolean flag = false;
-      if (!section2.contains("stack-size")) {
+      this.fixedStackSize = sectionConfig.getInt("fixed-stack-size", 0);
+      boolean amountIsTotal = false;
+      if (!sectionConfig.contains("stack-size")) {
          if (this.fixedStackSize > 0) {
             this.stackSize = this.fixedStackSize;
          } else if (this.minBuy > 0 && this.minBuy > this.stackSize) {
             this.stackSize = this.minBuy;
-            flag = true;
+            amountIsTotal = true;
          } else if (this.minSell > 0 && this.minSell > this.stackSize) {
             this.stackSize = this.minSell;
-            flag = true;
+            amountIsTotal = true;
          }
       }
 
@@ -185,32 +191,32 @@ public class ShopItem implements DisplayItem {
          }
 
          this.requirements = plugin.getRequirementManager().load(this.section, shopId);
-         this.hideIfUnmet = this.requirements != null && section2.getBoolean("if-not-met.hide");
-         if (this.hideIfUnmet && section2.contains("if-not-met.placeholder") && section2.contains("if-not-met.placeholder.material")) {
-            this.ifUnmet = plugin.createItem.createFillItem(section2.getConfigurationSection("if-not-met.placeholder"), this.section);
+         this.hideIfUnmet = this.requirements != null && sectionConfig.getBoolean("if-not-met.hide");
+         if (this.hideIfUnmet && sectionConfig.contains("if-not-met.placeholder") && sectionConfig.contains("if-not-met.placeholder.material")) {
+            this.ifUnmet = plugin.createItem.createFillItem(sectionConfig.getConfigurationSection("if-not-met.placeholder"), this.section);
          }
 
-         Double amount = null;
-         Double amount2 = null;
-         if (!section2.getStringList("buy-prices.prices").isEmpty() && plugin.aPrices) {
+         Double buyPriceValue = null;
+         Double sellPriceValue = null;
+         if (!sectionConfig.getStringList("buy-prices.prices").isEmpty() && plugin.aPrices) {
             this.aBuyPrice = new AdvancedBuyPrice(this);
-         } else if (section2.contains("buy")) {
-            amount = section2.getDouble("buy", -1.0);
+         } else if (sectionConfig.contains("buy")) {
+            buyPriceValue = sectionConfig.getDouble("buy", -1.0);
          }
 
-         if (!section2.getStringList("sell-prices.prices").isEmpty() && plugin.aPrices) {
+         if (!sectionConfig.getStringList("sell-prices.prices").isEmpty() && plugin.aPrices) {
             this.aSellPrice = new AdvancedSellPrice(this);
-         } else if (section2.contains("sell")) {
-            amount2 = section2.getDouble("sell", -1.0);
+         } else if (sectionConfig.contains("sell")) {
+            sellPriceValue = sectionConfig.getDouble("sell", -1.0);
          }
 
-         if (amount2 == null && this.aSellPrice == null
+         if (sellPriceValue == null && this.aSellPrice == null
             || (this.isASellPricing() ? this.aSellPrice.isSellAble() : this.sellPrice >= 0.0) && Lang.RIGHT_CLICK_SELL.get().getLegacy().isEmpty()
             || (this.isASellPricing() ? this.aSellPrice.isSellAble() : this.sellPrice < 0.0) && Lang.ITEM_CANNOT_BE_SOLD.get().getLegacy().isEmpty()) {
             this.sellLore = false;
          }
 
-         if (amount == null && this.aBuyPrice == null
+         if (buyPriceValue == null && this.aBuyPrice == null
             || (this.isABuyPricing() ? this.aBuyPrice.isBuyAble() : this.buyPrice >= 0.0) && Lang.LEFT_CLICK_BUY.get().getLegacy().isEmpty()
             || (this.isABuyPricing() ? !this.aBuyPrice.isBuyAble() : this.buyPrice < 0.0) && Lang.ITEM_CANNOT_BE_BOUGHT.get().getLegacy().isEmpty()) {
             this.buyLore = false;
@@ -224,13 +230,13 @@ public class ShopItem implements DisplayItem {
          } else if (this.shopItem.getType() != Material.AIR) {
             this.itemToGive = plugin.createItem.loadItemToGive(this);
             this.stackSize = this.itemToGive.getAmount();
-            if (amount == null && amount2 == null) {
+            if (buyPriceValue == null && sellPriceValue == null) {
                if (!this.isABuyPricing() && !this.isASellPricing()) {
                   this.displayItem = true;
                }
             } else {
-               this.buyPrice = amount != null ? (flag ? amount : amount / this.stackSize) : -1.0;
-               this.sellPrice = amount2 != null ? (flag ? amount2 : amount2 / this.stackSize) : -1.0;
+               this.buyPrice = buyPriceValue != null ? (amountIsTotal ? buyPriceValue : buyPriceValue / this.stackSize) : -1.0;
+               this.sellPrice = sellPriceValue != null ? (amountIsTotal ? sellPriceValue : sellPriceValue / this.stackSize) : -1.0;
             }
 
             List nbtCommands = plugin.versionHandler.getNBTCommands(this.shopItem, CommandType.CLICK);
@@ -238,28 +244,28 @@ public class ShopItem implements DisplayItem {
                this.clickCommand = true;
             }
 
-            List<String> nbtCommands2 = plugin.versionHandler.getNBTCommands(this.shopItem, CommandType.BUY);
-            if (nbtCommands2.size() >= 1) {
+            List<String> buyNbtCommands = plugin.versionHandler.getNBTCommands(this.shopItem, CommandType.BUY);
+            if (buyNbtCommands.size() >= 1) {
                this.buyCommand = true;
-               this.giveItem = section2.getBoolean("giveItem", false);
+               this.giveItem = sectionConfig.getBoolean("giveItem", false);
             }
 
-            List<String> nbtCommands3 = plugin.versionHandler.getNBTCommands(this.shopItem, CommandType.SELL);
-            if (nbtCommands3.size() >= 1) {
+            List<String> sellNbtCommands = plugin.versionHandler.getNBTCommands(this.shopItem, CommandType.SELL);
+            if (sellNbtCommands.size() >= 1) {
                this.sellCommand = true;
-               this.requireItem = section2.getBoolean("requireItem", false);
+               this.requireItem = sectionConfig.getBoolean("requireItem", false);
             }
 
             this.allowQuantity = !this.buyCommand && !this.sellCommand;
-            if (nbtCommands2.stream().anyMatch(element -> element.contains("%quantity%"))) {
+            if (buyNbtCommands.stream().anyMatch(rawTag -> rawTag.contains("%quantity%"))) {
                this.allowQuantity = true;
             }
 
-            if (nbtCommands3.stream().anyMatch(element -> element.contains("%quantity%"))) {
+            if (sellNbtCommands.stream().anyMatch(rawTag -> rawTag.contains("%quantity%"))) {
                this.allowQuantity = true;
             }
 
-            this.dynamicPricing = section2.getBoolean(
+            this.dynamicPricing = sectionConfig.getBoolean(
                   "dynamic-pricing.enabled",
                   !this.buyCommand && !this.sellCommand && ConfigManager.getSection(this.section).getBoolean("dynamic-pricing.enabled", plugin.dynamicPricing)
                )
@@ -269,7 +275,7 @@ public class ShopItem implements DisplayItem {
                      || (this.isABuyPricing() ? this.aBuyPrice.isBuyAble() : this.buyPrice > 0.0)
                );
             this.limitedStockMode = plugin.itemStock ? plugin.getLimitedStockProvider().getItemStockMode(this.itemPath) : 0;
-            this.refillStock = this.limitedStockMode != 0 && section2.getBoolean("refill-stock");
+            this.refillStock = this.limitedStockMode != 0 && sectionConfig.getBoolean("refill-stock");
             this.limitedSellMode = plugin.sellLimits ? plugin.getLimitedSellProvider().getSellLimitMode(this.itemPath) : 0;
             this.name = plugin.useItemName
                ? PlayerItems.getRawDisplayName(this.itemToGive.getType(), this.itemToGive.getItemMeta())
@@ -288,7 +294,7 @@ public class ShopItem implements DisplayItem {
 
             List itemIds = this.shopItem.hasItemMeta() ? plugin.getMetaUtils().getRawLore(this.shopItem.getItemMeta()) : null;
             this.lore = this.getDynamicLore(plugin, itemIds);
-            if (!section2.getBoolean("hideDecorationLore") && !this.isLinked() && (this.isBuyAble() || this.isSellAble())) {
+            if (!sectionConfig.getBoolean("hideDecorationLore") && !this.isLinked() && (this.isBuyAble() || this.isSellAble())) {
                this.decorationLore = true;
             }
 
@@ -421,25 +427,25 @@ public class ShopItem implements DisplayItem {
       this.addSellPriceModifier(priceModifier);
    }
 
-   public void addPriceModifiers(Collection<? extends PriceModifier> values) {
-      this.addBuyPriceModifiers(values);
-      this.addSellPriceModifiers(values);
+   public void addPriceModifiers(Collection<? extends PriceModifier> modifiers) {
+      this.addBuyPriceModifiers(modifiers);
+      this.addSellPriceModifiers(modifiers);
    }
 
    public void addBuyPriceModifier(PriceModifier priceModifier) {
       this.buyModifiers.add(priceModifier);
    }
 
-   public void addBuyPriceModifiers(Collection<? extends PriceModifier> values) {
-      this.buyModifiers.addAll(values);
+   public void addBuyPriceModifiers(Collection<? extends PriceModifier> modifiers) {
+      this.buyModifiers.addAll(modifiers);
    }
 
    public void addSellPriceModifier(PriceModifier priceModifier) {
       this.sellModifiers.add(priceModifier);
    }
 
-   public void addSellPriceModifiers(Collection<? extends PriceModifier> values) {
-      this.sellModifiers.addAll(values);
+   public void addSellPriceModifiers(Collection<? extends PriceModifier> modifiers) {
+      this.sellModifiers.addAll(modifiers);
    }
 
    public boolean hasBuyPriceModifier(ModifierType modifierType) {
@@ -450,8 +456,8 @@ public class ShopItem implements DisplayItem {
       return this.sellModifiers.hasType(modifierType);
    }
 
-   public boolean hasSeasonModifier(String text) {
-      return this.buyModifiers.hasSeasonModifier(text);
+   public boolean hasSeasonModifier(String seasonName) {
+      return this.buyModifiers.hasSeasonModifier(seasonName);
    }
 
    public void removePriceModifier(SeasonModifier seasonModifier) {
@@ -459,9 +465,9 @@ public class ShopItem implements DisplayItem {
       this.sellModifiers.remove(seasonModifier);
    }
 
-   public void removePriceModifiers(Collection<? extends PriceModifier> values) {
-      this.buyModifiers.removeAll(values);
-      this.sellModifiers.removeAll(values);
+   public void removePriceModifiers(Collection<? extends PriceModifier> modifiers) {
+      this.buyModifiers.removeAll(modifiers);
+      this.sellModifiers.removeAll(modifiers);
    }
 
    public void addTaggable(TaggableItemType taggableItemType) {
@@ -473,13 +479,13 @@ public class ShopItem implements DisplayItem {
    }
 
    @Override
-   public boolean meetsRequirements(Player player, boolean flag) {
+   public boolean meetsRequirements(Player player, boolean silent) {
       if (this.requirements == null) {
          return true;
       } else {
          for (ItemRequirement itemRequirement : this.requirements) {
             if (!itemRequirement.isMet(player)) {
-               if (!flag) {
+               if (!silent) {
                   itemRequirement.sendNotMetMessage(player);
                }
 
@@ -497,8 +503,8 @@ public class ShopItem implements DisplayItem {
    }
 
    @Override
-   public void addItemRequirements(Collection<? extends ItemRequirement> values) {
-      this.requirements.addAll(values);
+   public void addItemRequirements(Collection<? extends ItemRequirement> itemRequirements) {
+      this.requirements.addAll(itemRequirements);
    }
 
    @Override
@@ -521,8 +527,8 @@ public class ShopItem implements DisplayItem {
    }
 
    @Override
-   public void removeItemRequirements(Collection<? extends ItemRequirement> values) {
-      this.requirements.removeAll(values);
+   public void removeItemRequirements(Collection<? extends ItemRequirement> itemRequirements) {
+      this.requirements.removeAll(itemRequirements);
    }
 
    public boolean isLinked() {
@@ -585,15 +591,15 @@ public class ShopItem implements DisplayItem {
       return this.getBuyPrice(price, false);
    }
 
-   public double getBuyPrice(int price, boolean flag) {
+   public double getBuyPrice(int price, boolean useCachedStock) {
       return this.dynamicPricing && this.buyPrice > 0.0
-         ? this.economy.round(OnyxShop.getInstance().getDynamicPricingProvider().getBuyPrice(this.itemPath, this.buyPrice, price, flag))
+         ? this.economy.round(OnyxShop.getInstance().getDynamicPricingProvider().getBuyPrice(this.itemPath, this.buyPrice, price, useCachedStock))
          : this.buyPrice * price;
    }
 
-   public double getBuyPrice(int price, boolean flag, LoreFormatter.PageIndex pageIndex) {
+   public double getBuyPrice(int price, boolean useCachedStock, LoreFormatter.PageIndex pageIndex) {
       return this.dynamicPricing && this.buyPrice > 0.0
-         ? this.economy.round(OnyxShop.getInstance().getDynamicPricingProvider().getBuyPrice(this.itemPath, this.buyPrice, price, flag, pageIndex))
+         ? this.economy.round(OnyxShop.getInstance().getDynamicPricingProvider().getBuyPrice(this.itemPath, this.buyPrice, price, useCachedStock, pageIndex))
          : this.buyPrice * price;
    }
 
@@ -601,18 +607,18 @@ public class ShopItem implements DisplayItem {
       return this.getBuyPrice(player, price, false);
    }
 
-   public double getBuyPrice(Player player, int price, boolean flag) {
+   public double getBuyPrice(Player player, int price, boolean useCachedStock) {
       if (this.dynamicPricing && this.buyPrice > 0.0) {
-         double buyPrice = OnyxShop.getInstance().getDynamicPricingProvider().getBuyPrice(this.itemPath, this.buyPrice, price, flag);
+         double buyPrice = OnyxShop.getInstance().getDynamicPricingProvider().getBuyPrice(this.itemPath, this.buyPrice, price, useCachedStock);
          return this.getPlayerBuyPrice(player, buyPrice);
       } else {
          return this.getPlayerBuyPrice(player, this.buyPrice * price);
       }
    }
 
-   public double getBuyPrice(Player player, int price, boolean flag, LoreFormatter.PageIndex pageIndex) {
+   public double getBuyPrice(Player player, int price, boolean useCachedStock, LoreFormatter.PageIndex pageIndex) {
       if (this.dynamicPricing && this.buyPrice > 0.0) {
-         double buyPrice = OnyxShop.getInstance().getDynamicPricingProvider().getBuyPrice(this.itemPath, this.buyPrice, price, flag, pageIndex);
+         double buyPrice = OnyxShop.getInstance().getDynamicPricingProvider().getBuyPrice(this.itemPath, this.buyPrice, price, useCachedStock, pageIndex);
          return this.getPlayerBuyPrice(player, buyPrice);
       } else {
          return this.getPlayerBuyPrice(player, this.buyPrice * price);
@@ -647,15 +653,15 @@ public class ShopItem implements DisplayItem {
       return this.getSellPrice(price, false);
    }
 
-   public double getSellPrice(int price, boolean flag) {
+   public double getSellPrice(int price, boolean useCachedStock) {
       return this.dynamicPricing && this.sellPrice > 0.0
-         ? this.economy.round(OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, this.sellPrice, price, 0, flag))
+         ? this.economy.round(OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, this.sellPrice, price, 0, useCachedStock))
          : this.sellPrice * price;
    }
 
-   public double getSellPrice(int price, boolean flag, LoreFormatter.PageIndex pageIndex) {
+   public double getSellPrice(int price, boolean useCachedStock, LoreFormatter.PageIndex pageIndex) {
       return this.dynamicPricing && this.sellPrice > 0.0
-         ? this.economy.round(OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, this.sellPrice, price, 0, flag, pageIndex))
+         ? this.economy.round(OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, this.sellPrice, price, 0, useCachedStock, pageIndex))
          : this.sellPrice * price;
    }
 
@@ -663,28 +669,28 @@ public class ShopItem implements DisplayItem {
       return this.getSellPrice(itemStack, false);
    }
 
-   public double getSellPrice(ItemStack itemStack, boolean flag) {
+   public double getSellPrice(ItemStack itemStack, boolean useCachedStock) {
       double price = itemStack.getType().equals(XMaterial.SPAWNER.parseMaterial())
          ? OnyxShop.getInstance().getSpawnerManager().getProvider().getSpawnerSellPrice(itemStack, this.sellPrice)
          : this.sellPrice;
       if (this.dynamicPricing && price > 0.0) {
-         double sellPrice = OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, price, itemStack.getAmount(), 0, flag);
+         double sellPrice = OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, price, itemStack.getAmount(), 0, useCachedStock);
          return this.economy.round(this.getItemSellPrice(sellPrice, itemStack));
       } else {
          return this.economy.round(this.getItemSellPrice(price * itemStack.getAmount(), itemStack));
       }
    }
 
-   public double getSellPrice(ItemStack itemStack, int price, int value) {
-      return this.getSellPrice(itemStack, price, value, false);
+   public double getSellPrice(ItemStack itemStack, int price, int alreadySold) {
+      return this.getSellPrice(itemStack, price, alreadySold, false);
    }
 
-   public double getSellPrice(ItemStack itemStack, int price, int value, boolean flag) {
+   public double getSellPrice(ItemStack itemStack, int price, int alreadySold, boolean useCachedStock) {
       double amount = itemStack.getType().equals(XMaterial.SPAWNER.parseMaterial())
          ? OnyxShop.getInstance().getSpawnerManager().getProvider().getSpawnerSellPrice(itemStack, this.sellPrice)
          : this.sellPrice;
       if (this.dynamicPricing && this.sellPrice > 0.0) {
-         double sellPrice = OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, amount, price, value, flag);
+         double sellPrice = OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, amount, price, alreadySold, useCachedStock);
          return this.economy.round(this.getItemSellPrice(sellPrice, this.getPricedStack(itemStack, price)));
       } else {
          return this.economy.round(this.getItemSellPrice(amount * price, this.getPricedStack(itemStack, price)));
@@ -695,18 +701,18 @@ public class ShopItem implements DisplayItem {
       return this.getSellPrice(player, price, false);
    }
 
-   public double getSellPrice(Player player, int price, boolean flag) {
+   public double getSellPrice(Player player, int price, boolean useCachedStock) {
       if (this.dynamicPricing && this.sellPrice > 0.0) {
-         double sellPrice = OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, this.sellPrice, price, 0, flag);
+         double sellPrice = OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, this.sellPrice, price, 0, useCachedStock);
          return this.getPlayerSellPrice(player, sellPrice);
       } else {
          return this.getPlayerSellPrice(player, this.sellPrice * price);
       }
    }
 
-   public double getSellPrice(Player player, int price, boolean flag, LoreFormatter.PageIndex pageIndex) {
+   public double getSellPrice(Player player, int price, boolean useCachedStock, LoreFormatter.PageIndex pageIndex) {
       if (this.dynamicPricing && this.sellPrice > 0.0) {
-         double sellPrice = OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, this.sellPrice, price, 0, flag, pageIndex);
+         double sellPrice = OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, this.sellPrice, price, 0, useCachedStock, pageIndex);
          return this.getPlayerSellPrice(player, sellPrice);
       } else {
          return this.getPlayerSellPrice(player, this.sellPrice * price);
@@ -717,44 +723,44 @@ public class ShopItem implements DisplayItem {
       return this.getSellPrice(player, itemStack, false);
    }
 
-   public double getSellPrice(Player player, ItemStack itemStack, boolean flag) {
+   public double getSellPrice(Player player, ItemStack itemStack, boolean useCachedStock) {
       double price = itemStack.getType().equals(XMaterial.SPAWNER.parseMaterial())
          ? OnyxShop.getInstance().getSpawnerManager().getProvider().getSpawnerSellPrice(itemStack, this.sellPrice)
          : this.sellPrice;
       if (this.dynamicPricing && this.sellPrice > 0.0) {
-         double sellPrice = OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, price, itemStack.getAmount(), 0, flag);
+         double sellPrice = OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, price, itemStack.getAmount(), 0, useCachedStock);
          return this.getPlayerSellPrice(player, this.getItemSellPrice(sellPrice, itemStack));
       } else {
          return this.getPlayerSellPrice(player, this.getItemSellPrice(price * itemStack.getAmount(), itemStack));
       }
    }
 
-   public double getSellPrice(Player player, ItemStack itemStack, int price, int value) {
-      return this.getSellPrice(player, itemStack, price, value, false);
+   public double getSellPrice(Player player, ItemStack itemStack, int price, int alreadySold) {
+      return this.getSellPrice(player, itemStack, price, alreadySold, false);
    }
 
-   public double getSellPrice(Player player, ItemStack itemStack, int price, int value, boolean flag) {
+   public double getSellPrice(Player player, ItemStack itemStack, int price, int alreadySold, boolean useCachedStock) {
       double amount = itemStack.getType().equals(XMaterial.SPAWNER.parseMaterial())
          ? OnyxShop.getInstance().getSpawnerManager().getProvider().getSpawnerSellPrice(itemStack, this.sellPrice)
          : this.sellPrice;
       if (this.dynamicPricing && this.sellPrice > 0.0) {
-         double sellPrice = OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, amount, price, value, flag);
+         double sellPrice = OnyxShop.getInstance().getDynamicPricingProvider().getSellPrice(this.itemPath, amount, price, alreadySold, useCachedStock);
          return this.getPlayerSellPrice(player, this.getItemSellPrice(sellPrice, this.getPricedStack(itemStack, price)));
       } else {
          return this.getPlayerSellPrice(player, this.getItemSellPrice(amount * price, this.getPricedStack(itemStack, price)));
       }
    }
 
-   private ItemStack getPricedStack(ItemStack itemStack, int amount) {
+   private ItemStack getPricedStack(ItemStack itemStack, int quantity) {
       // Only `amount` items are being sold. The enchantment bonus is computed per item from the
       // stack size, so pricing the full stack overpays every partial-stack sale. A zero amount
       // must stay zero; returning the full stack lets a flat enchant cost charge for no items.
-      if (amount >= itemStack.getAmount()) {
+      if (quantity >= itemStack.getAmount()) {
          return itemStack;
       }
 
       ItemStack pricedStack = new ItemStack(itemStack);
-      pricedStack.setAmount(Math.max(0, amount));
+      pricedStack.setAmount(Math.max(0, quantity));
       return pricedStack;
    }
 
@@ -791,14 +797,14 @@ public class ShopItem implements DisplayItem {
       return price;
    }
 
-   private double getEnchantAddition(double amount, ItemStack itemStack) {
-      int amount2 = Math.max(1, itemStack.getAmount());
-      return OnyxShop.getInstance().getEnchantCostManager().getEnchantAddition(itemStack, this.itemToGive, amount / amount2) * amount2;
+   private double getEnchantAddition(double totalPrice, ItemStack itemStack) {
+      int stackQuantity = Math.max(1, itemStack.getAmount());
+      return OnyxShop.getInstance().getEnchantCostManager().getEnchantAddition(itemStack, this.itemToGive, totalPrice / stackQuantity) * stackQuantity;
    }
 
-   public boolean hasPermission(Player player, String permission, boolean flag) {
+   public boolean hasPermission(Player player, String permission, boolean silent) {
       if (!this.permission.isEmpty() && !PermissionsCache.hasPermission(player, "OnyxShop." + permission + "." + this.section + ".item." + this.permission)) {
-         if (!flag) {
+         if (!silent) {
             SendMessage.chatToPlayer(player, Lang.NO_PERMISSIONS.get(player));
          }
 
@@ -809,12 +815,12 @@ public class ShopItem implements DisplayItem {
    }
 
    @Override
-   public boolean canPurchase(Player player, String playerName, boolean flag) {
+   public boolean canPurchase(Player player, String playerName, boolean silent) {
       if (this.permission.isEmpty()) {
          return true;
       } else {
          boolean permission = player.hasPermission("OnyxShop." + playerName + "." + this.section + ".item." + this.permission);
-         if (!flag) {
+         if (!silent) {
             if (!this.permRequirement) {
                if (permission) {
                   SendMessage.chatToPlayer(player, Lang.ALREADY_PURCHASED_ITEM.get(player));
@@ -880,8 +886,8 @@ public class ShopItem implements DisplayItem {
       return this.displayItem;
    }
 
-   public void setDisplayItem(boolean flag) {
-      this.displayItem = flag;
+   public void setDisplayItem(boolean displayed) {
+      this.displayItem = displayed;
    }
 
    public int getLimitedStockMode() {
@@ -905,38 +911,38 @@ public class ShopItem implements DisplayItem {
       return this.maxBuy;
    }
 
-   public boolean isMaxBuy(int value) {
-      return this.maxBuy > 0 && this.maxBuy < value;
+   public boolean isMaxBuy(int amount) {
+      return this.maxBuy > 0 && this.maxBuy < amount;
    }
 
    public int getMaxSell() {
       return this.maxSell;
    }
 
-   public boolean isMaxSell(int value) {
-      return this.maxSell > 0 && this.maxSell < value;
+   public boolean isMaxSell(int amount) {
+      return this.maxSell > 0 && this.maxSell < amount;
    }
 
    public int getMinBuy() {
       return this.minBuy;
    }
 
-   public boolean isMinBuy(int value) {
-      return this.minBuy > 0 && this.minBuy > value;
+   public boolean isMinBuy(int amount) {
+      return this.minBuy > 0 && this.minBuy > amount;
    }
 
    public int getMinSell() {
       return this.minSell;
    }
 
-   public boolean isMinSell(int value) {
-      return this.minSell > 0 && this.minSell > value;
+   public boolean isMinSell(int amount) {
+      return this.minSell > 0 && this.minSell > amount;
    }
 
-   public void addLoreLine(int value) {
-      this.totalLL += value;
-      this.buyLL += value;
-      this.sellLL += value;
+   public void addLoreLine(int lineCount) {
+      this.totalLL += lineCount;
+      this.buyLL += lineCount;
+      this.sellLL += lineCount;
    }
 
    public int getTotalLL() {
@@ -1055,10 +1061,10 @@ public class ShopItem implements DisplayItem {
    }
 
    @Override
-   public void updateSkullTexture(Object value, boolean flag) {
-      SkullMeta skullMeta = (SkullMeta)(flag ? this.itemToGive : this.shopItem).getItemMeta();
-      SkullUtil.applySkullProfile(value, skullMeta);
-      (flag ? this.itemToGive : this.shopItem).setItemMeta(skullMeta);
+   public void updateSkullTexture(Object skullProfile, boolean applyToItemToGive) {
+      SkullMeta skullMeta = (SkullMeta)(applyToItemToGive ? this.itemToGive : this.shopItem).getItemMeta();
+      SkullUtil.applySkullProfile(skullProfile, skullMeta);
+      (applyToItemToGive ? this.itemToGive : this.shopItem).setItemMeta(skullMeta);
    }
 
    public boolean matchMeta(ItemStack itemStack) {
@@ -1105,11 +1111,14 @@ public class ShopItem implements DisplayItem {
       }
 
       @Override
-      public String[] get(boolean flag, boolean flag2) {
-         return (String[])(flag && !flag2 ? this.fastLore : this.lore).clone();
+      public String[] get(boolean preferFastLore, boolean plainLore) {
+         return (String[])(preferFastLore && !plainLore ? this.fastLore : this.lore).clone();
       }
    }
 
+   /**
+   * Lore view backed by Adventure components, used when the server supports Paper components.
+   */
    public final class DynamicCompLore implements DisplayItem.DynamicLore {
       private final String[] lore;
       private final String[] compLore;
@@ -1132,17 +1141,21 @@ public class ShopItem implements DisplayItem {
       }
 
       @Override
-      public String[] get(boolean flag, boolean flag2) {
-         return (String[])(flag ? this.compLore : this.lore).clone();
+      public String[] get(boolean preferFastLore, boolean forcePlainLore) {
+         return (String[])(preferFastLore ? this.compLore : this.lore).clone();
       }
    }
 
+   /**
+   * Shop item backed by a shulker box whose contents are themselves shop items; the box
+   * stack is shown while the contained items are priced and matched individually.
+   */
    public static class Shulker extends ShopItem {
       private final Map<ShopItem, Integer> contents;
       private final ItemStack box;
 
-      public Shulker(ShopItem shopItem, ItemStack itemStack, Map<ShopItem, Integer> map) {
-         super(shopItem);
+      public Shulker(ShopItem sourceItem, ItemStack itemStack, Map<ShopItem, Integer> map) {
+         super(sourceItem);
          this.box = itemStack;
          this.contents = map;
       }

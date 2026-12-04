@@ -25,6 +25,10 @@ import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
 
+/**
+ * Handles shop-stand lifecycle events: chunk load/unload, break/place, damage and interaction.
+ * Mutates {@link StandProvider} state on the server/region thread.
+ */
 public class StandListener implements Listener {
    private final OnyxShop plugin;
    private final StandProvider provider;

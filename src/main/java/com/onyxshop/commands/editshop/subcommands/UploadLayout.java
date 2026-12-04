@@ -7,6 +7,10 @@ import com.onyxshop.util.PermissionsCache;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+/**
+ * {@code /editshop uploadLayout} — uploads the server's current shop layout to the
+ * marketplace.
+ */
 public class UploadLayout extends SubCommad {
    public UploadLayout() {
    }
@@ -32,14 +36,14 @@ public class UploadLayout extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
-      if (value instanceof Player) {
-         new MarketplaceIntegration().startUpload((Player)value);
+   public void perform(Object sender, String[] args) {
+      if (sender instanceof Player) {
+         new MarketplaceIntegration().startUpload((Player)sender);
       }
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
+   public List<String> getTabCompletion(String[] args) {
       return null;
    }
 }

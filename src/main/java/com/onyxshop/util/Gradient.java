@@ -8,6 +8,13 @@ import java.util.regex.Pattern;
 import com.onyxshop.methodes.SendMessage;
 import net.md_5.bungee.api.ChatColor;
 
+/**
+ * Parses a {@code <gradient:#start>...</gradient:#end>} segment and expands it
+ * into per-character hex colors interpolated between the two endpoints.
+ *
+ * <p>Invalid endpoints fall back to the default gold gradient. Instances are
+ * built from one message and are not reused; all state is per-instance.</p>
+ */
 public class Gradient {
    private final String format;
    private final String original;
@@ -16,76 +23,77 @@ public class Gradient {
    private final List<ChatColor> colors = new ArrayList<>();
    private final Pattern rbgPattern = Pattern.compile("#[a-fA-F0-9]{6}");
 
-   public Gradient(String text, String text2, String text3) {
-      int index = text3.indexOf(text);
-      int value = text3.indexOf(text2) + text2.length();
-      this.start = text3.substring(0, index);
-      this.end = text3.substring(value);
+   public Gradient(String startColor, String endColor, String input) {
+      int startIndex = input.indexOf(startColor);
+      int endIndex = input.indexOf(endColor) + endColor.length();
+      this.start = input.substring(0, startIndex);
+      this.end = input.substring(endIndex);
       this.format = this.getFormat(this.start);
-      this.original = text3.substring(index, value).replace(text, "").replace(text2, "");
-      Color color = this.getColor(text);
-      if (color == null) {
-         color = Color.decode("#D4AF37");
+      this.original = input.substring(startIndex, endIndex).replace(startColor, "").replace(endColor, "");
+      Color startRgb = this.getColor(startColor);
+      if (startRgb == null) {
+         startRgb = Color.decode("#D4AF37");
       }
 
-      Color color2 = this.getColor(text2);
-      if (color2 == null) {
-         color2 = Color.decode("#FADA6F");
+      Color endRgb = this.getColor(endColor);
+      if (endRgb == null) {
+         endRgb = Color.decode("#FADA6F");
       }
 
-      for (int index2 = 0; index2 < this.original.length(); index2++) {
-         float amount = (float)index2 / this.original.length();
-         int value3 = (int)(color2.getRed() * amount + color.getRed() * (1.0F - amount));
-         int value4 = (int)(color2.getGreen() * amount + color.getGreen() * (1.0F - amount));
-         int value5 = (int)(color2.getBlue() * amount + color.getBlue() * (1.0F - amount));
-         this.colors.add(ChatColor.of(new Color(value3, value4, value5)));
+      for (int charIndex = 0; charIndex < this.original.length(); charIndex++) {
+         float progress = (float)charIndex / this.original.length();
+         int red = (int)(endRgb.getRed() * progress + startRgb.getRed() * (1.0F - progress));
+         int green = (int)(endRgb.getGreen() * progress + startRgb.getGreen() * (1.0F - progress));
+         int blue = (int)(endRgb.getBlue() * progress + startRgb.getBlue() * (1.0F - progress));
+         this.colors.add(ChatColor.of(new Color(red, green, blue)));
       }
    }
 
-   private Color getColor(String text) {
-      Matcher matcher = this.rbgPattern.matcher(text);
+   private Color getColor(String colorCode) {
+      Matcher matcher = this.rbgPattern.matcher(colorCode);
       if (matcher.find()) {
          try {
-            return Color.decode(text.substring(matcher.start(), matcher.end()));
+            return Color.decode(colorCode.substring(matcher.start(), matcher.end()));
          } catch (NumberFormatException exception) {
-            SendMessage.warnMessage("Invalid rgb format for '" + text + "', using default gradient colors...");
+            SendMessage.warnMessage("Invalid rgb format for '" + colorCode + "', using default gradient colors...");
          }
       } else {
-         SendMessage.warnMessage("Invalid rgb format for '" + text + "', using default gradient colors...");
+         SendMessage.warnMessage("Invalid rgb format for '" + colorCode + "', using default gradient colors...");
       }
 
       return null;
    }
 
-   public ChatColor getColor(int value) {
-      return this.colors.get(value);
+   public ChatColor getColor(int colorIndex) {
+      return this.colors.get(colorIndex);
    }
 
+   /** Returns the gradient text with one color code per original character. */
    public String get() {
-      int value = 0;
+      int colorIndex = 0;
       StringBuilder builder = new StringBuilder();
       builder.append(this.start);
 
       for (char character : this.original.toCharArray()) {
-         builder.append(this.getColor(value)).append(this.format).append(character);
-         value++;
+         builder.append(this.getColor(colorIndex)).append(this.format).append(character);
+         colorIndex++;
       }
 
       builder.append(this.end);
       return builder.toString();
    }
 
-   private String getFormat(String text) {
-      String text2 = "";
-      int value = text.length();
+   private String getFormat(String input) {
+      String formatCodes = "";
+      int length = input.length();
 
-      for (int index = value - 1; index > -1; index--) {
-         char character = text.charAt(index);
-         if ((character == 167 || character == '&') && index < value - 1) {
-            char character2 = text.charAt(index + 1);
-            org.bukkit.ChatColor chatColor = org.bukkit.ChatColor.getByChar(character2);
+      for (int charIndex = length - 1; charIndex > -1; charIndex--) {
+         char character = input.charAt(charIndex);
+         if ((character == 167 || character == '&') && charIndex < length - 1) {
+            char codeChar = input.charAt(charIndex + 1);
+            org.bukkit.ChatColor chatColor = org.bukkit.ChatColor.getByChar(codeChar);
             if (chatColor != null && chatColor.isFormat()) {
-               text2 = chatColor.toString() + text2;
+               formatCodes = chatColor.toString() + formatCodes;
                if (chatColor.isColor() || chatColor.equals(org.bukkit.ChatColor.RESET)) {
                   break;
                }
@@ -93,6 +101,6 @@ public class Gradient {
          }
       }
 
-      return text2;
+      return formatCodes;
    }
 }

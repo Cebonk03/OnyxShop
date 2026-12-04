@@ -16,6 +16,15 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.potion.PotionType;
 
+/**
+ * Version-agnostic potion table: each constant maps legacy potion names/data to
+ * modern {@link PotionType} keys and carries duration, level and upgraded flags
+ * used when building or matching potion items.
+ *
+ * <p>Modern servers resolve by component name, legacy servers by the stored
+ * legacy type/aliases. Static lookups and the alias arrays are immutable and
+ * safe to share; item mutation happens through {@link #addEffect}.</p>
+ */
 public enum PotionTypes {
    WATER("WATER", 0, false, 0, false, "EMPTY"),
    MUNDANE("MUNDANE", 0, false, 0, false),
@@ -72,29 +81,29 @@ public enum PotionTypes {
    private final String[] aliases;
    public static final EnumSet<PotionTypes> VALUES = EnumSet.allOf(PotionTypes.class);
 
-   private PotionTypes(String text, int value, boolean flag, int value2, boolean flag2, String... values) {
-      this.type = text;
-      this.ticks = value;
-      this.extended = flag;
-      this.level = value2;
-      this.upgraded = flag2;
-      this.aliases = values;
+   private PotionTypes(String typeName, int ticks, boolean extended, int level, boolean upgraded, String... aliases) {
+      this.type = typeName;
+      this.ticks = ticks;
+      this.extended = extended;
+      this.level = level;
+      this.upgraded = upgraded;
+      this.aliases = aliases;
    }
 
-   private PotionTypes(String text, String text2, int value, boolean flag, int value2, boolean flag2, String... values) {
-      this.type = ServerInfo.supportsComponents() ? text : text2;
-      this.ticks = value;
-      this.extended = flag;
-      this.level = value2;
-      this.upgraded = flag2;
-      this.aliases = values;
+   private PotionTypes(String modernType, String legacyType, int ticks, boolean extended, int level, boolean upgraded, String... aliases) {
+      this.type = ServerInfo.supportsComponents() ? modernType : legacyType;
+      this.ticks = ticks;
+      this.extended = extended;
+      this.level = level;
+      this.upgraded = upgraded;
+      this.aliases = aliases;
    }
 
-   public static Optional<PotionTypes> matchPotionType(String type) {
-      type = type.replace(" ", "_").toUpperCase(Locale.ENGLISH);
+   public static Optional<PotionTypes> matchPotionType(String potionName) {
+      potionName = potionName.replace(" ", "_").toUpperCase(Locale.ENGLISH);
 
       for (PotionTypes potionTypes : VALUES) {
-         if (potionTypes.name().equalsIgnoreCase(type) || potionTypes.anyMatchAliases(type)) {
+         if (potionTypes.name().equalsIgnoreCase(potionName) || potionTypes.anyMatchAliases(potionName)) {
             return Optional.of(potionTypes);
          }
       }
@@ -102,11 +111,11 @@ public enum PotionTypes {
       return Optional.empty();
    }
 
-   public static Optional<PotionTypes> getFromType(String type) {
-      type = type.replace(" ", "_").toUpperCase(Locale.ENGLISH);
+   public static Optional<PotionTypes> getFromType(String potionName) {
+      potionName = potionName.replace(" ", "_").toUpperCase(Locale.ENGLISH);
 
       for (PotionTypes potionTypes : VALUES) {
-         if (potionTypes.type.equalsIgnoreCase(type) || potionTypes.anyMatchAliases(type)) {
+         if (potionTypes.type.equalsIgnoreCase(potionName) || potionTypes.anyMatchAliases(potionName)) {
             return Optional.of(potionTypes);
          }
       }
@@ -138,9 +147,9 @@ public enum PotionTypes {
       return WATER;
    }
 
-   public static Optional<PotionTypes> matchPotionDataLegacy(PotionType potionType, boolean flag, boolean flag2) {
+   public static Optional<PotionTypes> matchPotionDataLegacy(PotionType potionType, boolean extended, boolean upgraded) {
       for (PotionTypes potionTypes : VALUES) {
-         if (potionTypes.isSupported() && potionTypes.parsePotionType().equals(potionType) && potionTypes.extended == flag && potionTypes.upgraded == flag2) {
+         if (potionTypes.isSupported() && potionTypes.parsePotionType().equals(potionType) && potionTypes.extended == extended && potionTypes.upgraded == upgraded) {
             return Optional.of(potionTypes);
          }
       }
@@ -159,16 +168,16 @@ public enum PotionTypes {
    }
 
    public List<String> getNames(ItemStack itemStack) {
-      HashSet<String> values = new HashSet<>();
-      values.add(XMaterial.matchXMaterial(itemStack).name() + " of " + this.name());
+      HashSet<String> names = new HashSet<>();
+      names.add(XMaterial.matchXMaterial(itemStack).name() + " of " + this.name());
 
-      for (String text : this.aliases) {
-         if (!this.name().contains(text) && !values.stream().anyMatch(element -> element.contains(text)) && text.length() >= 4) {
-            values.add(XMaterial.matchXMaterial(itemStack).name() + " of " + text);
+      for (String alias : this.aliases) {
+         if (!this.name().contains(alias) && !names.stream().anyMatch(element -> element.contains(alias)) && alias.length() >= 4) {
+            names.add(XMaterial.matchXMaterial(itemStack).name() + " of " + alias);
          }
       }
 
-      return values.stream().map(element -> OnyxShop.getInstance().getMaterialName(element)).collect(Collectors.toList());
+      return names.stream().map(element -> OnyxShop.getInstance().getMaterialName(element)).collect(Collectors.toList());
    }
 
    public static boolean canHaveEffects(Material material) {
@@ -202,30 +211,30 @@ public enum PotionTypes {
    }
 
    public static List<PotionTypes> getPotionTypes(ItemStack itemStack) {
-      ArrayList values = new ArrayList();
+      ArrayList potionTypes = new ArrayList();
       if (itemStack == null) {
-         return values;
+         return potionTypes;
       } else {
          PotionMeta potionMeta = (PotionMeta)itemStack.getItemMeta();
          if (potionMeta == null) {
-            return values;
+            return potionTypes;
          } else {
             if (OnyxShop.getInstance().version >= 19) {
                Optional optional = OnyxShop.getInstance().versionHandler.getBasePotion(itemStack);
                if (optional.isPresent()) {
-                  values.add((PotionTypes)optional.get());
+                  potionTypes.add((PotionTypes)optional.get());
                }
 
                for (PotionEffect potionEffect : potionMeta.getCustomEffects()) {
-                  values.add(matchPotionType(potionEffect));
+                  potionTypes.add(matchPotionType(potionEffect));
                }
             } else {
                for (PotionEffect potionEffect : potionMeta.getCustomEffects()) {
-                  values.add(matchPotionType(potionEffect));
+                  potionTypes.add(matchPotionType(potionEffect));
                }
             }
 
-            return values;
+            return potionTypes;
          }
       }
    }
@@ -254,9 +263,9 @@ public enum PotionTypes {
       }
    }
 
-   private boolean anyMatchAliases(String text) {
-      for (String text2 : this.aliases) {
-         if (text.equals(text2) || text.equals(StringUtils.remove(text2, '_'))) {
+   private boolean anyMatchAliases(String potionName) {
+      for (String alias : this.aliases) {
+         if (potionName.equals(alias) || potionName.equals(StringUtils.remove(alias, '_'))) {
             return true;
          }
       }
@@ -265,18 +274,24 @@ public enum PotionTypes {
    }
 
    public static List<String> getNames() {
-      ArrayList values = new ArrayList();
+      ArrayList supportedNames = new ArrayList();
 
       for (PotionTypes potionTypes : values()) {
          if (potionTypes.isSupported()) {
-            values.add(potionTypes.type);
+            supportedNames.add(potionTypes.type);
          }
       }
 
-      return values;
+      return supportedNames;
    }
 
-   public ItemStack addEffect(ItemStack itemStack, boolean flag) {
+   /**
+    * Applies this potion type to {@code itemStack}.
+    *
+    * @param unusedFlag retained for binary compatibility; not read by this
+    *     implementation
+    */
+   public ItemStack addEffect(ItemStack itemStack, boolean unusedFlag) {
       if (OnyxShop.getInstance().version != 18) {
          if (OnyxShop.getInstance().versionHandler != null) {
             itemStack = OnyxShop.getInstance().versionHandler.setPotionType(itemStack, this);
@@ -295,13 +310,13 @@ public enum PotionTypes {
             itemStack.setItemMeta(potionMeta);
          }
       } else if (this.hasEffect()) {
-         this.createOldPotion(itemStack, flag);
+         this.createOldPotion(itemStack, unusedFlag);
       }
 
       return itemStack;
    }
 
-   private ItemStack createOldPotion(ItemStack itemStack, boolean flag) {
+   private ItemStack createOldPotion(ItemStack itemStack, boolean unusedFlag) {
       PotionMeta potionMeta = (PotionMeta)itemStack.getItemMeta();
       if (!this.hasEffect()) {
          return itemStack;
@@ -329,15 +344,15 @@ public enum PotionTypes {
    }
 
    public static List<PotionTypes> getSupportedPotions() {
-      ArrayList values = new ArrayList();
+      ArrayList supportedPotions = new ArrayList();
 
       for (PotionTypes potionTypes : values()) {
          if (potionTypes.isSupported()) {
-            values.add(potionTypes);
+            supportedPotions.add(potionTypes);
          }
       }
 
-      return values;
+      return supportedPotions;
    }
 
    public boolean hasEffect() {

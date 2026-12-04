@@ -5,17 +5,24 @@ import com.onyxshop.providers.EnchantsProvider;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Immutable value object describing one enchantment entry in a shop item.
+ *
+ * <p>Bundles the backend {@link EnchantsProvider.Provider} with the backend-specific
+ * enchantment handle, its key, and the configured level. Instances are read-only
+ * after construction.
+ */
 public class SimpleEnchantment {
    private final EnchantsProvider.Provider provider;
    private final Object enchant;
    private final String key;
    private final int lvl;
 
-   public SimpleEnchantment(EnchantsProvider.Provider provider, Object value, String text, int value2) {
+   public SimpleEnchantment(EnchantsProvider.Provider provider, Object enchantHandle, String enchantKey, int level) {
       this.provider = provider;
-      this.enchant = value;
-      this.key = text;
-      this.lvl = value2;
+      this.enchant = enchantHandle;
+      this.key = enchantKey;
+      this.lvl = level;
    }
 
    public EnchantsProvider.Provider getProvider() {

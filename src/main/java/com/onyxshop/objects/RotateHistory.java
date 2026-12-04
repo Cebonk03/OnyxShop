@@ -4,13 +4,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
+/**
+* Tracks which items a rotating shop has already displayed during the current rotation
+* window. A window closes after the configured number of rotations, at which point the
+* recorded history is cleared so items can appear again.
+*/
 public class RotateHistory {
    private final int rotations;
    private final AtomicInteger currentRotation = new AtomicInteger(0);
    private final ArrayList<String> history = new ArrayList<>();
 
-   public RotateHistory(int value) {
-      this.rotations = Math.max(1, value);
+   public RotateHistory(int maxRotations) {
+      this.rotations = Math.max(1, maxRotations);
    }
 
    public static int getRequiredRotations(int displayItems, int totalSlots) {
@@ -28,8 +33,8 @@ public class RotateHistory {
       return this.currentRotation.get();
    }
 
-   public void rotate(List<String> values) {
-      this.history.addAll(values);
+   public void rotate(List<String> addedItemIds) {
+      this.history.addAll(addedItemIds);
       if (this.currentRotation.incrementAndGet() == this.rotations) {
          this.currentRotation.set(0);
          this.history.clear();

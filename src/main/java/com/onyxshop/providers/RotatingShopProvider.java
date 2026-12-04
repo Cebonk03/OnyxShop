@@ -52,6 +52,11 @@ import org.quartz.Trigger;
 import org.quartz.TriggerBuilder;
 import org.quartz.TriggerKey;
 
+/**
+ * Rotating shop implementation: fills pages with a randomised selection of items and rotates them
+ * on an interval, cron frequency or an external database sync. Rotation state and pending timers
+ * are persisted through {@link ScheduleCache}.
+ */
 public class RotatingShopProvider extends RotatingShop {
    private final Map<Integer, ShopPageItems> shopPages = new HashMap<>();
    private final Map<Integer, List<Integer>> displaySlots;
@@ -161,12 +166,12 @@ public class RotatingShopProvider extends RotatingShop {
       return TimeUtils.getReadableTime(this.task.schedule.getNextRotation() - System.currentTimeMillis());
    }
 
-   public void loadNextRotation(boolean flag) {
+   public void loadNextRotation(boolean quiet) {
       if (this.task.schedule instanceof RotatingShopProvider.ScheduleTypeDatabaseSync) {
          SendMessage.warnMessage(Lang.ROTATING_SHOP_FORCE_ROTATE_BLOCKED.get().replace("%shop%", this.getSection()));
       } else {
          try {
-            if (!flag) {
+            if (!quiet) {
                SendMessage.logDebugMessage(Lang.LOADING_NEXT_ROTATION.get().replace("%shop%", this.getSection()));
             }
 
@@ -188,7 +193,7 @@ public class RotatingShopProvider extends RotatingShop {
                database.setRotatingShopItems(this.getSection(), this.currentItems, this.task.schedule.getNextRotation());
             }
 
-            if (!flag && this.broadcast) {
+            if (!quiet && this.broadcast) {
                SendMessage.broadcastMessage(
                   Lang.NEW_ITEMS_GLOBAL_MESSAGE
                      .get()
@@ -214,27 +219,27 @@ public class RotatingShopProvider extends RotatingShop {
    private void loadPages() {
       try {
          this.currentItems = this.getNextRandomItems();
-         int value = 1;
-         int value2 = 0;
+         int pageNumber = 1;
+         int itemCounter = 0;
 
-         for (String text : this.pages) {
-            int pageSize = this.getPageSize(text);
-            ArrayList values = new ArrayList();
-            List values2 = this.displaySlots.get(value);
-            LinkedHashMap map = new LinkedHashMap();
+         for (String pageId : this.pages) {
+            int pageSize = this.getPageSize(pageId);
+            ArrayList itemNames = new ArrayList();
+            List displaySlotList = this.displaySlots.get(pageNumber);
+            LinkedHashMap slotItems = new LinkedHashMap();
 
-            for (int index = 0; index < pageSize + 1; index++) {
-               if (values2.contains(index)) {
-                  String text2 = this.currentItems.get(value2++);
-                  map.put(index, this.getDisplayItem(text2).getShopItem());
-                  values.add(text2.split("\\.")[1] + "." + text2.split("\\.")[2]);
+            for (int slot = 0; slot < pageSize + 1; slot++) {
+               if (displaySlotList.contains(slot)) {
+                  String itemId = this.currentItems.get(itemCounter++);
+                  slotItems.put(slot, this.getDisplayItem(itemId).getShopItem());
+                  itemNames.add(itemId.split("\\.")[1] + "." + itemId.split("\\.")[2]);
                } else {
-                  values.add(null);
+                  itemNames.add(null);
                }
             }
 
-            this.shopPages.put(value, new ShopPageItems(map, values, this.getSection(), pageSize));
-            value++;
+            this.shopPages.put(pageNumber, new ShopPageItems(slotItems, itemNames, this.getSection(), pageSize));
+            pageNumber++;
          }
       } catch (Exception exception) {
          SendMessage.warnMessage(Lang.FAILED_LOADING_NEXT_ROTATION.get().replace("%shop%", this.getSection()));
@@ -242,31 +247,31 @@ public class RotatingShopProvider extends RotatingShop {
       }
    }
 
-   private void loadPages(List<String> values) {
+   private void loadPages(List<String> itemIds) {
       try {
-         this.currentItems = values;
+         this.currentItems = itemIds;
          this.processItems(true);
-         int value = 1;
-         int value2 = 0;
+         int pageNumber = 1;
+         int itemCounter = 0;
 
-         for (String text : this.pages) {
-            int pageSize = this.getPageSize(text);
-            ArrayList values2 = new ArrayList();
-            List values3 = this.displaySlots.get(value);
-            LinkedHashMap map = new LinkedHashMap();
+         for (String pageId : this.pages) {
+            int pageSize = this.getPageSize(pageId);
+            ArrayList itemNames = new ArrayList();
+            List displaySlotList = this.displaySlots.get(pageNumber);
+            LinkedHashMap slotItems = new LinkedHashMap();
 
-            for (int index = 0; index < pageSize + 1; index++) {
-               if (values3.contains(index)) {
-                  String text2 = (String)values.get(value2++);
-                  map.put(index, this.getDisplayItem(text2).getShopItem());
-                  values2.add(text2.split("\\.")[1] + "." + text2.split("\\.")[2]);
+            for (int slot = 0; slot < pageSize + 1; slot++) {
+               if (displaySlotList.contains(slot)) {
+                  String itemId = (String)itemIds.get(itemCounter++);
+                  slotItems.put(slot, this.getDisplayItem(itemId).getShopItem());
+                  itemNames.add(itemId.split("\\.")[1] + "." + itemId.split("\\.")[2]);
                } else {
-                  values2.add(null);
+                  itemNames.add(null);
                }
             }
 
-            this.shopPages.put(value, new ShopPageItems(map, values2, this.getSection(), pageSize));
-            value++;
+            this.shopPages.put(pageNumber, new ShopPageItems(slotItems, itemNames, this.getSection(), pageSize));
+            pageNumber++;
          }
       } catch (Exception exception) {
          SendMessage.warnMessage(Lang.FAILED_LOADING_NEXT_ROTATION.get().replace("%shop%", this.getSection()));
@@ -278,42 +283,42 @@ public class RotatingShopProvider extends RotatingShop {
       if (!this.repeatedRotation) {
          return this.getNextItems();
       } else {
-         HashSet values = new HashSet();
-         ArrayList values2 = new ArrayList();
+         HashSet selectedItems = new HashSet();
+         ArrayList remainingItems = new ArrayList();
 
          for (RotatingShopProvider.Item item : this.displayChances) {
-            double amount = this.random.nextDouble() * 100.0;
-            if (amount < item.chance) {
-               values.add(item.item);
+            double roll = this.random.nextDouble() * 100.0;
+            if (roll < item.chance) {
+               selectedItems.add(item.item);
             } else {
-               values2.add(item);
+               remainingItems.add(item);
             }
          }
 
-         List<String> values3 = new ArrayList<>(values);
-         if (values3.size() < this.totalSlots) {
-            Collections.shuffle(values2, this.random);
+         List<String> selection = new ArrayList<>(selectedItems);
+         if (selection.size() < this.totalSlots) {
+            Collections.shuffle(remainingItems, this.random);
 
-            for (int size = 0; size < values2.size() && values3.size() < this.totalSlots; size++) {
-               values3.add(((RotatingShopProvider.Item)values2.get(size)).item);
+            for (int index = 0; index < remainingItems.size() && selection.size() < this.totalSlots; index++) {
+               selection.add(((RotatingShopProvider.Item)remainingItems.get(index)).item);
             }
          }
 
-         if (values3.size() > this.totalSlots) {
-            Collections.shuffle((List<?>)values3, this.random);
-            values3 = values3.subList(0, this.totalSlots);
+         if (selection.size() > this.totalSlots) {
+            Collections.shuffle((List<?>)selection, this.random);
+            selection = selection.subList(0, this.totalSlots);
          }
 
-         return (List<String>)values3;
+         return (List<String>)selection;
       }
    }
 
-   private String getRandom(List<RotatingShopProvider.Item> values, double amount) {
-      double amount2 = 0.0;
+   private String getRandom(List<RotatingShopProvider.Item> candidates, double roll) {
+      double cumulativeChance = 0.0;
 
-      for (RotatingShopProvider.Item item : values) {
-         amount2 += item.chance;
-         if (amount <= amount2) {
+      for (RotatingShopProvider.Item item : candidates) {
+         cumulativeChance += item.chance;
+         if (roll <= cumulativeChance) {
             return item.item;
          }
       }
@@ -321,13 +326,13 @@ public class RotatingShopProvider extends RotatingShop {
       throw new IllegalStateException();
    }
 
-   private int chooseIndex(double[] values, double index) {
-      double amount = 0.0;
+   private int chooseIndex(double[] weights, double roll) {
+      double cumulativeWeight = 0.0;
 
-      for (int index2 = 0; index2 < values.length; index2++) {
-         amount += values[index2];
-         if (index <= amount) {
-            return index2;
+      for (int index = 0; index < weights.length; index++) {
+         cumulativeWeight += weights[index];
+         if (roll <= cumulativeWeight) {
+            return index;
          }
       }
 
@@ -335,11 +340,11 @@ public class RotatingShopProvider extends RotatingShop {
    }
 
    private List<String> getNextItems() {
-      List<String> values = selectNextItems(
+      List<String> selection = selectNextItems(
          this.itemLocs, this.history.getHistory(), this.totalSlots, this.canDuplicate, this.random, this.getSection()
       );
-      this.history.rotate(values);
-      return values;
+      this.history.rotate(selection);
+      return selection;
    }
 
    /**
@@ -350,9 +355,9 @@ public class RotatingShopProvider extends RotatingShop {
    static List<String> selectNextItems(
       List<String> itemLocs, List<String> history, int totalSlots, boolean canDuplicate, Random random, String section
    ) {
-      ArrayList<String> values = new ArrayList<>();
+      ArrayList<String> selection = new ArrayList<>();
       if (itemLocs.isEmpty() || totalSlots <= 0) {
-         return values;
+         return selection;
       }
 
       ArrayList<String> available = new ArrayList<>(itemLocs);
@@ -362,167 +367,167 @@ public class RotatingShopProvider extends RotatingShop {
 
       Collections.shuffle(available, random);
       for (String itemId : available) {
-         if (values.size() >= totalSlots) {
+         if (selection.size() >= totalSlots) {
             break;
          }
 
-         values.add(section + "." + itemId);
+         selection.add(section + "." + itemId);
       }
 
-      if (values.size() < totalSlots && !canDuplicate) {
+      if (selection.size() < totalSlots && !canDuplicate) {
          // No unseen item is left for the final partial rotation. Start a new cycle rather than
          // looping forever looking for an item that cannot exist.
          history.clear();
          available = new ArrayList<>(itemLocs);
-         available.removeIf(itemId -> values.contains(section + "." + itemId));
+         available.removeIf(itemId -> selection.contains(section + "." + itemId));
          Collections.shuffle(available, random);
          for (String itemId : available) {
-            if (values.size() >= totalSlots) {
+            if (selection.size() >= totalSlots) {
                break;
             }
 
-            values.add(section + "." + itemId);
+            selection.add(section + "." + itemId);
          }
       }
 
-      while (values.size() < totalSlots) {
+      while (selection.size() < totalSlots) {
          String itemId = itemLocs.get(random.nextInt(itemLocs.size()));
-         values.add(section + "." + itemId);
+         selection.add(section + "." + itemId);
       }
 
-      return values;
+      return selection;
    }
 
-   private void processItems(boolean flag) {
-      for (String text : this.currentItems) {
-         ShopItem shopItem = this.getShopItem(text);
+   private void processItems(boolean adding) {
+      for (String itemId : this.currentItems) {
+         ShopItem shopItem = this.getShopItem(itemId);
          if (shopItem != null && !shopItem.hasItemError() && !shopItem.isDisplayItem()) {
             ItemStack itemStack = shopItem.getItemToGive();
             if (itemStack == null) {
                continue;
             }
 
-            boolean flag2 = ConfigManager.getConfig().getBoolean("prioritize-rotating-shop-items", true);
+            boolean prioritizeRotating = ConfigManager.getConfig().getBoolean("prioritize-rotating-shop-items", true);
             String type = itemStack.getType().name();
-            List<ShopItem> orDefault = this.plugin.shopItemsByMaterialName.getOrDefault(type, new ArrayList<>());
-            if (flag) {
-               if (flag2) {
-                  orDefault.add(0, shopItem);
+            List<ShopItem> shopItems = this.plugin.shopItemsByMaterialName.getOrDefault(type, new ArrayList<>());
+            if (adding) {
+               if (prioritizeRotating) {
+                  shopItems.add(0, shopItem);
                } else {
-                  orDefault.add(shopItem);
+                  shopItems.add(shopItem);
                }
             } else {
-               orDefault.remove(shopItem);
+               shopItems.remove(shopItem);
             }
 
-            if (!flag2) {
+            if (!prioritizeRotating) {
                switch (SortOrder.fromConfig()) {
                   case DESCENDING_SELL_PRICE:
-                     orDefault.sort((element, arg2) -> Double.compare(arg2.getSellPrice(), element.getSellPrice()));
+                     shopItems.sort((element, other) -> Double.compare(other.getSellPrice(), element.getSellPrice()));
                      break;
                   case ASCENDING_SELL_PRICE:
-                     orDefault.sort((element, arg2) -> Double.compare(element.getSellPrice(), arg2.getSellPrice()));
+                     shopItems.sort((element, other) -> Double.compare(element.getSellPrice(), other.getSellPrice()));
                }
             }
 
-            this.plugin.shopItemsByMaterialName.put(type, orDefault);
+            this.plugin.shopItemsByMaterialName.put(type, shopItems);
          }
       }
 
-      if (flag) {
+      if (adding) {
          this.plugin.getQueryBuilder().rotate(this);
       }
    }
 
-   private int getPageSize(String text) {
+   private int getPageSize(String pageId) {
       Config config = ConfigManager.getSection(this.getSection());
-      if (config.contains("rotating-shop-settings.pages." + text + ".display-slots")) {
+      if (config.contains("rotating-shop-settings.pages." + pageId + ".display-slots")) {
          try {
-            int page = Integer.parseInt(config.getString("rotating-shop-settings.pages." + text + ".gui-rows"));
+            int page = Integer.parseInt(config.getString("rotating-shop-settings.pages." + pageId + ".gui-rows"));
             if (page >= 1 && page <= 6) {
                return CalculateAmount.getScreenSlots(page, this.plugin.navBar.isEnabled(this.getSection()));
             }
 
             SendMessage.warnMessage(
-               "Inventory size for page '" + text + "' from rotating shop '" + this.getSection() + "' has to be in range from 1-6, using default..."
+               "Inventory size for page '" + pageId + "' from rotating shop '" + this.getSection() + "' has to be in range from 1-6, using default..."
             );
          } catch (NumberFormatException exception) {
-            SendMessage.warnMessage("Invalid inventory size for page '" + text + "' from rotating shop '" + this.getSection() + "', using default...");
+            SendMessage.warnMessage("Invalid inventory size for page '" + pageId + "' from rotating shop '" + this.getSection() + "', using default...");
          }
 
          return 45;
       } else {
-         int size = this.displaySlots.get(this.pages.indexOf(text) + 1).size();
+         int size = this.displaySlots.get(this.pages.indexOf(pageId) + 1).size();
          return size <= 45 && size >= 1 ? CalculateAmount.getSlots(size) : 45;
       }
    }
 
    private List<String> initPages() {
-      LinkedList values = new LinkedList();
+      LinkedList pageIds = new LinkedList();
       Config config = ConfigManager.getSection(this.getSection());
       if (config.contains("rotating-shop-settings.pages")) {
-         int value = 1;
+         int pageNumber = 1;
          ConfigurationSection section = config.getConfigurationSection("rotating-shop-settings.pages");
 
-         for (String text : section.getKeys(false)) {
-            if (section.contains(text + ".display-slots")) {
-               values.add(text);
+         for (String pageId : section.getKeys(false)) {
+            if (section.contains(pageId + ".display-slots")) {
+               pageIds.add(pageId);
             }
 
-            this.pageTitles.put(value, this.getPageTitle(section, text));
-            value++;
+            this.pageTitles.put(pageNumber, this.getPageTitle(section, pageId));
+            pageNumber++;
          }
       }
 
-      return values;
+      return pageIds;
    }
 
-   private ShopTitle getPageTitle(ConfigurationSection section, String title) {
-      if (section.contains(title + ".title")) {
-         String text = section.getString(title + ".title");
-         Translatable text2 = null;
-         if (section.contains(title + ".bedrock-title")) {
-            text2 = SendMessage.fromConfig(this.plugin.getInvTitle(section.getString(title + ".bedrock-title")));
+   private ShopTitle getPageTitle(ConfigurationSection section, String pageId) {
+      if (section.contains(pageId + ".title")) {
+         String titleText = section.getString(pageId + ".title");
+         Translatable bedrockTitle = null;
+         if (section.contains(pageId + ".bedrock-title")) {
+            bedrockTitle = SendMessage.fromConfig(this.plugin.getInvTitle(section.getString(pageId + ".bedrock-title")));
          }
 
-         return new ShopTitle(SendMessage.fromConfig(this.plugin.getInvTitle(text)), text2);
+         return new ShopTitle(SendMessage.fromConfig(this.plugin.getInvTitle(titleText)), bedrockTitle);
       } else {
          return this.title;
       }
    }
 
    private Map<Integer, List<Integer>> getDisplaySlots() {
-      HashMap map = new HashMap();
+      HashMap pageSlots = new HashMap();
       Config config = ConfigManager.getSection(this.getSection());
 
-      for (int size = 0; size < this.pages.size(); size++) {
-         String text = this.pages.get(size);
-         List integerList = config.getIntegerList("rotating-shop-settings.pages." + text + ".display-slots");
+      for (int pageIndex = 0; pageIndex < this.pages.size(); pageIndex++) {
+         String pageId = this.pages.get(pageIndex);
+         List slots = config.getIntegerList("rotating-shop-settings.pages." + pageId + ".display-slots");
 
-         for (int index = 0; index < integerList.size(); index++) {
-            int value2 = (Integer)integerList.get(index);
-            if (super.getStaticItems(size + 1) != null && super.getStaticItems(size + 1).containsKey(value2)) {
+         for (int index = 0; index < slots.size(); index++) {
+            int slot = (Integer)slots.get(index);
+            if (super.getStaticItems(pageIndex + 1) != null && super.getStaticItems(pageIndex + 1).containsKey(slot)) {
                SendMessage.warnMessage(
                   Lang.CANNOT_LOAD_DISPLAY_SLOT
                      .get()
-                     .replace("%slot%", String.valueOf(value2))
-                     .replace("%page%", String.valueOf(size + 1))
+                     .replace("%slot%", String.valueOf(slot))
+                     .replace("%page%", String.valueOf(pageIndex + 1))
                      .replace("%shop%", this.getSection())
                );
-               integerList.remove(index);
+               slots.remove(index);
             }
          }
 
-         map.put(size + 1, integerList);
+         pageSlots.put(pageIndex + 1, slots);
       }
 
-      return map;
+      return pageSlots;
    }
 
    private List<RotatingShopProvider.Item> getDisplayChances() {
-      ArrayList values = new ArrayList();
-      ArrayList<String> values2 = new ArrayList<>(this.itemLocs);
-      double amount = 0.0;
+      ArrayList chances = new ArrayList();
+      ArrayList<String> undecidedItems = new ArrayList<>(this.itemLocs);
+      double assignedChance = 0.0;
 
       for (String itemId : this.itemLocs) {
          Double displayChance = this.getDisplayChance(itemId);
@@ -534,15 +539,15 @@ public class RotatingShopProvider extends RotatingShop {
                displayChance = 0.01;
             }
 
-            if (displayChance > 100.0 - amount) {
+            if (displayChance > 100.0 - assignedChance) {
                SendMessage.warnMessage(
                   "Invalid chances for items from shop "
                      + this.getSection()
                      + ", should be a sum of 100 but got "
-                     + (amount + displayChance)
+                     + (assignedChance + displayChance)
                      + ". Trying to automatically correct value..."
                );
-               if (amount + values2.size() * 0.01 > 100.0) {
+               if (assignedChance + undecidedItems.size() * 0.01 > 100.0) {
                   SendMessage.errorMessage(
                      "Failed to correct display chance automatically, disabling repeated rotations for shop "
                         + this.getSection()
@@ -552,59 +557,59 @@ public class RotatingShopProvider extends RotatingShop {
                   return null;
                }
 
-               double size = (100.0 - amount) / values2.size();
+               double evenShare = (100.0 - assignedChance) / undecidedItems.size();
                SendMessage.warnMessage(
                   "Using "
-                     + size
+                     + evenShare
                      + "% display chance for all left over items... Please adjust the values manually for a total sum of 100(or nearly 100) to prevent this issue"
                );
 
-               for (String text : values2) {
-                  RotatingShopProvider.Item item = new RotatingShopProvider.Item(this.getSection() + "." + text, size);
-                  values.add(item);
+               for (String pendingItemId : undecidedItems) {
+                  RotatingShopProvider.Item item = new RotatingShopProvider.Item(this.getSection() + "." + pendingItemId, evenShare);
+                  chances.add(item);
                }
 
-               return values;
+               return chances;
             }
 
             RotatingShopProvider.Item item = new RotatingShopProvider.Item(this.getSection() + "." + itemId, displayChance);
-            values.add(item);
-            values2.remove(itemId);
-            amount += item.chance;
+            chances.add(item);
+            undecidedItems.remove(itemId);
+            assignedChance += item.chance;
          }
       }
 
-      if (!values2.isEmpty()) {
-         double amount2 = (100.0 - amount) / values2.size();
-         if (amount2 < 0.01) {
+      if (!undecidedItems.isEmpty()) {
+         double defaultShare = (100.0 - assignedChance) / undecidedItems.size();
+         if (defaultShare < 0.01) {
             SendMessage.errorMessage(
                "Failed to automatically find a display chance for the items without a display chance set, because the sum of all display chances would be larger then 100. Disabling repeated rotations for shop "
                   + this.getSection()
                   + ".\nTo prevent this issue, please adjust the values manually to reach a total sum(or smaller) as "
-                  + (100.0 - 0.01 * values2.size())
+                  + (100.0 - 0.01 * undecidedItems.size())
                   + ", current sum: "
-                  + (amount + 0.01 * values2.size())
+                  + (assignedChance + 0.01 * undecidedItems.size())
             );
             this.repeatedRotation = false;
             return null;
          }
 
-         for (String text : values2) {
-            RotatingShopProvider.Item item = new RotatingShopProvider.Item(this.getSection() + "." + text, amount2);
-            values.add(item);
+         for (String pendingItemId : undecidedItems) {
+            RotatingShopProvider.Item item = new RotatingShopProvider.Item(this.getSection() + "." + pendingItemId, defaultShare);
+            chances.add(item);
          }
       }
 
-      return values;
+      return chances;
    }
 
-   private Double getDisplayChance(String text) {
+   private Double getDisplayChance(String itemId) {
       Config config = ConfigManager.getShop(this.getSection());
-      if (!config.contains(text + ".display-chance")) {
+      if (!config.contains(itemId + ".display-chance")) {
          return null;
       } else {
          try {
-            return Double.parseDouble(config.getString(text + ".display-chance"));
+            return Double.parseDouble(config.getString(itemId + ".display-chance"));
          } catch (NumberFormatException exception) {
             return null;
          }
@@ -612,28 +617,28 @@ public class RotatingShopProvider extends RotatingShop {
    }
 
    private Long getInterval() throws ShopLoadException {
-      String text = ConfigManager.getSection(this.getSection()).getString("rotating-shop-settings.interval");
-      if (text == null) {
+      String intervalSpec = ConfigManager.getSection(this.getSection()).getString("rotating-shop-settings.interval");
+      if (intervalSpec == null) {
          return null;
       } else {
          try {
-            return TimeUtils.getTime(text);
+            return TimeUtils.getTime(intervalSpec);
          } catch (ParseException exception) {
-            throw new ShopLoadException(Lang.INVALID_ROTATION_INTERVAL.get().getLegacy().replace("%shop%", this.getSection()).replace("%interval%", text));
+            throw new ShopLoadException(Lang.INVALID_ROTATION_INTERVAL.get().getLegacy().replace("%shop%", this.getSection()).replace("%interval%", intervalSpec));
          }
       }
    }
 
    private RotatingShopProvider.RotationSchedule getSchedule() throws ShopLoadException {
-      String text = ConfigManager.getSection(this.getSection()).getString("rotating-shop-settings.interval");
-      String text2 = ConfigManager.getSection(this.getSection()).getString("rotating-shop-settings.frequency");
-      if (!"SYNC".equalsIgnoreCase(text) && !"SYNC".equalsIgnoreCase(text2)) {
+      String intervalSpec = ConfigManager.getSection(this.getSection()).getString("rotating-shop-settings.interval");
+      String frequencySpec = ConfigManager.getSection(this.getSection()).getString("rotating-shop-settings.frequency");
+      if (!"SYNC".equalsIgnoreCase(intervalSpec) && !"SYNC".equalsIgnoreCase(frequencySpec)) {
          Long interval = this.getInterval();
          if (interval != null) {
             return new RotatingShopProvider.ScheduleTypeInterval(interval);
          } else {
-            String text3 = ConfigManager.getSection(this.getSection()).getString("rotating-shop-settings.frequency");
-            if (text3 == null) {
+            String cronSpec = ConfigManager.getSection(this.getSection()).getString("rotating-shop-settings.frequency");
+            if (cronSpec == null) {
                throw new ShopLoadException("No rotation interval or frequency specified for rotating shop");
             } else {
                JobDetail jobDetail = JobBuilder.newJob(RotationJob.class)
@@ -642,23 +647,23 @@ public class RotatingShopProvider extends RotatingShop {
                   .build();
                Trigger trigger = TriggerBuilder.newTrigger()
                   .withIdentity(this.getSection() + "_TRIGGER", "ONYX_ROTATING_SHOP")
-                  .withSchedule(CronScheduleBuilder.cronSchedule(text3).inTimeZone(TimeZone.getTimeZone(ConfigManager.getConfig().getString("scheduler.timezone", "UTC"))))
+                  .withSchedule(CronScheduleBuilder.cronSchedule(cronSpec).inTimeZone(TimeZone.getTimeZone(ConfigManager.getConfig().getString("scheduler.timezone", "UTC"))))
                   .build();
                ScheduleManager scheduleManager = this.plugin.getScheduleManager();
                if (!scheduleManager.hasJob(jobDetail.getKey())) {
                   try {
                      scheduleManager.schedule(jobDetail, trigger);
                      if (trigger.getNextFireTime() == null) {
-                        throw new ShopLoadException("Failed to schedule cron expression as it will never fire again for " + text3);
+                        throw new ShopLoadException("Failed to schedule cron expression as it will never fire again for " + cronSpec);
                      }
                   } catch (SchedulerException exception) {
                      exception.printStackTrace();
-                     throw new ShopLoadException("A unknown error occurred while creating a new cron schedule for " + text3);
+                     throw new ShopLoadException("A unknown error occurred while creating a new cron schedule for " + cronSpec);
                   }
                } else {
                   Trigger existing = scheduleManager.getJob(trigger.getKey());
                   if (existing == null) {
-                     throw new ShopLoadException("Existing rotation trigger is missing for " + text3);
+                     throw new ShopLoadException("Existing rotation trigger is missing for " + cronSpec);
                   }
 
                   if (existing instanceof CronTrigger
@@ -667,12 +672,12 @@ public class RotatingShopProvider extends RotatingShop {
                      try {
                         scheduleManager.reschedule(trigger.getKey(), trigger);
                      } catch (SchedulerException exception) {
-                        throw new ShopLoadException("Failed to update rotation cron expression for " + text3);
+                        throw new ShopLoadException("Failed to update rotation cron expression for " + cronSpec);
                      }
 
                      existing = scheduleManager.getJob(trigger.getKey());
                      if (existing == null) {
-                        throw new ShopLoadException("Failed to update rotation cron expression for " + text3);
+                        throw new ShopLoadException("Failed to update rotation cron expression for " + cronSpec);
                      }
                   }
 
@@ -681,7 +686,7 @@ public class RotatingShopProvider extends RotatingShop {
 
                Date nextFire = trigger.getNextFireTime();
                if (nextFire == null) {
-                  throw new ShopLoadException("Failed to schedule cron expression as it will never fire again for " + text3);
+                  throw new ShopLoadException("Failed to schedule cron expression as it will never fire again for " + cronSpec);
                }
 
                return new RotatingShopProvider.ScheduleTypeFrequency(trigger.getKey(), nextFire.toInstant().toEpochMilli());
@@ -697,9 +702,9 @@ public class RotatingShopProvider extends RotatingShop {
       double chance;
       double randomKey;
 
-      public Item(String itemId, double amount) {
+      public Item(String itemId, double chanceValue) {
          this.item = itemId;
-         this.chance = amount;
+         this.chance = chanceValue;
       }
 
       public int compareTo(RotatingShopProvider.Item item) {
@@ -710,7 +715,7 @@ public class RotatingShopProvider extends RotatingShop {
    private interface RotationSchedule {
       long getNextRotation();
 
-      void init(long value);
+      void init(long delayMillis);
 
       void rotate();
 
@@ -723,13 +728,13 @@ public class RotatingShopProvider extends RotatingShop {
       public RotationTask() throws ShopLoadException {
          if (!(this.schedule instanceof RotatingShopProvider.ScheduleTypeDatabaseSync)) {
             this.rotate();
-            long value = 0L;
-            long value2 = new Date().toInstant().toEpochMilli();
+            long delayMillis = 0L;
+            long nowMillis = new Date().toInstant().toEpochMilli();
             ScheduleCache.RotatingShopInterval rotatingShopInterval = RotatingShopProvider.this.plugin
                .getScheduleCache()
                .getRotatingInterval(RotatingShopProvider.this.getSection());
             if (rotatingShopInterval != null) {
-               if (rotatingShopInterval.getNextRun() <= value2) {
+               if (rotatingShopInterval.getNextRun() <= nowMillis) {
                   SendMessage.infoMessage(
                      "Rotating items inside shop "
                         + RotatingShopProvider.this.getSection()
@@ -738,38 +743,38 @@ public class RotatingShopProvider extends RotatingShop {
                         + " when server was offline..."
                   );
                   RotatingShopProvider.this.plugin.runTask(() -> RotatingShopProvider.this.loadNextRotation(false));
-                  value = -1L;
+                  delayMillis = -1L;
                } else {
                   if (this.schedule instanceof RotatingShopProvider.ScheduleTypeInterval) {
-                     if (rotatingShopInterval.getNextRun() - value2 > ((RotatingShopProvider.ScheduleTypeInterval)this.schedule).interval) {
+                     if (rotatingShopInterval.getNextRun() - nowMillis > ((RotatingShopProvider.ScheduleTypeInterval)this.schedule).interval) {
                         SendMessage.logDebugMessage(
                            "Found cached interval for rotating shop "
                               + RotatingShopProvider.this.getSection()
                               + " with next rotation in "
-                              + TimeUtils.getReadableTime(rotatingShopInterval.getNextRun() - value2)
+                              + TimeUtils.getReadableTime(rotatingShopInterval.getNextRun() - nowMillis)
                               + ", but current interval does not match for "
                               + TimeUtils.getReadableTime(((RotatingShopProvider.ScheduleTypeInterval)this.schedule).interval)
                               + ", updating cache..."
                         );
-                        value = -1L;
+                        delayMillis = -1L;
                      } else if (rotatingShopInterval.getNextRun() != 0L) {
                         SendMessage.infoMessage(
                            "Loaded cached interval for rotating shop "
                               + RotatingShopProvider.this.getSection()
                               + " with next rotation in "
-                              + TimeUtils.getReadableTime(rotatingShopInterval.getNextRun() - value2)
+                              + TimeUtils.getReadableTime(rotatingShopInterval.getNextRun() - nowMillis)
                               + "..."
                         );
-                        value = rotatingShopInterval.getNextRun() - value2;
+                        delayMillis = rotatingShopInterval.getNextRun() - nowMillis;
                      }
                   } else if (this.schedule instanceof RotatingShopProvider.ScheduleTypeFrequency && rotatingShopInterval.getNextRun() != this.schedule.getNextRotation()) {
                      SendMessage.logDebugMessage(
                         "Found cached cron schedule for rotating shop "
                            + RotatingShopProvider.this.getSection()
                            + " with next rotation in "
-                           + TimeUtils.getReadableTime(rotatingShopInterval.getNextRun() - value2)
+                           + TimeUtils.getReadableTime(rotatingShopInterval.getNextRun() - nowMillis)
                            + ", but current interval does not match for "
-                           + TimeUtils.getReadableTime(this.schedule.getNextRotation() - value2)
+                           + TimeUtils.getReadableTime(this.schedule.getNextRotation() - nowMillis)
                            + ", updating cache..."
                      );
                      this.schedule.rotate();
@@ -785,7 +790,7 @@ public class RotatingShopProvider extends RotatingShop {
                            + " does not match current display slots, loading new random items..."
                      );
                      RotatingShopProvider.this.loadPages(RotatingShopProvider.this.getNextRandomItems());
-                     value = -1L;
+                     delayMillis = -1L;
                   } else {
                      RotatingShopProvider.this.loadPages(shopIds);
                   }
@@ -795,7 +800,7 @@ public class RotatingShopProvider extends RotatingShop {
             }
 
             if (this.schedule instanceof RotatingShopProvider.ScheduleTypeInterval) {
-               this.schedule.init(value);
+               this.schedule.init(delayMillis);
             }
          } else {
             for (int size = 1; size <= Math.max(1, RotatingShopProvider.this.pages.size()); size++) {
@@ -854,7 +859,7 @@ public class RotatingShopProvider extends RotatingShop {
       }
 
       @Override
-      public void init(long value) {
+      public void init(long delayMillis) {
          this.task = RotatingShopProvider.this.plugin.runTaskAsyncTimer(this::poll, 0L, 200L);
       }
 
@@ -919,7 +924,7 @@ public class RotatingShopProvider extends RotatingShop {
       }
 
       @Override
-      public void init(long value) {
+      public void init(long delayMillis) {
       }
 
       @Override
@@ -940,8 +945,8 @@ public class RotatingShopProvider extends RotatingShop {
       private final long interval;
       private long next;
 
-      public ScheduleTypeInterval(long value) {
-         this.interval = value;
+      public ScheduleTypeInterval(long intervalMillis) {
+         this.interval = intervalMillis;
       }
 
       @Override
@@ -955,12 +960,14 @@ public class RotatingShopProvider extends RotatingShop {
       }
 
       @Override
-      public void init(long value) {
+      public void init(long delayMillis) {
          this.task = RotatingShopProvider.this.plugin
             .runTaskTimer(
-               () -> RotatingShopProvider.this.loadNextRotation(false), (value < 0L ? this.interval : value) / 1000L * 20L, this.interval / 1000L * 20L
+               () -> RotatingShopProvider.this.loadNextRotation(false),
+               (delayMillis < 0L ? this.interval : delayMillis) / 1000L * 20L,
+               this.interval / 1000L * 20L
             );
-         this.next = new Date().toInstant().toEpochMilli() + (value < 0L ? this.interval : value);
+         this.next = new Date().toInstant().toEpochMilli() + (delayMillis < 0L ? this.interval : delayMillis);
       }
 
       @Override

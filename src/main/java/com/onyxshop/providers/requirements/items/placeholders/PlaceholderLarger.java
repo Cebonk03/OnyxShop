@@ -12,24 +12,27 @@ import com.onyxshop.providers.requirements.items.PlaceholderRequirement;
 import com.onyxshop.util.exceptions.ItemRequirementLoadException;
 import org.bukkit.entity.Player;
 
+/**
+ * Requires a numeric placeholder value to be greater than or equal to a configured number.
+ */
 public class PlaceholderLarger extends PlaceholderRequirement {
    private final Object value;
    private final boolean staticValue;
    private final String customMSG;
    private final RequirementManager.RequirementLore lore;
 
-   public PlaceholderLarger(PlaceholderRequirement.ComparisonOperator comparisonOperator, String itemId, List<String> values, String text) throws ItemRequirementLoadException {
-      super(itemId.split(comparisonOperator.symbol)[0]);
+   public PlaceholderLarger(PlaceholderRequirement.ComparisonOperator comparisonOperator, String requirementSpec, List<String> loreLines, String customMessage) throws ItemRequirementLoadException {
+      super(requirementSpec.split(comparisonOperator.symbol)[0]);
       Pattern pattern = Pattern.compile("%([^% ]+)%");
-      this.staticValue = !pattern.matcher(itemId.split(comparisonOperator.symbol)[1]).find();
+      this.staticValue = !pattern.matcher(requirementSpec.split(comparisonOperator.symbol)[1]).find();
       if (this.staticValue) {
-         this.value = this.getNumber(itemId.split(comparisonOperator.symbol)[1]);
+         this.value = this.getNumber(requirementSpec.split(comparisonOperator.symbol)[1]);
       } else {
-         this.value = itemId.split(comparisonOperator.symbol)[1];
+         this.value = requirementSpec.split(comparisonOperator.symbol)[1];
       }
 
-      this.lore = RequirementManager.getLore(values, Lang.PLACEHOLDER_LARGER_REQUIREMENT_LORE.get().toString());
-      this.customMSG = text;
+      this.lore = RequirementManager.getLore(loreLines, Lang.PLACEHOLDER_LARGER_REQUIREMENT_LORE.get().toString());
+      this.customMSG = customMessage;
    }
 
    @Override
@@ -47,32 +50,32 @@ public class PlaceholderLarger extends PlaceholderRequirement {
    }
 
    @Override
-   public String[] getLore(Player player, boolean flag, boolean flag2) {
-      return this.lore.get(player, flag, flag2, "%requirement%", this.getValue(player), "%progress%", this.getFormatted(player));
+   public String[] getLore(Player player, boolean useFastLore, boolean forcePlainLore) {
+      return this.lore.get(player, useFastLore, forcePlainLore, "%requirement%", this.getValue(player), "%progress%", this.getFormatted(player));
    }
 
    @Override
    public void sendNotMetMessage(Player player) {
-      Translatable text = this.customMSG != null ? SendMessage.fromConfig(this.customMSG) : Lang.PLACEHOLDER_LARGER_REQUIREMENT_NOT_MET.get(player);
-      if (!text.isEmpty()) {
+      Translatable notMetMessage = this.customMSG != null ? SendMessage.fromConfig(this.customMSG) : Lang.PLACEHOLDER_LARGER_REQUIREMENT_NOT_MET.get(player);
+      if (!notMetMessage.isEmpty()) {
          SendMessage.chatToPlayer(
-            player, text.replace("%requirement%", this.staticValue ? this.value.toString() : this.getValue(player)).replace("%progress%", this.getFormatted(player))
+            player, notMetMessage.replace("%requirement%", this.staticValue ? this.value.toString() : this.getValue(player)).replace("%progress%", this.getFormatted(player))
          );
       }
    }
 
-   private BigDecimal getNumber(String itemId) throws ItemRequirementLoadException {
-      if (itemId.contains("\\.") || itemId.contains(",")) {
+   private BigDecimal getNumber(String rawValue) throws ItemRequirementLoadException {
+      if (rawValue.contains("\\.") || rawValue.contains(",")) {
          try {
-            return BigDecimal.valueOf(Double.parseDouble(itemId)).stripTrailingZeros();
+            return BigDecimal.valueOf(Double.parseDouble(rawValue)).stripTrailingZeros();
          } catch (NumberFormatException exception) {
          }
       }
 
       try {
-         return new BigDecimal(itemId);
+         return new BigDecimal(rawValue);
       } catch (NumberFormatException exception) {
-         throw new ItemRequirementLoadException("Invalid placeholder value for " + itemId + ", needs to be a number for PLACEHOLDER_LARGER requirement!");
+         throw new ItemRequirementLoadException("Invalid placeholder value for " + rawValue + ", needs to be a number for PLACEHOLDER_LARGER requirement!");
       }
    }
 }

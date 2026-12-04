@@ -4,6 +4,10 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
+/**
+* Holds the buy/sell modifier values attached to a single section or item id. This is a thin
+* mutable map wrapper with no synchronization of its own.
+*/
 public class PriceModifierData {
    private final Map<PriceModifierType, Double> modifiers = new HashMap<>();
 

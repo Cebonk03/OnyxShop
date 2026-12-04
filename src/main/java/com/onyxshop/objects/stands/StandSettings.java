@@ -2,12 +2,15 @@ package com.onyxshop.objects.stands;
 
 import java.util.Objects;
 
+/**
+* Immutable per-stand settings parsed from the serialized settings string.
+*/
 public final class StandSettings {
    private boolean hologram = true;
 
-   public StandSettings(String text) {
-      if (text != null) {
-         String[] values = text.split("\\|");
+   public StandSettings(String serializedSettings) {
+      if (serializedSettings != null) {
+         String[] values = serializedSettings.split("\\|");
          this.hologram = values[0].equals("1");
       }
    }
@@ -31,11 +34,11 @@ public final class StandSettings {
    }
 
    @Override
-   public boolean equals(Object value) {
-      if (this == value) {
+   public boolean equals(Object other) {
+      if (this == other) {
          return true;
-      } else if (value != null && this.getClass() == value.getClass()) {
-         StandSettings standSettings = (StandSettings)value;
+      } else if (other != null && this.getClass() == other.getClass()) {
+         StandSettings standSettings = (StandSettings)other;
          return this.hologram == standSettings.hologram;
       } else {
          return false;

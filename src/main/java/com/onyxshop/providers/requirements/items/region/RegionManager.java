@@ -8,6 +8,10 @@ import com.onyxshop.providers.requirements.items.region.hooks.WorldGuardIntegrat
 import com.onyxshop.util.exceptions.ItemRequirementLoadException;
 import org.bukkit.plugin.PluginManager;
 
+/**
+ * Holds region requirements until the region plugin (WorldGuard) is ready, then validates each
+ * requirement's region id and notifies its hook.
+ */
 public class RegionManager {
    private final RegionProvider provider;
    private final Map<RegionRequirement, String> requirements = new HashMap<>();
@@ -24,8 +28,8 @@ public class RegionManager {
       return pluginManager.getPlugin("WorldGuard") != null ? new WorldGuardIntegration(plugin) : null;
    }
 
-   public RegionRequirement addRequirement(RegionRequirement regionRequirement, String text) {
-      this.requirements.put(regionRequirement, text);
+   public RegionRequirement addRequirement(RegionRequirement regionRequirement, String itemPath) {
+      this.requirements.put(regionRequirement, itemPath);
       return regionRequirement;
    }
 
@@ -43,10 +47,10 @@ public class RegionManager {
       }
 
       for (RegionRequirement regionRequirement : this.requirements.keySet()) {
-         String text = this.requirements.get(regionRequirement);
+         String itemPath = this.requirements.get(regionRequirement);
          if (!this.provider.isReady()) {
             SendMessage.warnMessage("Failed to load region item requirement: " + this.provider.getName() + " integration failed to load");
-            SendMessage.errorShops(text.split("\\.")[0], text.split("\\.", 2)[1]);
+            SendMessage.errorShops(itemPath.split("\\.")[0], itemPath.split("\\.", 2)[1]);
          } else {
             if (!this.provider.isLoaded(regionRequirement.getRegionID())) {
                SendMessage.warnMessage(
@@ -56,7 +60,7 @@ public class RegionManager {
                      + this.provider.getName()
                      + ", is this supposed to be a region which hasn't been created yet? Else the name of the region is incorrect, continuing anyway..."
                );
-               SendMessage.errorShops(text.split("\\.")[0], text.split("\\.", 2)[1]);
+               SendMessage.errorShops(itemPath.split("\\.")[0], itemPath.split("\\.", 2)[1]);
             }
 
             regionRequirement.onLoad();

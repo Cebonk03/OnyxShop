@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import com.onyxshop.database.SQLQueries;
 
+/** Deletes one player's stock rows whose item path falls inside the given section. */
 public class RemovePlayerStockQuery implements Query {
    private final String playerUUID;
    private final String section;
@@ -15,8 +16,8 @@ public class RemovePlayerStockQuery implements Query {
    }
 
    @Override
-   public String format(String text) {
-      return SQLQueries.REMOVE_PLAYER_STOCK.init(text, SQLQueries.escape(this.section), SQLQueries.escape(this.playerUUID));
+   public String format(String table) {
+      return SQLQueries.REMOVE_PLAYER_STOCK.init(table, SQLQueries.escape(this.section), SQLQueries.escape(this.playerUUID));
    }
 
    @Override
@@ -25,11 +26,11 @@ public class RemovePlayerStockQuery implements Query {
    }
 
    @Override
-   public boolean equals(Object value) {
-      if (this == value) {
+   public boolean equals(Object other) {
+      if (this == other) {
          return true;
-      } else if (value != null && this.getClass() == value.getClass()) {
-         RemovePlayerStockQuery removePlayerStockQuery = (RemovePlayerStockQuery)value;
+      } else if (other != null && this.getClass() == other.getClass()) {
+         RemovePlayerStockQuery removePlayerStockQuery = (RemovePlayerStockQuery)other;
          return this.section.equals(removePlayerStockQuery.section) && this.playerUUID.equals(removePlayerStockQuery.playerUUID);
       } else {
          return false;

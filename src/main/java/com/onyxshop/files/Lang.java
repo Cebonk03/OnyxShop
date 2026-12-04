@@ -20,6 +20,11 @@ import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 
+/**
+ * Every user-facing message and editable option label, keyed by enum name and resolved through
+ * per-locale {@link LangCache} instances loaded from {@code LanguageFiles/}. Messages support
+ * {@code %placeholder%} substitution and both legacy ({@code &}) and MiniMessage formatting.
+ */
 public enum Lang {
    UPDATING_SHOP_SETTINGS("Validating shop configs..."),
    CREATING_LATEST_SHOPS(
@@ -701,39 +706,40 @@ public enum Lang {
    private static boolean perPlayerLanguages;
    private static final Map<Locale, Lang.LangCache> langCache = new HashMap<>();
 
-   private Lang(String text) {
-      this.def = text;
+   private Lang(String defaultMessage) {
+      this.def = defaultMessage;
    }
 
+   /** Rebuilds every language cache from disk; per-player languages follow the config flag. */
    public void reload() {
       if (!langCache.isEmpty()) {
          langCache.clear();
       }
 
       plugin.startupReload.checkIfLanguageFilesExist();
-      boolean flag = true;
-      String text = ConfigManager.badYaml != null ? "lang-en.yml" : ConfigManager.getConfig().getString("language-file", "lang-en.yml");
+      boolean parseSucceeded = true;
+      String languageFileName = ConfigManager.badYaml != null ? "lang-en.yml" : ConfigManager.getConfig().getString("language-file", "lang-en.yml");
 
       try {
-         defaultLang = Locale.forLanguageTag(text.split("-")[1].split("\\.")[0].replace("_", "-"));
+         defaultLang = Locale.forLanguageTag(languageFileName.split("-")[1].split("\\.")[0].replace("_", "-"));
       } catch (ArrayIndexOutOfBoundsException exception) {
-         flag = false;
+         parseSucceeded = false;
       }
 
-      if (!flag || defaultLang.getLanguage().isEmpty()) {
-         SendMessage.errorMessage("Failed to get language for file name '%fileName%', using English as default...".replace("%fileName%", text));
+      if (!parseSucceeded || defaultLang.getLanguage().isEmpty()) {
+         SendMessage.errorMessage("Failed to get language for file name '%fileName%', using English as default...".replace("%fileName%", languageFileName));
          defaultLang = Locale.ENGLISH;
       }
 
       try {
-         langCache.put(defaultLang, new Lang.LangCache(text));
-         SendMessage.infoMessage("Using " + text + " as language file");
+         langCache.put(defaultLang, new Lang.LangCache(languageFileName));
+         SendMessage.infoMessage("Using " + languageFileName + " as language file");
       } catch (ConfigLoadException exception) {
-         SendMessage.errorMessage("Failed to load language file '%fileName%' from config.yml, using English as default...".replace("%fileName%", text));
+         SendMessage.errorMessage("Failed to load language file '%fileName%' from config.yml, using English as default...".replace("%fileName%", languageFileName));
 
          try {
             langCache.put(defaultLang = Locale.ENGLISH, new Lang.LangCache("lang-en.yml"));
-         } catch (ConfigLoadException exception2) {
+         } catch (ConfigLoadException fallbackLoadException) {
             SendMessage.errorMessage("Failed to load default lang-en.yml, this is a bug!");
          }
       }
@@ -744,24 +750,24 @@ public enum Lang {
          if (file.exists() && file.isDirectory()) {
             perPlayerLanguages = true;
 
-            for (File file2 : file.listFiles()) {
-               if (!file2.getName().equals(text)) {
+            for (File languageFile : file.listFiles()) {
+               if (!languageFile.getName().equals(languageFileName)) {
                   Locale locale = null;
 
                   try {
-                     locale = Locale.forLanguageTag(file2.getName().split("-")[1].split("\\.")[0].replace("_", "-"));
+                     locale = Locale.forLanguageTag(languageFile.getName().split("-")[1].split("\\.")[0].replace("_", "-"));
                   } catch (ArrayIndexOutOfBoundsException exception) {
-                     flag = false;
+                     parseSucceeded = false;
                   }
 
-                  if (flag && locale != null && !locale.getLanguage().isEmpty()) {
+                  if (parseSucceeded && locale != null && !locale.getLanguage().isEmpty()) {
                      try {
-                        langCache.put(locale, new Lang.LangCache(file2));
+                        langCache.put(locale, new Lang.LangCache(languageFile));
                      } catch (ConfigLoadException exception) {
-                        SendMessage.errorMessage(FAILED_TO_LOAD_LANGUAGE_FILE.get().replace("%fileName%", file2.getName()));
+                        SendMessage.errorMessage(FAILED_TO_LOAD_LANGUAGE_FILE.get().replace("%fileName%", languageFile.getName()));
                      }
                   } else {
-                     SendMessage.errorMessage(FAILED_TO_GET_LOCALE.get().replace("%fileName%", file2.getName()));
+                     SendMessage.errorMessage(FAILED_TO_GET_LOCALE.get().replace("%fileName%", languageFile.getName()));
                   }
                }
             }
@@ -783,24 +789,29 @@ public enum Lang {
       }
    }
 
+   /** Resolves the message in the player's locale when per-player languages are enabled. */
    public Translatable get(Player player) {
       return perPlayerLanguages ? this.get(UserManager.getUser(player).getLocale()) : this.get();
    }
 
+   /** Resolves the message for the given locale, falling back to the default language. */
    public Translatable get(Locale locale) {
       return langCache.getOrDefault(locale, langCache.get(defaultLang)).get(this.getKey(), this.def);
    }
 
+   /** Resolves the message in the default language. */
    public Translatable get() {
       return langCache.get(defaultLang).get(this.getKey(), this.def);
    }
 
-   public static Translatable getOrNull(String text) {
-      return langCache.get(defaultLang).getOrNull(text);
+   /** Looks up an arbitrary translation key, returning {@code null} when it is absent. */
+   public static Translatable getOrNull(String key) {
+      return langCache.get(defaultLang).getOrNull(key);
    }
 
-   public static Translatable getOrNull(String text, Locale locale) {
-      return langCache.getOrDefault(locale, langCache.get(defaultLang)).getOrNull(text);
+   /** Looks up an arbitrary key in a locale, returning {@code null} when it is absent. */
+   public static Translatable getOrNull(String key, Locale locale) {
+      return langCache.getOrDefault(locale, langCache.get(defaultLang)).getOrNull(key);
    }
 
    public static Set<Locale> getLocales() {
@@ -811,45 +822,48 @@ public enum Lang {
       return defaultLang;
    }
 
+   /** Splits the message into its {@code \\n}/newline-separated lines for separate display. */
    public List<Translatable> getMultiple() {
       return supportsComponents ? Arrays.stream(this.getRaw().split("\\\\n|\\n")).map(Lang::translate).collect(Collectors.toList()) : this.get().getLines();
    }
 
+   /** Returns the unresolved message text (placeholders intact) in the default language. */
    public String getRaw() {
       return langCache.get(defaultLang).getRaw(this.getKey(), this.def);
    }
 
+   /** Returns the unresolved message text for the given locale. */
    public String getRaw(Locale locale) {
       return langCache.getOrDefault(locale, langCache.get(defaultLang)).getRaw(this.getKey(), this.def);
    }
 
-   private static Translatable translate(String text) {
+   private static Translatable translate(String message) {
       return (Translatable)(!supportsComponents
-         ? new TranslatableRaw(text)
-         : (Translatable)ReflectUtil.getPaperFeature("files.lang.TranslatableComponent", text));
+         ? new TranslatableRaw(message)
+         : (Translatable)ReflectUtil.getPaperFeature("files.lang.TranslatableComponent", message));
    }
 
    private static FileConfiguration getLangFile(File file) {
       if (!file.exists()) {
          return null;
       } else {
-         YamlConfiguration config = plugin.loadConfiguration(file, file.getName());
-         if (config == null) {
+         YamlConfiguration existingConfig = plugin.loadConfiguration(file, file.getName());
+         if (existingConfig == null) {
             return null;
          } else {
             try {
                plugin.saveResource("LanguageFiles" + File.separator + file.getName(), true);
-               YamlConfiguration config2 = plugin.loadConfiguration(file, file.getName());
-               if (config2 == null) {
-                  ConfigUtil.save(config, file);
-                  return config;
+               YamlConfiguration mergedConfig = plugin.loadConfiguration(file, file.getName());
+               if (mergedConfig == null) {
+                  ConfigUtil.save(existingConfig, file);
+                  return existingConfig;
                } else {
-                  for (String text : config.getKeys(false)) {
-                     config2.set(text, config.get(text));
+                  for (String key : existingConfig.getKeys(false)) {
+                     mergedConfig.set(key, existingConfig.get(key));
                   }
 
-                  ConfigUtil.save(config2, file);
-                  return config2;
+                  ConfigUtil.save(mergedConfig, file);
+                  return mergedConfig;
                }
             } catch (Exception exception) {
                SendMessage.logDebugMessage("Failed to automatically update the language file for " + file.getName());
@@ -859,14 +873,15 @@ public enum Lang {
       }
    }
 
+   /** Loaded translations for one locale, lazily wrapped and memoized per key. */
    private static final class LangCache {
       private final FileConfiguration config;
       private final HashMap<String, Translatable> cache = new HashMap<>();
 
-      public LangCache(String text) throws ConfigLoadException {
-         this.config = Lang.getLangFile(new File(Lang.plugin.getDataFolder() + File.separator + "LanguageFiles", text));
+      public LangCache(String fileName) throws ConfigLoadException {
+         this.config = Lang.getLangFile(new File(Lang.plugin.getDataFolder() + File.separator + "LanguageFiles", fileName));
          if (this.config == null) {
-            throw new ConfigLoadException("Can not find or load language file '" + text + "'");
+            throw new ConfigLoadException("Can not find or load language file '" + fileName + "'");
          }
       }
 
@@ -877,42 +892,42 @@ public enum Lang {
          }
       }
 
-      public Translatable get(String text, String text2) {
-         if (this.cache.containsKey(text)) {
-            return this.cache.get(text);
+      public Translatable get(String key, String fallback) {
+         if (this.cache.containsKey(key)) {
+            return this.cache.get(key);
          } else {
-            Translatable text3;
+            Translatable result;
             try {
-               text3 = Lang.translate(this.config.getString(text, text2));
+               result = Lang.translate(this.config.getString(key, fallback));
             } catch (NullPointerException exception) {
-               text3 = Lang.translate(text2);
+               result = Lang.translate(fallback);
             }
 
-            this.cache.put(text, text3);
-            return text3;
+            this.cache.put(key, result);
+            return result;
          }
       }
 
-      public Translatable getOrNull(String text) {
-         if (this.cache.containsKey(text)) {
-            return this.cache.get(text);
+      public Translatable getOrNull(String key) {
+         if (this.cache.containsKey(key)) {
+            return this.cache.get(key);
          } else {
-            String text2 = this.config.getString(text);
-            if (text2 == null) {
+            String rawMessage = this.config.getString(key);
+            if (rawMessage == null) {
                return null;
             } else {
-               Translatable text3 = Lang.translate(text2);
-               this.cache.put(text, text3);
-               return text3;
+               Translatable result = Lang.translate(rawMessage);
+               this.cache.put(key, result);
+               return result;
             }
          }
       }
 
-      public String getRaw(String text, String text2) {
+      public String getRaw(String key, String fallback) {
          try {
-            return this.config.getString(text, text2);
+            return this.config.getString(key, fallback);
          } catch (NullPointerException exception) {
-            return text2;
+            return fallback;
          }
       }
    }

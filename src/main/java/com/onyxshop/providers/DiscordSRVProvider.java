@@ -21,6 +21,11 @@ import org.bukkit.ChatColor;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 
+/**
+ * Embeds transaction notifications in Discord through DiscordSRV when the plugin is present.
+ * Configuration is read from the {@code discordsrv-transactions} section; when DiscordSRV is not
+ * installed the provider stays disabled and every method is a no-op.
+ */
 public class DiscordSRVProvider {
    private final OnyxShop plugin;
    private TextChannel transactionChannel;
@@ -47,12 +52,12 @@ public class DiscordSRVProvider {
 
    public boolean init(ConfigurationSection section) {
       TextChannel textChannel = null;
-      String text = section.getString("channel");
-      if (text != null && !text.isEmpty()) {
-         if (!text.chars().allMatch(Character::isDigit)) {
-            textChannel = DiscordSRV.getPlugin().getDestinationTextChannelForGameChannelName(text);
+      String channelInput = section.getString("channel");
+      if (channelInput != null && !channelInput.isEmpty()) {
+         if (!channelInput.chars().allMatch(Character::isDigit)) {
+            textChannel = DiscordSRV.getPlugin().getDestinationTextChannelForGameChannelName(channelInput);
          } else {
-            textChannel = DiscordUtil.getTextChannelById(text);
+            textChannel = DiscordUtil.getTextChannelById(channelInput);
          }
       }
 
@@ -86,16 +91,16 @@ public class DiscordSRVProvider {
             this.footerImage = section.getString("embed.footer.imageURL");
          }
 
-         ArrayList values = new ArrayList();
-         ConfigurationSection section2 = ConfigManager.getConfig().getConfigurationSection("discordsrv-transactions.embed.fields");
-         if (section2 != null) {
-            for (String text2 : section2.getKeys(false)) {
-               ConfigurationSection section3 = ConfigManager.getConfig().getConfigurationSection("discordsrv-transactions.embed.fields." + text2);
-               values.add(new DiscordSRVProvider.Field(section3.getString("title"), section3.getString("message")));
+         ArrayList fieldList = new ArrayList();
+         ConfigurationSection fieldsSection = ConfigManager.getConfig().getConfigurationSection("discordsrv-transactions.embed.fields");
+         if (fieldsSection != null) {
+            for (String fieldKey : fieldsSection.getKeys(false)) {
+               ConfigurationSection fieldSection = ConfigManager.getConfig().getConfigurationSection("discordsrv-transactions.embed.fields." + fieldKey);
+               fieldList.add(new DiscordSRVProvider.Field(fieldSection.getString("title"), fieldSection.getString("message")));
             }
          }
 
-         this.fields = values;
+         this.fields = fieldList;
          if (section.contains("raw")) {
             this.raw = section.getString("raw");
          }
@@ -116,14 +121,14 @@ public class DiscordSRVProvider {
    }
 
    private int getRGBColor() {
-      String text = ConfigManager.getConfig().getString("discordsrv-transactions.embed.color");
-      text = text.replace("#", "");
-      if (!text.startsWith("0x")) {
-         text = "0x" + text;
+      String colorHex = ConfigManager.getConfig().getString("discordsrv-transactions.embed.color");
+      colorHex = colorHex.replace("#", "");
+      if (!colorHex.startsWith("0x")) {
+         colorHex = "0x" + colorHex;
       }
 
       try {
-         return Color.decode(text).getRGB();
+         return Color.decode(colorHex).getRGB();
       } catch (NumberFormatException exception) {
          SendMessage.logDebugMessage(Lang.RGB_COLOR_FORMATTED_WRONG.get().replace("%path%", "discordsrv-transactions.embed.color"));
          SendMessage.errorItemConfig("discordsrv-transactions.embed.color");
@@ -131,60 +136,60 @@ public class DiscordSRVProvider {
       }
    }
 
-   private String translateMessage(String message, Player player, int value, String mode, String text, String text2) {
+   private String translateMessage(String message, Player player, int amount, String mode, String items, String price) {
       return PlaceholderAPIHook.translate(
          player,
          message.replace("%translations-discord-srv-transaction%", Lang.DISCORD_SRV_PLAYER_TRANSACTION.get().getLegacy())
             .replace("%player_name%", player.getName())
             .replace("%player_displayname%", ChatColor.stripColor(this.plugin.getDisplayName(player)))
-            .replace("%amount%", String.valueOf(value))
+            .replace("%amount%", String.valueOf(amount))
             .replace("%bought/sold%", mode)
-            .replace("%items%", ChatUtil.stripColor(text))
-            .replace("%price%", ChatColor.stripColor(text2))
+            .replace("%items%", ChatUtil.stripColor(items))
+            .replace("%price%", ChatColor.stripColor(price))
       );
    }
 
    private List<github.scarsz.discordsrv.dependencies.jda.api.entities.MessageEmbed.Field> getFields(
-      Player player, int value, String mode, String text, String text2
+      Player player, int amount, String mode, String items, String price
    ) {
-      ArrayList values = new ArrayList();
+      ArrayList valueList = new ArrayList();
       if (this.fields == null) {
-         return values;
+         return valueList;
       } else {
          for (DiscordSRVProvider.Field field : this.fields) {
-            String message = this.translateMessage(field.title, player, value, mode, text, text2);
-            String text3 = this.translateMessage(field.message, player, value, mode, text, text2);
-            values.add(new github.scarsz.discordsrv.dependencies.jda.api.entities.MessageEmbed.Field(message, text3, false));
+            String fieldTitle = this.translateMessage(field.title, player, amount, mode, items, price);
+            String fieldMessage = this.translateMessage(field.message, player, amount, mode, items, price);
+            valueList.add(new github.scarsz.discordsrv.dependencies.jda.api.entities.MessageEmbed.Field(fieldTitle, fieldMessage, false));
          }
 
-         return values;
+         return valueList;
       }
    }
 
-   public void logTransaction(Player player, int value, String mode, String text, String text2) {
+   public void logTransaction(Player player, int amount, String mode, String items, String price) {
       if (this.raw != null && !this.raw.isEmpty()) {
-         this.transactionChannel.sendMessage(this.translateMessage(this.raw, player, value, mode, text, text2)).queue();
+         this.transactionChannel.sendMessage(this.translateMessage(this.raw, player, amount, mode, items, price)).queue();
       } else {
          this.transactionChannel
             .sendMessageEmbeds(
                new MessageEmbed(
                   null,
-                  this.title != null ? this.translateMessage(this.title, player, value, mode, text, text2) : null,
-                  this.description != null && !this.description.isEmpty() ? this.translateMessage(this.description, player, value, mode, text, text2) : null,
+                  this.title != null ? this.translateMessage(this.title, player, amount, mode, items, price) : null,
+                  this.description != null && !this.description.isEmpty() ? this.translateMessage(this.description, player, amount, mode, items, price) : null,
                   EmbedType.RICH,
                   null,
                   this.color,
                   null,
                   null,
                   this.authorTitle != null && !this.authorTitle.isEmpty()
-                     ? new AuthorInfo(this.translateMessage(this.authorTitle, player, value, mode, text, text2), null, this.getAuthorImage(player), null)
+                     ? new AuthorInfo(this.translateMessage(this.authorTitle, player, amount, mode, items, price), null, this.getAuthorImage(player), null)
                      : null,
                   null,
                   this.footerTitle != null && !this.footerTitle.isEmpty()
-                     ? new Footer(this.translateMessage(this.footerTitle, player, value, mode, text, text2), this.getFooterImage(player), null)
+                     ? new Footer(this.translateMessage(this.footerTitle, player, amount, mode, items, price), this.getFooterImage(player), null)
                      : null,
                   null,
-                  this.getFields(player, value, mode, text, text2)
+                  this.getFields(player, amount, mode, items, price)
                ),
                new MessageEmbed[0]
             )
@@ -204,9 +209,9 @@ public class DiscordSRVProvider {
       final String title;
       final String message;
 
-      public Field(String text, String text2) {
-         this.title = text;
-         this.message = text2;
+      public Field(String title, String message) {
+         this.title = title;
+         this.message = message;
       }
    }
 }

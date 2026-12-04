@@ -12,6 +12,10 @@ import com.onyxshop.providers.requirements.items.placeholders.PlaceholderSmaller
 import com.onyxshop.providers.requirements.items.quest.QuestRequirement;
 import com.onyxshop.providers.requirements.items.region.RegionRequirement;
 
+/**
+ * Registry of requirement kinds: maps each enum constant to its implementation class and the
+ * configuration path of its "not met" lore.
+ */
 public enum RequirementType {
    PLAYTIME(PlaytimeRequirement.class, "playtime-requirement-not-met"),
    LEVEL(LevelRequirement.class, "level-requirement-not-met"),
@@ -29,9 +33,9 @@ public enum RequirementType {
    private final String lorePath;
    private final Class<? extends ItemRequirement> clazz;
 
-   private RequirementType(Class<? extends ItemRequirement> type, String type2) {
-      this.clazz = type;
-      this.lorePath = "display-lore-layout.item-requirements." + type2;
+   private RequirementType(Class<? extends ItemRequirement> requirementClass, String messageKey) {
+      this.clazz = requirementClass;
+      this.lorePath = "display-lore-layout.item-requirements." + messageKey;
    }
 
    public Class<? extends ItemRequirement> getClazz() {

@@ -10,6 +10,9 @@ import com.onyxshop.providers.requirements.items.quest.QuestManager;
 import com.onyxshop.providers.requirements.items.quest.QuestProvider;
 import org.bukkit.entity.Player;
 
+/**
+ * BeautyQuests integration; quest ids are numeric and completion is read from the quester data.
+ */
 public class BeatyQuestsIntegration implements QuestProvider {
    private QuestsAPI questsAPI;
 
@@ -50,9 +53,9 @@ public class BeatyQuestsIntegration implements QuestProvider {
    }
 
    @Override
-   public boolean isLoaded(String text) {
+   public boolean isLoaded(String questId) {
       try {
-         return this.questsAPI.getQuestsManager().getQuest(Integer.parseInt(text)) != null;
+         return this.questsAPI.getQuestsManager().getQuest(Integer.parseInt(questId)) != null;
       } catch (NumberFormatException exception) {
          return false;
       }

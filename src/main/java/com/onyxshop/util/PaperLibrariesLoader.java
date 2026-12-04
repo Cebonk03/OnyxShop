@@ -7,6 +7,12 @@ import org.eclipse.aether.artifact.DefaultArtifact;
 import org.eclipse.aether.graph.Dependency;
 import org.eclipse.aether.repository.RemoteRepository.Builder;
 
+/**
+ * Paper plugin loader that adds the PostgreSQL JDBC driver to the plugin
+ * classpath. The Maven Central mirror can be overridden through the
+ * {@code PAPER_DEFAULT_CENTRAL_REPOSITORY} environment variable or the
+ * {@code org.bukkit.plugin.java.LibraryLoader.centralURL} system property.
+ */
 public class PaperLibrariesLoader implements PluginLoader {
    public PaperLibrariesLoader() {
    }
@@ -19,15 +25,15 @@ public class PaperLibrariesLoader implements PluginLoader {
    }
 
    private String getDefaultMavenCentralMirror() {
-      String env = System.getenv("PAPER_DEFAULT_CENTRAL_REPOSITORY");
-      if (env == null) {
-         env = System.getProperty("org.bukkit.plugin.java.LibraryLoader.centralURL");
+      String mirrorUrl = System.getenv("PAPER_DEFAULT_CENTRAL_REPOSITORY");
+      if (mirrorUrl == null) {
+         mirrorUrl = System.getProperty("org.bukkit.plugin.java.LibraryLoader.centralURL");
       }
 
-      if (env == null) {
-         env = "https://maven-central.storage-download.googleapis.com/maven2";
+      if (mirrorUrl == null) {
+         mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2";
       }
 
-      return env;
+      return mirrorUrl;
    }
 }

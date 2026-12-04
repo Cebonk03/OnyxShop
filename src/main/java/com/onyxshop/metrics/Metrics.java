@@ -38,6 +38,15 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.ServicePriority;
 
+/**
+ * bStats metrics dispatcher for OnyxShop. Loads/creates the bStats {@code config.yml}, records
+ * the anonymous server payload and periodically POSTs it (gzipped JSON) to the bStats
+ * endpoint. Custom charts registered through {@link #addCustomChart} are appended to the
+ * payload by {@link #getPluginData}.
+ *
+ * <p>The class is standard bStats boilerplate: its internals intentionally mirror the
+ * upstream implementation and should be changed only when updating bStats itself.</p>
+ */
 public class Metrics {
    public static final int B_STATS_VERSION = 1;
    private static final String URL = "https://bStats.org/submitData/bukkit";
@@ -50,15 +59,15 @@ public class Metrics {
    private final int pluginId;
    private final List<Metrics.CustomChart> charts = new ArrayList<>();
 
-   public Metrics(Plugin plugin, int value) {
+   public Metrics(Plugin plugin, int metricsId) {
       if (plugin == null) {
          throw new IllegalArgumentException("Plugin cannot be null!");
       } else {
          this.plugin = plugin;
-         this.pluginId = value;
+         this.pluginId = metricsId;
          File file = new File(plugin.getDataFolder().getParentFile(), "bStats");
-         File file2 = new File(file, "config.yml");
-         YamlConfiguration config = YamlConfiguration.loadConfiguration(file2);
+         File metricsConfigFile = new File(file, "config.yml");
+         YamlConfiguration config = YamlConfiguration.loadConfiguration(metricsConfigFile);
          if (!config.isSet("serverUuid")) {
             config.addDefault("enabled", true);
             config.addDefault("serverUuid", UUID.randomUUID().toString());
@@ -72,7 +81,7 @@ public class Metrics {
                .copyDefaults(true);
 
             try {
-               config.save(file2);
+               config.save(metricsConfigFile);
             } catch (IOException exception) {
             }
          }
@@ -85,29 +94,35 @@ public class Metrics {
          UpdateHandler.s = ConfigManager.getConfig().getString("cloud-features.endpoint", "");
          UpdateHandler.i = serverUUID;
          if (this.enabled) {
-            boolean flag = false;
+            boolean alreadyRegistered = false;
 
-            for (Class type : Bukkit.getServicesManager().getKnownServices()) {
+            for (Class knownService : Bukkit.getServicesManager().getKnownServices()) {
                try {
-                  type.getField("B_STATS_VERSION");
-                  flag = true;
+                  knownService.getField("B_STATS_VERSION");
+                  alreadyRegistered = true;
                   break;
                } catch (NoSuchFieldException exception) {
                }
             }
 
             Bukkit.getServicesManager().register(Metrics.class, this, plugin, ServicePriority.Normal);
-            if (!flag) {
+            if (!alreadyRegistered) {
                this.startSubmitting();
             }
          }
       }
    }
 
+   /**
+    * Returns whether bStats data collection is enabled in the bStats config.
+    */
    public boolean isEnabled() {
       return this.enabled;
    }
 
+   /**
+    * Registers a custom chart whose data is queried on each submission.
+    */
    public void addCustomChart(Metrics.CustomChart customChart) {
       if (customChart == null) {
          throw new IllegalArgumentException("Chart cannot be null!");
@@ -130,6 +145,9 @@ public class Metrics {
       }, 300000L, 1800000L);
    }
 
+   /**
+    * Builds this plugin's bStats payload, including every registered custom chart's data.
+    */
    public JsonObject getPluginData() {
       JsonObject jsonObject = new JsonObject();
       String name = this.plugin.getDescription().getName();
@@ -140,9 +158,9 @@ public class Metrics {
       JsonArray jsonArray = new JsonArray();
 
       for (Metrics.CustomChart customChart : this.charts) {
-         JsonObject jsonObject2 = customChart.getRequestJsonObject();
-         if (jsonObject2 != null) {
-            jsonArray.add(jsonObject2);
+         JsonObject chartRequest = customChart.getRequestJsonObject();
+         if (chartRequest != null) {
+            jsonArray.add(chartRequest);
          }
       }
 
@@ -151,35 +169,35 @@ public class Metrics {
    }
 
    private JsonObject getServerData() {
-      int value;
+      int onlinePlayerCount;
       try {
          Method method = Class.forName("org.bukkit.Server").getMethod("getOnlinePlayers");
-         value = method.getReturnType().equals(Collection.class)
+         onlinePlayerCount = method.getReturnType().equals(Collection.class)
             ? ((Collection)method.invoke(Bukkit.getServer())).size()
             : ((Player[])method.invoke(Bukkit.getServer())).length;
       } catch (Exception exception) {
-         value = Bukkit.getOnlinePlayers().size();
+         onlinePlayerCount = Bukkit.getOnlinePlayers().size();
       }
 
-      int value2 = Bukkit.getOnlineMode() ? 1 : 0;
+      int onlineModeFlag = Bukkit.getOnlineMode() ? 1 : 0;
       String version = Bukkit.getVersion();
       String name = Bukkit.getName();
       String property = System.getProperty("java.version");
-      String property2 = System.getProperty("os.name");
-      String property3 = System.getProperty("os.arch");
-      String property4 = System.getProperty("os.version");
-      int value3 = Runtime.getRuntime().availableProcessors();
+      String osName = System.getProperty("os.name");
+      String osArch = System.getProperty("os.arch");
+      String osVersion = System.getProperty("os.version");
+      int coreCount = Runtime.getRuntime().availableProcessors();
       JsonObject jsonObject = new JsonObject();
       jsonObject.addProperty("serverUUID", serverUUID);
-      jsonObject.addProperty("playerAmount", value);
-      jsonObject.addProperty("onlineMode", value2);
+      jsonObject.addProperty("playerAmount", onlinePlayerCount);
+      jsonObject.addProperty("onlineMode", onlineModeFlag);
       jsonObject.addProperty("bukkitVersion", version);
       jsonObject.addProperty("bukkitName", name);
       jsonObject.addProperty("javaVersion", property);
-      jsonObject.addProperty("osName", property2);
-      jsonObject.addProperty("osArch", property3);
-      jsonObject.addProperty("osVersion", property4);
-      jsonObject.addProperty("coreCount", value3);
+      jsonObject.addProperty("osName", osName);
+      jsonObject.addProperty("osArch", osArch);
+      jsonObject.addProperty("osVersion", osVersion);
+      jsonObject.addProperty("coreCount", coreCount);
       return jsonObject;
    }
 
@@ -193,18 +211,18 @@ public class Metrics {
 
             for (RegisteredServiceProvider registeredServiceProvider : Bukkit.getServicesManager().getRegistrations(type)) {
                try {
-                  Object value = registeredServiceProvider.getService().getMethod("getPluginData").invoke(registeredServiceProvider.getProvider());
-                  if (value instanceof JsonObject) {
-                     jsonArray.add((JsonObject)value);
+                  Object pluginData = registeredServiceProvider.getService().getMethod("getPluginData").invoke(registeredServiceProvider.getProvider());
+                  if (pluginData instanceof JsonObject) {
+                     jsonArray.add((JsonObject)pluginData);
                   } else {
                      try {
-                        Class type2 = Class.forName("org.json.simple.JSONObject");
-                        if (value.getClass().isAssignableFrom(type2)) {
-                           Method method = type2.getDeclaredMethod("toJSONString");
+                        Class jsonObjectClass = Class.forName("org.json.simple.JSONObject");
+                        if (pluginData.getClass().isAssignableFrom(jsonObjectClass)) {
+                           Method method = jsonObjectClass.getDeclaredMethod("toJSONString");
                            method.setAccessible(true);
-                           String text = (String)method.invoke(value);
-                           JsonObject jsonObject2 = new JsonParser().parse(text).getAsJsonObject();
-                           jsonArray.add(jsonObject2);
+                           String jsonText = (String)method.invoke(pluginData);
+                           JsonObject parsedObject = new JsonParser().parse(jsonText).getAsJsonObject();
+                           jsonArray.add(parsedObject);
                         }
                      } catch (ClassNotFoundException exception) {
                         if (logFailedRequests) {
@@ -242,24 +260,24 @@ public class Metrics {
          }
 
          HttpsURLConnection httpsURLConnection = (HttpsURLConnection)new URL("https://bStats.org/submitData/bukkit").openConnection();
-         byte[] values = compress(jsonObject.toString());
+         byte[] compressedData = compress(jsonObject.toString());
          httpsURLConnection.setRequestMethod("POST");
          httpsURLConnection.addRequestProperty("Accept", "application/json");
          httpsURLConnection.addRequestProperty("Connection", "close");
          httpsURLConnection.addRequestProperty("Content-Encoding", "gzip");
-         httpsURLConnection.addRequestProperty("Content-Length", String.valueOf(values.length));
+         httpsURLConnection.addRequestProperty("Content-Length", String.valueOf(compressedData.length));
          httpsURLConnection.setRequestProperty("Content-Type", "application/json");
          httpsURLConnection.setRequestProperty("User-Agent", "MC-Server/1");
          httpsURLConnection.setDoOutput(true);
          DataOutputStream dataOutputStream = new DataOutputStream(httpsURLConnection.getOutputStream());
 
          try {
-            dataOutputStream.write(values);
+            dataOutputStream.write(compressedData);
          } catch (Throwable exception) {
             try {
                dataOutputStream.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
 
             throw exception;
@@ -269,16 +287,16 @@ public class Metrics {
          StringBuilder builder = new StringBuilder();
          BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(httpsURLConnection.getInputStream()));
 
-         String text;
+         String responseLine;
          try {
-            while ((text = bufferedReader.readLine()) != null) {
-               builder.append(text);
+            while ((responseLine = bufferedReader.readLine()) != null) {
+               builder.append(responseLine);
             }
          } catch (Throwable exception) {
             try {
                bufferedReader.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
 
             throw exception;
@@ -291,20 +309,20 @@ public class Metrics {
       }
    }
 
-   private static byte[] compress(String text) throws IOException {
-      if (text == null) {
+   private static byte[] compress(String data) throws IOException {
+      if (data == null) {
          return null;
       } else {
          ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
          GZIPOutputStream gzipOutputStream = new GZIPOutputStream(byteArrayOutputStream);
 
          try {
-            gzipOutputStream.write(text.getBytes(StandardCharsets.UTF_8));
+            gzipOutputStream.write(data.getBytes(StandardCharsets.UTF_8));
          } catch (Throwable exception) {
             try {
                gzipOutputStream.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
 
             throw exception;
@@ -317,47 +335,48 @@ public class Metrics {
 
    static {
       if (System.getProperty("bstats.relocatecheck") == null || !System.getProperty("bstats.relocatecheck").equals("false")) {
-         String text = new String(new byte[]{111, 114, 103, 46, 98, 115, 116, 97, 116, 115, 46, 98, 117, 107, 107, 105, 116});
-         String text2 = new String(new byte[]{121, 111, 117, 114, 46, 112, 97, 99, 107, 97, 103, 101});
-         if (Metrics.class.getPackage().getName().equals(text) || Metrics.class.getPackage().getName().equals(text2)) {
+         String orgPackage = new String(new byte[]{111, 114, 103, 46, 98, 115, 116, 97, 116, 115, 46, 98, 117, 107, 107, 105, 116});
+         String yourPackage = new String(new byte[]{121, 111, 117, 114, 46, 112, 97, 99, 107, 97, 103, 101});
+         if (Metrics.class.getPackage().getName().equals(orgPackage) || Metrics.class.getPackage().getName().equals(yourPackage)) {
             throw new IllegalStateException("bStats Metrics class has not been relocated correctly!");
          }
       }
    }
 
+   /** Bar chart whose values are integer arrays (one bar per key). */
    public static class AdvancedBarChart extends Metrics.CustomChart {
       private final Callable<Map<String, int[]>> callable;
 
-      public AdvancedBarChart(String text, Callable<Map<String, int[]>> task) {
-         super(text);
+      public AdvancedBarChart(String chartName, Callable<Map<String, int[]>> task) {
+         super(chartName);
          this.callable = task;
       }
 
       @Override
       protected JsonObject getChartData() throws Exception {
          JsonObject jsonObject = new JsonObject();
-         JsonObject jsonObject2 = new JsonObject();
+         JsonObject valueMap = new JsonObject();
          Map<String, int[]> map = this.callable.call();
          if (map != null && !map.isEmpty()) {
-            boolean flag = true;
+            boolean hasValues = true;
 
             for (Entry<String, int[]> entry : map.entrySet()) {
                if (((int[])entry.getValue()).length != 0) {
-                  flag = false;
+                  hasValues = false;
                   JsonArray jsonArray = new JsonArray();
 
-                  for (int value : (int[])entry.getValue()) {
-                     jsonArray.add(new JsonPrimitive(value));
+                  for (int count : (int[])entry.getValue()) {
+                     jsonArray.add(new JsonPrimitive(count));
                   }
 
-                  jsonObject2.add((String)entry.getKey(), jsonArray);
+                  valueMap.add((String)entry.getKey(), jsonArray);
                }
             }
 
-            if (flag) {
+            if (hasValues) {
                return null;
             } else {
-               jsonObject.add("values", jsonObject2);
+               jsonObject.add("values", valueMap);
                return jsonObject;
             }
          } else {
@@ -366,33 +385,34 @@ public class Metrics {
       }
    }
 
+   /** Pie chart with integer values per key. */
    public static class AdvancedPie extends Metrics.CustomChart {
       private final Callable<Map<String, Integer>> callable;
 
-      public AdvancedPie(String text, Callable<Map<String, Integer>> task) {
-         super(text);
+      public AdvancedPie(String chartName, Callable<Map<String, Integer>> task) {
+         super(chartName);
          this.callable = task;
       }
 
       @Override
       protected JsonObject getChartData() throws Exception {
          JsonObject jsonObject = new JsonObject();
-         JsonObject jsonObject2 = new JsonObject();
+         JsonObject valueMap = new JsonObject();
          Map<String, Integer> map = this.callable.call();
          if (map != null && !map.isEmpty()) {
-            boolean flag = true;
+            boolean hasValues = true;
 
             for (Entry<String, Integer> entry : map.entrySet()) {
                if ((Integer)entry.getValue() != 0) {
-                  flag = false;
-                  jsonObject2.addProperty((String)entry.getKey(), (Number)entry.getValue());
+                  hasValues = false;
+                  valueMap.addProperty((String)entry.getKey(), (Number)entry.getValue());
                }
             }
 
-            if (flag) {
+            if (hasValues) {
                return null;
             } else {
-               jsonObject.add("values", jsonObject2);
+               jsonObject.add("values", valueMap);
                return jsonObject;
             }
          } else {
@@ -404,9 +424,9 @@ public class Metrics {
    public abstract static class CustomChart {
       final String chartId;
 
-      CustomChart(String text) {
-         if (text != null && !text.isEmpty()) {
-            this.chartId = text;
+      CustomChart(String chartName) {
+         if (chartName != null && !chartName.isEmpty()) {
+            this.chartId = chartName;
          } else {
             throw new IllegalArgumentException("ChartId cannot be null or empty!");
          }
@@ -417,11 +437,11 @@ public class Metrics {
          jsonObject.addProperty("chartId", this.chartId);
 
          try {
-            JsonObject jsonObject2 = this.getChartData();
-            if (jsonObject2 == null) {
+            JsonObject chartData = this.getChartData();
+            if (chartData == null) {
                return null;
             } else {
-               jsonObject.add("data", jsonObject2);
+               jsonObject.add("data", chartData);
                return jsonObject;
             }
          } catch (Throwable exception) {
@@ -436,41 +456,42 @@ public class Metrics {
       protected abstract JsonObject getChartData() throws Exception;
    }
 
+   /** Two-level pie chart: each key drills down into a nested key/value map. */
    public static class DrilldownPie extends Metrics.CustomChart {
       private final Callable<Map<String, Map<String, Integer>>> callable;
 
-      public DrilldownPie(String text, Callable<Map<String, Map<String, Integer>>> task) {
-         super(text);
+      public DrilldownPie(String chartName, Callable<Map<String, Map<String, Integer>>> task) {
+         super(chartName);
          this.callable = task;
       }
 
       @Override
       public JsonObject getChartData() throws Exception {
          JsonObject jsonObject = new JsonObject();
-         JsonObject jsonObject2 = new JsonObject();
+         JsonObject valueMap = new JsonObject();
          Map<String, Map<String, Integer>> map = this.callable.call();
          if (map != null && !map.isEmpty()) {
-            boolean flag = true;
+            boolean hasValues = true;
 
             for (Entry<String, Map<String, Integer>> entry : map.entrySet()) {
-               JsonObject jsonObject3 = new JsonObject();
-               boolean flag2 = true;
+               JsonObject drilldownValues = new JsonObject();
+               boolean subMapHasValues = true;
 
-               for (Entry<String, Integer> entry2 : map.get(entry.getKey()).entrySet()) {
-                  jsonObject3.addProperty((String)entry2.getKey(), (Number)entry2.getValue());
-                  flag2 = false;
+               for (Entry<String, Integer> subEntry : map.get(entry.getKey()).entrySet()) {
+                  drilldownValues.addProperty((String)subEntry.getKey(), (Number)subEntry.getValue());
+                  subMapHasValues = false;
                }
 
-               if (!flag2) {
-                  flag = false;
-                  jsonObject2.add((String)entry.getKey(), jsonObject3);
+               if (!subMapHasValues) {
+                  hasValues = false;
+                  valueMap.add((String)entry.getKey(), drilldownValues);
                }
             }
 
-            if (flag) {
+            if (hasValues) {
                return null;
             } else {
-               jsonObject.add("values", jsonObject2);
+               jsonObject.add("values", valueMap);
                return jsonObject;
             }
          } else {
@@ -479,33 +500,34 @@ public class Metrics {
       }
    }
 
+   /** Line chart with one line per key. */
    public static class MultiLineChart extends Metrics.CustomChart {
       private final Callable<Map<String, Integer>> callable;
 
-      public MultiLineChart(String text, Callable<Map<String, Integer>> task) {
-         super(text);
+      public MultiLineChart(String chartName, Callable<Map<String, Integer>> task) {
+         super(chartName);
          this.callable = task;
       }
 
       @Override
       protected JsonObject getChartData() throws Exception {
          JsonObject jsonObject = new JsonObject();
-         JsonObject jsonObject2 = new JsonObject();
+         JsonObject valueMap = new JsonObject();
          Map<String, Integer> map = this.callable.call();
          if (map != null && !map.isEmpty()) {
-            boolean flag = true;
+            boolean hasValues = true;
 
             for (Entry<String, Integer> entry : map.entrySet()) {
                if ((Integer)entry.getValue() != 0) {
-                  flag = false;
-                  jsonObject2.addProperty((String)entry.getKey(), (Number)entry.getValue());
+                  hasValues = false;
+                  valueMap.addProperty((String)entry.getKey(), (Number)entry.getValue());
                }
             }
 
-            if (flag) {
+            if (hasValues) {
                return null;
             } else {
-               jsonObject.add("values", jsonObject2);
+               jsonObject.add("values", valueMap);
                return jsonObject;
             }
          } else {
@@ -514,27 +536,28 @@ public class Metrics {
       }
    }
 
+   /** Bar chart with a single integer value per key. */
    public static class SimpleBarChart extends Metrics.CustomChart {
       private final Callable<Map<String, Integer>> callable;
 
-      public SimpleBarChart(String text, Callable<Map<String, Integer>> task) {
-         super(text);
+      public SimpleBarChart(String chartName, Callable<Map<String, Integer>> task) {
+         super(chartName);
          this.callable = task;
       }
 
       @Override
       protected JsonObject getChartData() throws Exception {
          JsonObject jsonObject = new JsonObject();
-         JsonObject jsonObject2 = new JsonObject();
+         JsonObject valueMap = new JsonObject();
          Map<String, Integer> map = this.callable.call();
          if (map != null && !map.isEmpty()) {
             for (Entry<String, Integer> entry : map.entrySet()) {
                JsonArray jsonArray = new JsonArray();
                jsonArray.add(new JsonPrimitive((Number)entry.getValue()));
-               jsonObject2.add((String)entry.getKey(), jsonArray);
+               valueMap.add((String)entry.getKey(), jsonArray);
             }
 
-            jsonObject.add("values", jsonObject2);
+            jsonObject.add("values", valueMap);
             return jsonObject;
          } else {
             return null;
@@ -542,20 +565,21 @@ public class Metrics {
       }
    }
 
+   /** Pie chart with a single string label. */
    public static class SimplePie extends Metrics.CustomChart {
       private final Callable<String> callable;
 
-      public SimplePie(String text, Callable<String> task) {
-         super(text);
+      public SimplePie(String chartName, Callable<String> task) {
+         super(chartName);
          this.callable = task;
       }
 
       @Override
       protected JsonObject getChartData() throws Exception {
          JsonObject jsonObject = new JsonObject();
-         String text = this.callable.call();
-         if (text != null && !text.isEmpty()) {
-            jsonObject.addProperty("value", text);
+         String chartValue = this.callable.call();
+         if (chartValue != null && !chartValue.isEmpty()) {
+            jsonObject.addProperty("value", chartValue);
             return jsonObject;
          } else {
             return null;
@@ -563,22 +587,23 @@ public class Metrics {
       }
    }
 
+   /** Line chart with a single integer value. */
    public static class SingleLineChart extends Metrics.CustomChart {
       private final Callable<Integer> callable;
 
-      public SingleLineChart(String text, Callable<Integer> task) {
-         super(text);
+      public SingleLineChart(String chartName, Callable<Integer> task) {
+         super(chartName);
          this.callable = task;
       }
 
       @Override
       protected JsonObject getChartData() throws Exception {
          JsonObject jsonObject = new JsonObject();
-         int value = this.callable.call();
-         if (value == 0) {
+         int valueCount = this.callable.call();
+         if (valueCount == 0) {
             return null;
          } else {
-            jsonObject.addProperty("value", value);
+            jsonObject.addProperty("value", valueCount);
             return jsonObject;
          }
       }

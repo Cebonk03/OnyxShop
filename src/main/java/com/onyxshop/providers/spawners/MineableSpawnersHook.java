@@ -14,6 +14,12 @@ import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Spawner provider bridging the MineableSpawners plugin.
+ *
+ * Spawner items carry an {@code ms_mob} NBT tag identifying the entity type. All
+ * item access happens on the server thread.
+ */
 public class MineableSpawnersHook implements SpawnerProvider {
    public MineableSpawnersHook() {
    }
@@ -43,10 +49,10 @@ public class MineableSpawnersHook implements SpawnerProvider {
    }
 
    @Override
-   public boolean isShopSpawner(ItemStack itemStack, ItemStack itemStack2, List<String> shopIds) {
-      List tags = NBTMaps.getTags(false, "ms_mob", "display::Lore", "display::Name");
-      tags.addAll(shopIds);
-      return OnyxShop.getInstance().isSimilar(itemStack, itemStack2, tags);
+   public boolean isShopSpawner(ItemStack candidateItem, ItemStack shopSpawnerItem, List<String> ignoredTags) {
+      List tagsToIgnore = NBTMaps.getTags(false, "ms_mob", "display::Lore", "display::Name");
+      tagsToIgnore.addAll(ignoredTags);
+      return OnyxShop.getInstance().isSimilar(candidateItem, shopSpawnerItem, tagsToIgnore);
    }
 
    @Override

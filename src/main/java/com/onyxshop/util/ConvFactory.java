@@ -20,6 +20,15 @@ import org.bukkit.conversations.Prompt;
 import org.bukkit.conversations.StringPrompt;
 import org.bukkit.entity.Player;
 
+/**
+ * Chat-conversation input for the in-game item editor. Each prompt asks for one
+ * text value (name, lore line, command, NBT/component data, stock frequency) and
+ * writes it back through {@link ConfigManager} when the conversation completes
+ * gracefully.
+ *
+ * <p>Conversations are Bukkit-managed and start on the caller thread; the
+ * abandoned listener persists changes and reopens the conclusion screen.</p>
+ */
 public class ConvFactory {
    private ConversationFactory factory;
    private Conversation conv;
@@ -28,8 +37,8 @@ public class ConvFactory {
          return Lang.NAME_PROMPT_TEXT.get().getLegacy();
       }
 
-      public Prompt acceptInput(ConversationContext conversationContext, String text) {
-         conversationContext.setSessionData(conversationContext.getSessionData("option"), text);
+      public Prompt acceptInput(ConversationContext conversationContext, String inputText) {
+         conversationContext.setSessionData(conversationContext.getSessionData("option"), inputText);
          return Prompt.END_OF_CONVERSATION;
       }
    };
@@ -38,8 +47,8 @@ public class ConvFactory {
          return Lang.LORE_PROMPT_TEXT.get().getLegacy();
       }
 
-      public Prompt acceptInput(ConversationContext conversationContext, String text) {
-         conversationContext.setSessionData(conversationContext.getSessionData("option"), text);
+      public Prompt acceptInput(ConversationContext conversationContext, String inputText) {
+         conversationContext.setSessionData(conversationContext.getSessionData("option"), inputText);
          return Prompt.END_OF_CONVERSATION;
       }
    };
@@ -57,8 +66,8 @@ public class ConvFactory {
          return Lang.COMMAND_PROMPT_TEXT.get().getLegacy();
       }
 
-      public Prompt acceptInput(ConversationContext conversationContext, String text) {
-         conversationContext.setSessionData(conversationContext.getSessionData("option"), text);
+      public Prompt acceptInput(ConversationContext conversationContext, String inputText) {
+         conversationContext.setSessionData(conversationContext.getSessionData("option"), inputText);
          return Prompt.END_OF_CONVERSATION;
       }
    };
@@ -67,8 +76,8 @@ public class ConvFactory {
          return Lang.NBTDATA_PROMPT_TEXT.get().getLegacy();
       }
 
-      public Prompt acceptInput(ConversationContext conversationContext, String text) {
-         conversationContext.setSessionData(conversationContext.getSessionData("option"), text);
+      public Prompt acceptInput(ConversationContext conversationContext, String inputText) {
+         conversationContext.setSessionData(conversationContext.getSessionData("option"), inputText);
          return Prompt.END_OF_CONVERSATION;
       }
    };
@@ -77,8 +86,8 @@ public class ConvFactory {
          return Lang.RESTOCK_FREQUENCY_PROMPT_TEXT.get().getLegacy();
       }
 
-      public Prompt acceptInput(ConversationContext conversationContext, String text) {
-         conversationContext.setSessionData(conversationContext.getSessionData("option"), text);
+      public Prompt acceptInput(ConversationContext conversationContext, String inputText) {
+         conversationContext.setSessionData(conversationContext.getSessionData("option"), inputText);
          return Prompt.END_OF_CONVERSATION;
       }
    };
@@ -86,7 +95,7 @@ public class ConvFactory {
    public ConvFactory() {
    }
 
-   public void startConversation(Player player, ItemEditor.Option option, ItemEditor.Action action, String playerName, int value) {
+   public void startConversation(Player player, ItemEditor.Option option, ItemEditor.Action action, String itemPath, int index) {
       this.factory = new ConversationFactory(OnyxShop.getInstance());
       switch (option) {
          case DISPLAYNAME:
@@ -110,7 +119,7 @@ public class ConvFactory {
                .withTimeout(60)
                .withPrefix(new ConvFactory.ConvPrefix())
                .buildConversation(player);
-            this.conv.getContext().setSessionData("index", value);
+            this.conv.getContext().setSessionData("index", index);
             break;
          case BUY_COMMANDS:
          case SELL_COMMANDS:
@@ -122,7 +131,7 @@ public class ConvFactory {
                .withTimeout(60)
                .withPrefix(new ConvFactory.ConvPrefix())
                .buildConversation(player);
-            this.conv.getContext().setSessionData("index", value);
+            this.conv.getContext().setSessionData("index", index);
             break;
          case NBTDATA:
          case COMPONENTS:
@@ -149,10 +158,11 @@ public class ConvFactory {
 
       this.conv.getContext().setSessionData("option", option);
       this.conv.getContext().setSessionData("action", action);
-      this.conv.getContext().setSessionData("itemPath", playerName);
+      this.conv.getContext().setSessionData("itemPath", itemPath);
       this.conv.begin();
    }
 
+   /** Persists the conversation answer and reopens the conclusion screen. */
    class ConvAbandon implements ConversationAbandonedListener {
       ConvAbandon() {
       }
@@ -163,83 +173,84 @@ public class ConvFactory {
             ItemEditor.Option option = (ItemEditor.Option)event.getContext().getSessionData("option");
             ItemEditor.Action action = (ItemEditor.Action)event.getContext().getSessionData("action");
             String[] itemIds = ((String)event.getContext().getSessionData("itemPath")).split("\\.");
-            String text = itemIds[0];
-            String text2 = itemIds[1] + "." + itemIds[2] + "." + itemIds[3];
+            String shopName = itemIds[0];
+            String sectionPath = itemIds[1] + "." + itemIds[2] + "." + itemIds[3];
             switch (option) {
                case DISPLAYNAME:
                case NAME:
-                  ConfigManager.getShop(text).set("pages." + text2 + "." + option.getKey(), event.getContext().getSessionData(option));
+                  ConfigManager.getShop(shopName).set("pages." + sectionPath + "." + option.getKey(), event.getContext().getSessionData(option));
                   break;
                case LORE:
                case DISPLAYLORE:
                case BUY_COMMANDS:
                case SELL_COMMANDS:
-                  List stringList = ConfigManager.getShop(text).getStringList("pages." + text2 + "." + option.getKey());
-                  String text3 = String.valueOf(event.getContext().getSessionData(option));
+                  List entryList = ConfigManager.getShop(shopName).getStringList("pages." + sectionPath + "." + option.getKey());
+                  String inputValue = String.valueOf(event.getContext().getSessionData(option));
                   if (action == ItemEditor.Action.ADD) {
-                     stringList.add(text3);
+                     entryList.add(inputValue);
                   } else if (action == ItemEditor.Action.EDIT) {
-                     Integer value = (Integer)event.getContext().getSessionData("index");
-                     if (value != null && value != -1) {
-                        stringList.set(value, text3);
+                     Integer editIndex = (Integer)event.getContext().getSessionData("index");
+                     if (editIndex != null && editIndex != -1) {
+                        entryList.set(editIndex, inputValue);
                      } else {
-                        stringList.clear();
-                        stringList.add(text3);
+                        entryList.clear();
+                        entryList.add(inputValue);
                      }
                   }
 
-                  ConfigManager.getShop(text).set("pages." + text2 + "." + option.getKey(), stringList);
+                  ConfigManager.getShop(shopName).set("pages." + sectionPath + "." + option.getKey(), entryList);
                   break;
                case NBTDATA:
                case COMPONENTS:
-                  ConfigManager.getShop(text).set("pages." + text2 + "." + option.getKey(), event.getContext().getSessionData(option));
+                  ConfigManager.getShop(shopName).set("pages." + sectionPath + "." + option.getKey(), event.getContext().getSessionData(option));
                   break;
                case GLOBAL_STOCK_FREQUENCY:
                case PLAYER_STOCK_FREQUENCY:
-                  String text4 = (String)event.getContext().getSessionData(option);
+                  String cronExpression = (String)event.getContext().getSessionData(option);
 
                   try {
-                     LinkedList shopIds = OnyxShop.getInstance().getScheduleManager().validate(text4);
-                     if (shopIds.isEmpty()) {
+                     LinkedList scheduleDates = OnyxShop.getInstance().getScheduleManager().validate(cronExpression);
+                     if (scheduleDates.isEmpty()) {
                         SendMessage.warnMessage(player, "Invalid cron expression, this schedule will not fire again.");
-                        ConvFactory.this.startConversation(player, option, action, text + "." + text2, -1);
+                        ConvFactory.this.startConversation(player, option, action, shopName + "." + sectionPath, -1);
                         return;
                      }
 
                      StringBuilder builder = new StringBuilder();
 
-                     for (int size = 0; size < shopIds.size(); size++) {
+                     for (int size = 0; size < scheduleDates.size(); size++) {
                         builder.append(
                            ChatColor.GRAY
                               + "-"
                               + ChatColor.GREEN
                               + " "
-                              + TimeUtils.getDateTime(((Date)shopIds.get(size)).getTime())
-                              + (size != shopIds.size() ? "\n" : "")
+                              + TimeUtils.getDateTime(((Date)scheduleDates.get(size)).getTime())
+                              + (size != scheduleDates.size() ? "\n" : "")
                         );
                      }
 
                      SendMessage.infoMessage(player, ChatColor.GREEN + "Loaded cron job with following schedule dates loaded(up to 5):\n" + builder.toString());
-                     ConfigManager.getShop(text).set("pages." + text2 + "." + option.getKey(), text4);
+                     ConfigManager.getShop(shopName).set("pages." + sectionPath + "." + option.getKey(), cronExpression);
                   } catch (RuntimeException exception) {
                      SendMessage.warnMessage(
                         player, ChatColor.RED + "Invalid cron expression format with reason(See console for more details): " + exception.getMessage()
                      );
                      SendMessage.warnMessage(ChatColor.RED + "Invalid cron expression format specified while executing command");
                      exception.printStackTrace();
-                     ConvFactory.this.startConversation(player, option, action, text + "." + text2, -1);
+                     ConvFactory.this.startConversation(player, option, action, shopName + "." + sectionPath, -1);
                      return;
                   }
             }
 
-            ConfigManager.saveShop(text);
-            new ConclusionScreen(player, OnyxShop.getInstance().getShopItem(text, text2), option, action, null);
+            ConfigManager.saveShop(shopName);
+            new ConclusionScreen(player, OnyxShop.getInstance().getShopItem(shopName, sectionPath), option, action, null);
          } else {
             SendMessage.chatToPlayer(player, Lang.EXITED_CONVERSATION.get());
          }
       }
    }
 
+   /** Prefixes conversation prompts with the configured shop prefix. */
    private static class ConvPrefix implements ConversationPrefix {
       private ConvPrefix() {
       }

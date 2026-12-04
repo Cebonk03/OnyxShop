@@ -2,6 +2,11 @@ package com.onyxshop.util;
 
 import com.onyxshop.util.serializer.SerializerType;
 
+/**
+ * Base item type: delegates name, prefix, and serializer to its
+ * {@link ItemProviderType}. Equality matches either the same provider instance
+ * or another item type backed by it.
+ */
 public class ItemType {
    public final ItemProviderType providerType;
 
@@ -22,13 +27,13 @@ public class ItemType {
    }
 
    @Override
-   public boolean equals(Object value) {
-      if (this == value) {
+   public boolean equals(Object other) {
+      if (this == other) {
          return true;
-      } else if (value instanceof ItemProviderType) {
-         return value == this.providerType;
-      } else if (value instanceof ItemType) {
-         ItemType itemType = (ItemType)value;
+      } else if (other instanceof ItemProviderType) {
+         return other == this.providerType;
+      } else if (other instanceof ItemType) {
+         ItemType itemType = (ItemType)other;
          return itemType.providerType == this.providerType;
       } else {
          return false;

@@ -18,6 +18,13 @@ import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.plugin.RegisteredServiceProvider;
 
+/**
+ * Economy provider bridging the VaultUnlocked (v2) economy service.
+ *
+ * Detects multi-currency support at setup time; when enabled, balances are
+ * scoped to the configured currency and the player's world. Currency strings come
+ * from {@code currency-formats.vaultunlocked[:currency]}.
+ */
 public class VaultUnlockedEconomy implements EconomyProvider {
    private static final String PLUGIN = OnyxShop.getInstance().getName();
    private static boolean MULTI_CURRENCY = false;
@@ -30,8 +37,8 @@ public class VaultUnlockedEconomy implements EconomyProvider {
    private boolean wait = false;
    private PriceFormatter.Format priceFormat;
 
-   public VaultUnlockedEconomy(String text) {
-      this.currency = text;
+   public VaultUnlockedEconomy(String currencyId) {
+      this.currency = currencyId;
    }
 
    @Override
@@ -93,25 +100,25 @@ public class VaultUnlockedEconomy implements EconomyProvider {
    }
 
    private void registerCurrency() throws EconomyLoadException {
-      String text;
+      String currencyKey;
       if (this.currency != null && !this.currency.isEmpty()) {
-         text = this.currency;
+         currencyKey = this.currency;
          if (!this.economy.hasCurrency(this.currency)) {
             throw new EconomyLoadException("Failed to register a " + this.economy.getName() + " currency named as '" + this.currency + "' thru VaultUnlocked");
          }
 
          SendMessage.infoMessage("Successfully registered currency '" + this.currency + "' from " + this.economy.getName() + " thru VaultUnlocked");
       } else {
-         text = this.economy.getDefaultCurrency(PLUGIN);
-         if (!this.economy.hasCurrency(text)) {
+         currencyKey = this.economy.getDefaultCurrency(PLUGIN);
+         if (!this.economy.hasCurrency(currencyKey)) {
             throw new EconomyLoadException("Failed to find default currency from " + this.economy.getName() + " thru VaultUnlocked");
          }
 
-         SendMessage.infoMessage("Successfully hooked into " + this.economy.getName() + " thru VaultUnlocked and using default currency: " + text);
-         this.currency = text;
+         SendMessage.infoMessage("Successfully hooked into " + this.economy.getName() + " thru VaultUnlocked and using default currency: " + currencyKey);
+         this.currency = currencyKey;
       }
 
-      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.vaultunlocked:" + text);
+      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.vaultunlocked:" + currencyKey);
       if (!ConfigManager.getConfig().contains(pathIgnoreCase)) {
          pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.vaultunlocked");
       }
@@ -212,38 +219,38 @@ public class VaultUnlockedEconomy implements EconomyProvider {
       this.friendly = PlaceholderAPIHook.translate(null, this.friendly);
    }
 
-   private void formatSingular(String text) {
-      String text2 = this.currency != null && !this.currency.isEmpty() && !this.currency.equals(this.economy.getDefaultCurrency(PLUGIN))
+   private void formatSingular(String configPath) {
+      String defaultName = this.currency != null && !this.currency.isEmpty() && !this.currency.equals(this.economy.getDefaultCurrency(PLUGIN))
          ? this.currency
          : this.economy.defaultCurrencyNameSingular(PLUGIN);
-      String text3 = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".singular", text2));
-      if (this.isSymbol(text3)) {
-         this.singular = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", text3).getLegacy();
+      String currencyName = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".singular", defaultName));
+      if (this.isSymbol(currencyName)) {
+         this.singular = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", currencyName).getLegacy();
       } else {
-         this.singular = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", text3).getLegacy();
+         this.singular = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", currencyName).getLegacy();
       }
    }
 
-   private void formatPlural(String text) {
-      String text2 = this.currency != null && !this.currency.isEmpty() && !this.currency.equals(this.economy.getDefaultCurrency(PLUGIN))
+   private void formatPlural(String configPath) {
+      String defaultName = this.currency != null && !this.currency.isEmpty() && !this.currency.equals(this.economy.getDefaultCurrency(PLUGIN))
          ? this.currency
          : this.economy.defaultCurrencyNamePlural(PLUGIN);
-      String text3 = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".plural", text2));
-      if (this.isSymbol(text3)) {
-         this.plural = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", text3).getLegacy();
+      String currencyName = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".plural", defaultName));
+      if (this.isSymbol(currencyName)) {
+         this.plural = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", currencyName).getLegacy();
       } else {
-         this.plural = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", text3).getLegacy();
+         this.plural = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", currencyName).getLegacy();
       }
    }
 
-   private void formatFriendly(String text) {
-      String text2 = this.currency != null && !this.currency.isEmpty() && !this.currency.equals(this.economy.getDefaultCurrency(PLUGIN))
+   private void formatFriendly(String configPath) {
+      String defaultName = this.currency != null && !this.currency.isEmpty() && !this.currency.equals(this.economy.getDefaultCurrency(PLUGIN))
          ? this.currency
          : this.economy.defaultCurrencyNamePlural(PLUGIN);
-      this.friendly = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".friendly", text2));
+      this.friendly = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".friendly", defaultName));
    }
 
-   private boolean isSymbol(String text) {
-      return text.chars().count() == 1L;
+   private boolean isSymbol(String currencyName) {
+      return currencyName.chars().count() == 1L;
    }
 }

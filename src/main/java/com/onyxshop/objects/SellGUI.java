@@ -34,6 +34,11 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BlockStateMeta;
 
+/**
+* The sell GUI, which lets a player place items into an inventory and sell everything at once.
+* The click handler drains the inventory, matches each stack against the shop, and feeds the
+* resulting transaction through the normal payout pipeline.
+*/
 public class SellGUI extends ShopInventory {
    private Inventory inv;
    private final OnyxShop plugin = OnyxShop.getInstance();
@@ -50,7 +55,7 @@ public class SellGUI extends ShopInventory {
       // boundary. A raw six-row bound would let a static item land under the navbar row.
       this.loadStaticItems(inventorySize - (this.plugin.navBar.isEnableSellGUINav() ? 9 : 0));
       this.inv = this.plugin.getMetaUtils().createInventory(this, inventorySize, TitleManager.get(TitleManager.Menu.SELL_GUI, player));
-      staticItems.forEach((key, value) -> this.inv.setItem(key, value.getItem(player)));
+      staticItems.forEach((slot, staticItem) -> this.inv.setItem(slot, staticItem.getItem(player)));
       this.plugin.navBar.addSellGUINavBar(this.inv, player);
       player.openInventory(this.inv);
    }
@@ -83,79 +88,79 @@ public class SellGUI extends ShopInventory {
       boolean paid = false;
       try {
       Transaction.Result result = Transaction.Result.SUCCESS;
-      HashMap<Integer, SmartStack> map = new HashMap<>();
-      HashMap<ShopItem, Sold> map2 = new HashMap<>();
-      int value = 0;
+      HashMap<Integer, SmartStack> removedSlots = new HashMap<>();
+      HashMap<ShopItem, Sold> soldItems = new HashMap<>();
+      int totalAmount = 0;
 
-      for (int size2 = 0; size2 <= this.getInventorySize() - (this.plugin.navBar.isEnableSellGUINav() ? 10 : 1); size2++) {
-         if (!staticItems.containsKey(size2)) {
-            ItemStack itemStack = this.inv.getItem(size2);
+      for (int slotIndex = 0; slotIndex <= this.getInventorySize() - (this.plugin.navBar.isEnableSellGUINav() ? 10 : 1); slotIndex++) {
+         if (!staticItems.containsKey(slotIndex)) {
+            ItemStack itemStack = this.inv.getItem(slotIndex);
             if (itemStack != null && itemStack.getType() != Material.AIR) {
                ShopItem shopItem = this.plugin.createItem.matchShopItem(itemStack, player, "sellgui");
                if (shopItem != null && shopItem.isSellAble()) {
                   int amount = itemStack.getAmount();
-                  if (shopItem.isMaxSell(map2.getOrDefault(shopItem, new Sold()).getAmount() + amount)) {
-                     if (map2.getOrDefault(shopItem, new Sold()).getAmount() >= shopItem.getMaxSell()) {
+                  if (shopItem.isMaxSell(soldItems.getOrDefault(shopItem, new Sold()).getAmount() + amount)) {
+                     if (soldItems.getOrDefault(shopItem, new Sold()).getAmount() >= shopItem.getMaxSell()) {
                         continue;
                      }
 
-                     amount = shopItem.getMaxSell() - map2.getOrDefault(shopItem, new Sold()).getAmount();
+                     amount = shopItem.getMaxSell() - soldItems.getOrDefault(shopItem, new Sold()).getAmount();
                   }
 
                   if (shopItem.getLimitedSellMode() != 0 && this.plugin.sellLimits) {
                      int itemLimit = this.plugin.getLimitedSellProvider().getItemLimit(shopItem, player.getUniqueId(), true);
-                     amount = Math.min(amount, itemLimit - map2.getOrDefault(shopItem, new Sold()).getAmount());
+                     amount = Math.min(amount, itemLimit - soldItems.getOrDefault(shopItem, new Sold()).getAmount());
                      if (amount <= 0) {
                         continue;
                      }
                   }
 
-                  Sold sold = map2.computeIfAbsent(shopItem, key -> new Sold());
+                  Sold sold = soldItems.computeIfAbsent(shopItem, key -> new Sold());
                   sold.addValues(amount, this.getPrices(shopItem, player, itemStack, amount, sold.getAmount()));
-                  value += amount;
-                  ItemStack itemStack2 = new ItemStack(itemStack);
-                  itemStack2.setAmount(itemStack.getAmount() - amount);
+                  totalAmount += amount;
+                  ItemStack remainingStack = new ItemStack(itemStack);
+                  remainingStack.setAmount(itemStack.getAmount() - amount);
                   if (!shopItem.isSellCommand() || shopItem.isRequireItem()) {
-                     map.put(size2, new SmartStack(itemStack2));
-                     sold.addIndex(size2);
+                     removedSlots.put(slotIndex, new SmartStack(remainingStack));
+                     sold.addIndex(slotIndex);
                   }
                } else if (this.plugin.sellShulkers && XMaterial.isShulker(itemStack.getType())) {
-                  Integer value2 = this.sellShulker(map2, map, player, itemStack, "sellgui", size2);
-                  if (value2 != null) {
-                     value += value2;
+                  Integer shulkerAmount = this.sellShulker(soldItems, removedSlots, player, itemStack, "sellgui", slotIndex);
+                  if (shulkerAmount != null) {
+                     totalAmount += shulkerAmount;
                   }
                }
             }
          }
       }
 
-      for (Entry<ShopItem, Sold> entry : new HashSet<>(map2.entrySet())) {
+      for (Entry<ShopItem, Sold> entry : new HashSet<>(soldItems.entrySet())) {
          if (((ShopItem)entry.getKey()).isMinSell(((Sold)entry.getValue()).getAmount())) {
-            map2.remove(entry.getKey());
-            value -= ((Sold)entry.getValue()).getAmount();
-            ((Sold)entry.getValue()).getIndexes().forEach(map::remove);
+            soldItems.remove(entry.getKey());
+            totalAmount -= ((Sold)entry.getValue()).getAmount();
+            ((Sold)entry.getValue()).getIndexes().forEach(removedSlots::remove);
          }
       }
 
-      Map<EcoType, Double> map3 = new HashMap<>();
-      HashMap<ShopItem, Integer> map4 = new HashMap<>();
-      if (value > 0) {
-         map3 = this.callPreTransactionEvent(this.getItems(map4, map2), this.getPrices(map2), player, value);
-         if (map3 != null) {
-            if (!map3.keySet().stream().allMatch(element -> element.getType() != EconomyType.ITEM) && !this.canPay(player, (Map<EcoType, Double>)map3)) {
+      Map<EcoType, Double> payouts = new HashMap<>();
+      HashMap<ShopItem, Integer> payoutItems = new HashMap<>();
+      if (totalAmount > 0) {
+         payouts = this.callPreTransactionEvent(this.getItems(payoutItems, soldItems), this.getPrices(soldItems), player, totalAmount);
+         if (payouts != null) {
+            if (!payouts.keySet().stream().allMatch(element -> element.getType() != EconomyType.ITEM) && !this.canPay(player, (Map<EcoType, Double>)payouts)) {
                SendMessage.chatToPlayer(player, Lang.CANNOT_STORE_PAYMENT.get(player));
                result = Transaction.Result.CANT_STORE_PAYMENT;
             } else {
-               this.removeItems(this.inv, map);
-               this.plugin.getEcoHandler().deposit((Map<EcoType, Double>)map3, player);
+               this.removeItems(this.inv, removedSlots);
+               this.plugin.getEcoHandler().deposit((Map<EcoType, Double>)payouts, player);
                paid = true;
-               map2.forEach((key, value2) -> {
+               soldItems.forEach((key, sold) -> {
                   if (key.isSellCommand()) {
-                     CommandHelper.executeCommandItem(key, player, CommandType.SELL, value2.getPrices(), value2.getAmount());
+                     CommandHelper.executeCommandItem(key, player, CommandType.SELL, sold.getPrices(), sold.getAmount());
                   }
                });
-               SendMessage.sendTransactionMessage(player, value, (Map<EcoType, Double>)map3, map4, Transaction.Type.SELL_GUI_SCREEN);
-               this.sellItems(map4, player.getUniqueId());
+               SendMessage.sendTransactionMessage(player, totalAmount, (Map<EcoType, Double>)payouts, payoutItems, Transaction.Type.SELL_GUI_SCREEN);
+               this.sellItems(payoutItems, player.getUniqueId());
             }
          } else {
             result = Transaction.Result.TRANSACTION_CANCELLED;
@@ -165,7 +170,7 @@ public class SellGUI extends ShopInventory {
          SendMessage.chatToPlayer(player, Lang.NO_ITEM_FOUND.get(player));
       }
 
-      Bukkit.getPluginManager().callEvent(new PostTransactionEvent(map4, (Map<EcoType, Double>)map3, player, value, Transaction.Type.SELL_GUI_SCREEN, result));
+      Bukkit.getPluginManager().callEvent(new PostTransactionEvent(payoutItems, (Map<EcoType, Double>)payouts, player, totalAmount, Transaction.Type.SELL_GUI_SCREEN, result));
       } finally {
          // The GUI is closed even when the sale breaks halfway. Restore the snapshot when the
          // payout never completed, then return every unsold slot instead of letting the
@@ -186,22 +191,22 @@ public class SellGUI extends ShopInventory {
    }
 
    private void addUnsoldItems(Player player) {
-      for (int size2 = 0; size2 <= this.getInventorySize() - (this.plugin.navBar.isEnableSellGUINav() ? 10 : 1); size2++) {
-         if (!staticItems.containsKey(size2)) {
-            ItemStack itemStack = this.inv.getItem(size2);
+      for (int slotIndex = 0; slotIndex <= this.getInventorySize() - (this.plugin.navBar.isEnableSellGUINav() ? 10 : 1); slotIndex++) {
+         if (!staticItems.containsKey(slotIndex)) {
+            ItemStack itemStack = this.inv.getItem(slotIndex);
             if (itemStack != null && itemStack.getType() != Material.AIR) {
-               for (ItemStack itemStack2 : player.getInventory().addItem(new ItemStack[]{itemStack}).values()) {
-                  player.getWorld().dropItem(player.getLocation(), itemStack2);
+               for (ItemStack droppedStack : player.getInventory().addItem(new ItemStack[]{itemStack}).values()) {
+                  player.getWorld().dropItem(player.getLocation(), droppedStack);
                }
             }
          }
       }
    }
 
-   private Integer sellShulker(Map<ShopItem, Sold> map, Map<Integer, SmartStack> map2, Player player, ItemStack itemStack, String shopId, int value) {
-      HashMap<ShopItem, Sold> map3 = new HashMap<>();
-      HashMap<Integer, ItemStack> map4 = new HashMap<>();
-      int value2 = 0;
+   private Integer sellShulker(Map<ShopItem, Sold> removedSlots, Map<Integer, SmartStack> soldItems, Player player, ItemStack itemStack, String shopId, int slot) {
+      HashMap<ShopItem, Sold> contentsSold = new HashMap<>();
+      HashMap<Integer, ItemStack> contentsRemoved = new HashMap<>();
+      int totalAmount = 0;
       if (itemStack.getItemMeta() instanceof BlockStateMeta) {
          BlockStateMeta blockStateMeta = (BlockStateMeta)itemStack.getItemMeta();
          if (blockStateMeta.getBlockState() instanceof ShulkerBox) {
@@ -211,66 +216,66 @@ public class SellGUI extends ShopInventory {
             }
 
             for (int index = 0; index < 27; index++) {
-               ItemStack itemStack2 = inventory.getItem(index);
-               if (itemStack2 != null && !itemStack2.getType().equals(Material.AIR)) {
-                  ShopItem shopItem = this.plugin.createItem.matchShopItem(itemStack2, player, shopId);
+               ItemStack boxStack = inventory.getItem(index);
+               if (boxStack != null && !boxStack.getType().equals(Material.AIR)) {
+                  ShopItem shopItem = this.plugin.createItem.matchShopItem(boxStack, player, shopId);
                   if (shopItem != null && shopItem.isSellAble()) {
-                     int amount = itemStack2.getAmount();
-                     if (shopItem.isMaxSell(map3.getOrDefault(shopItem, new Sold()).getAmount() + map.getOrDefault(shopItem, new Sold()).getAmount() + amount)) {
-                        if (map3.getOrDefault(shopItem, new Sold()).getAmount() + map.getOrDefault(shopItem, new Sold()).getAmount() >= shopItem.getMaxSell()) {
+                     int amount = boxStack.getAmount();
+                     if (shopItem.isMaxSell(contentsSold.getOrDefault(shopItem, new Sold()).getAmount() + removedSlots.getOrDefault(shopItem, new Sold()).getAmount() + amount)) {
+                        if (contentsSold.getOrDefault(shopItem, new Sold()).getAmount() + removedSlots.getOrDefault(shopItem, new Sold()).getAmount() >= shopItem.getMaxSell()) {
                            continue;
                         }
 
-                        amount = shopItem.getMaxSell() - (map3.getOrDefault(shopItem, new Sold()).getAmount() + map.getOrDefault(shopItem, new Sold()).getAmount());
+                        amount = shopItem.getMaxSell() - (contentsSold.getOrDefault(shopItem, new Sold()).getAmount() + removedSlots.getOrDefault(shopItem, new Sold()).getAmount());
                      }
 
                      if (shopItem.getLimitedSellMode() != 0) {
                         int itemLimit = this.plugin.getLimitedSellProvider().getItemLimit(shopItem, player.getUniqueId(), true);
-                        int queued = map3.getOrDefault(shopItem, new Sold()).getAmount() + this.getQueuedAmount(map, shopItem.getItemPath());
+                        int queued = contentsSold.getOrDefault(shopItem, new Sold()).getAmount() + this.getQueuedAmount(removedSlots, shopItem.getItemPath());
                         amount = Math.min(amount, itemLimit - queued);
                         if (amount <= 0) {
                            continue;
                         }
                      }
 
-                     Sold sold = map3.computeIfAbsent(shopItem, key -> new Sold());
-                     sold.addValues(amount, this.getPrices(shopItem, player, itemStack2, amount, sold.getAmount()));
-                     value2 += amount;
-                     ItemStack itemStack3 = new ItemStack(itemStack2);
-                     itemStack3.setAmount(itemStack2.getAmount() - amount);
+                     Sold sold = contentsSold.computeIfAbsent(shopItem, key -> new Sold());
+                     sold.addValues(amount, this.getPrices(shopItem, player, boxStack, amount, sold.getAmount()));
+                     totalAmount += amount;
+                     ItemStack remainingStack = new ItemStack(boxStack);
+                     remainingStack.setAmount(boxStack.getAmount() - amount);
                      if (!shopItem.isSellCommand() || shopItem.isRequireItem()) {
-                        map4.put(index, itemStack3);
+                        contentsRemoved.put(index, remainingStack);
                         sold.addIndex(index);
                      }
                   }
                }
             }
 
-            for (Entry<ShopItem, Sold> entry : new HashSet<>(map3.entrySet())) {
+            for (Entry<ShopItem, Sold> entry : new HashSet<>(contentsSold.entrySet())) {
                if (((ShopItem)entry.getKey()).isMinSell(((Sold)entry.getValue()).getAmount())) {
-                  map3.remove(entry.getKey());
-                  value2 -= ((Sold)entry.getValue()).getAmount();
-                  ((Sold)entry.getValue()).getIndexes().forEach(map4::remove);
+                  contentsSold.remove(entry.getKey());
+                  totalAmount -= ((Sold)entry.getValue()).getAmount();
+                  ((Sold)entry.getValue()).getIndexes().forEach(contentsRemoved::remove);
                }
             }
 
-            if (!map3.isEmpty()) {
-               ItemStack itemStack2 = new ItemStack(itemStack);
-               this.emptyShulker(new SmartStack.Shulker(itemStack2, map4));
-               ShopItem shopItem = this.plugin.createItem.matchShopItem(itemStack2);
+            if (!contentsSold.isEmpty()) {
+               ItemStack boxStack = new ItemStack(itemStack);
+               this.emptyShulker(new SmartStack.Shulker(boxStack, contentsRemoved));
+               ShopItem shopItem = this.plugin.createItem.matchShopItem(boxStack);
                if (shopItem != null
-                  && this.isEmptyShulker(itemStack2)
+                  && this.isEmptyShulker(boxStack)
                   && shopItem.getLimitedSellMode() != 0
                   && this.plugin.sellLimits
                   && this.plugin.getLimitedSellProvider() != null
                   && this.plugin.getLimitedSellProvider().getItemLimit(shopItem, player.getUniqueId(), true)
-                     > this.getQueuedAmount(map, shopItem.getItemPath())) {
-                  value2++;
-                  map2.put(value, new SmartStack(new ItemStack(Material.AIR)));
-                  // The contents of the box were already priced into map3. They must still be
+                     > this.getQueuedAmount(removedSlots, shopItem.getItemPath())) {
+                  totalAmount++;
+                  soldItems.put(slot, new SmartStack(new ItemStack(Material.AIR)));
+                  // The contents of the box were already priced into contentsSold. They must still be
                   // paid out and booked against their own sell limits; only the box itself is
                   // sold as one limited unit on top of them.
-                  map3.forEach((key, value3) -> map.merge(key, value3, Sold::addValue));
+                  contentsSold.forEach((soldItem, soldEntry) -> removedSlots.merge(soldItem, soldEntry, Sold::addValue));
                   Sold boxSold = new Sold();
                   boxSold.addValues(
                      1,
@@ -278,18 +283,18 @@ public class SellGUI extends ShopInventory {
                         ? shopItem.getASellPrice().getSellPrices(null, player, 1, shopItem.getSellModifiers())
                         : Collections.singletonMap(shopItem.getEcoType(), shopItem.getSellPrice(player, 1))
                   );
-                  map.put(
+                  removedSlots.put(
                      new ShopItem.Shulker(
-                        shopItem, itemStack2, map3.entrySet().stream().collect(Collectors.toMap(Entry::getKey, entry -> ((Sold)entry.getValue()).getAmount()))
+                        shopItem, boxStack, contentsSold.entrySet().stream().collect(Collectors.toMap(Entry::getKey, entry -> ((Sold)entry.getValue()).getAmount()))
                      ),
                      boxSold
                   );
                } else {
-                  map2.put(value, new SmartStack.Shulker(itemStack, map4));
-                  map3.forEach((key, value3) -> map.merge(key, value3, Sold::addValue));
+                  soldItems.put(slot, new SmartStack.Shulker(itemStack, contentsRemoved));
+                  contentsSold.forEach((soldItem, soldEntry) -> removedSlots.merge(soldItem, soldEntry, Sold::addValue));
                }
 
-               return value2;
+               return totalAmount;
             }
          }
       }
@@ -297,30 +302,30 @@ public class SellGUI extends ShopInventory {
       return null;
    }
 
-   private Map<EcoType, Double> getPrices(ShopItem shopItem, Player player, ItemStack itemStack, int value, int value2) {
+   private Map<EcoType, Double> getPrices(ShopItem shopItem, Player player, ItemStack itemStack, int quantity, int soldAmount) {
       return shopItem.isASellPricing()
          ? shopItem.getASellPrice()
-            .getSellPrices(shopItem.getASellPrice().isAll() ? null : shopItem.getASellPrice().getTypes().get(0), player, itemStack, value, value2, shopItem.getSellModifiers())
-         : Collections.singletonMap(shopItem.getEcoType(), shopItem.getSellPrice(player, itemStack, value, value2));
+            .getSellPrices(shopItem.getASellPrice().isAll() ? null : shopItem.getASellPrice().getTypes().get(0), player, itemStack, quantity, soldAmount, shopItem.getSellModifiers())
+         : Collections.singletonMap(shopItem.getEcoType(), shopItem.getSellPrice(player, itemStack, quantity, soldAmount));
    }
 
-   private void removeItems(Inventory inventory, Map<Integer, SmartStack> map) {
-      map.forEach((key, value) -> {
-         if (value instanceof SmartStack.Shulker) {
-            this.emptyShulker((SmartStack.Shulker)value);
-         } else if (value.getItem().getAmount() != 0) {
-            inventory.setItem(key, value.getItem());
+   private void removeItems(Inventory inventory, Map<Integer, SmartStack> removedSlots) {
+      removedSlots.forEach((slot, removedStack) -> {
+         if (removedStack instanceof SmartStack.Shulker) {
+            this.emptyShulker((SmartStack.Shulker)removedStack);
+         } else if (removedStack.getItem().getAmount() != 0) {
+            inventory.setItem(slot, removedStack.getItem());
          } else {
-            inventory.clear(key);
+            inventory.clear(slot);
          }
       });
    }
 
-   private int getQueuedAmount(Map<ShopItem, Sold> map, String itemPath) {
+   private int getQueuedAmount(Map<ShopItem, Sold> queuedItems, String itemPath) {
       // Every queued entry that shares this path (loose stacks, other boxes and their
       // contents) consumes the same sell limit, so the next unit must fit the remainder.
       int amount = 0;
-      for (Entry<ShopItem, Sold> entry : map.entrySet()) {
+      for (Entry<ShopItem, Sold> entry : queuedItems.entrySet()) {
          if (entry.getKey().getItemPath().equals(itemPath)) {
             amount += entry.getValue().getAmount();
          }
@@ -352,33 +357,33 @@ public class SellGUI extends ShopInventory {
       ItemStack itemStack = shulker.getItem();
       BlockStateMeta blockStateMeta = (BlockStateMeta)itemStack.getItemMeta();
       ShulkerBox shulkerBox = (ShulkerBox)blockStateMeta.getBlockState();
-      shulker.getItems().forEach((key, value) -> {
-         if (value.getAmount() != 0) {
-            shulkerBox.getInventory().setItem(key, value);
+      shulker.getItems().forEach((slot, storedItem) -> {
+         if (storedItem.getAmount() != 0) {
+            shulkerBox.getInventory().setItem(slot, storedItem);
          } else {
-            shulkerBox.getInventory().clear(key);
+            shulkerBox.getInventory().clear(slot);
          }
       });
       blockStateMeta.setBlockState(shulkerBox);
       itemStack.setItemMeta(blockStateMeta);
    }
 
-   private boolean canPay(Player player, Map<EcoType, Double> map) {
-      for (EcoType ecoType : map.keySet().stream().filter(element -> element.getType() == EconomyType.ITEM).collect(Collectors.toList())) {
-         ItemStack itemStack = ((ItemEconomy)this.plugin.getEcoHandler().getEcon(ecoType)).getItem();
-         int value = 0;
-         int maxStackSize = itemStack.getMaxStackSize();
+   private boolean canPay(Player player, Map<EcoType, Double> payouts) {
+      for (EcoType ecoType : payouts.keySet().stream().filter(element -> element.getType() == EconomyType.ITEM).collect(Collectors.toList())) {
+         ItemStack currencyItem = ((ItemEconomy)this.plugin.getEcoHandler().getEcon(ecoType)).getItem();
+         int freeSpace = 0;
+         int maxStackSize = currencyItem.getMaxStackSize();
 
          for (int index = 0; index < 36; index++) {
-            ItemStack itemStack2 = player.getInventory().getItem(index);
-            if (itemStack2 == null || itemStack2.getType().equals(Material.AIR)) {
-               value += maxStackSize;
-            } else if (itemStack2.isSimilar(itemStack) && itemStack2.getAmount() < maxStackSize) {
-               value += maxStackSize - itemStack2.getAmount();
+            ItemStack slotItem = player.getInventory().getItem(index);
+            if (slotItem == null || slotItem.getType().equals(Material.AIR)) {
+               freeSpace += maxStackSize;
+            } else if (slotItem.isSimilar(currencyItem) && slotItem.getAmount() < maxStackSize) {
+               freeSpace += maxStackSize - slotItem.getAmount();
             }
          }
 
-         if ((Double)map.get(ecoType) > value) {
+         if ((Double)payouts.get(ecoType) > freeSpace) {
             return false;
          }
       }
@@ -386,52 +391,52 @@ public class SellGUI extends ShopInventory {
       return true;
    }
 
-   private Map<ShopItem, Integer> getItems(Map<ShopItem, Integer> map, Map<ShopItem, Sold> map2) {
-      for (Entry entry : map2.entrySet()) {
-         map.merge((ShopItem)entry.getKey(), ((Sold)entry.getValue()).getAmount(), Integer::sum);
+   private Map<ShopItem, Integer> getItems(Map<ShopItem, Integer> itemAmounts, Map<ShopItem, Sold> soldItems) {
+      for (Entry entry : soldItems.entrySet()) {
+         itemAmounts.merge((ShopItem)entry.getKey(), ((Sold)entry.getValue()).getAmount(), Integer::sum);
       }
 
-      return map;
+      return itemAmounts;
    }
 
-   private Map<EcoType, Double> getPrices(Map<ShopItem, Sold> map) {
-      HashMap<EcoType, Double> map2 = new HashMap<>();
+   private Map<EcoType, Double> getPrices(Map<ShopItem, Sold> soldItems) {
+      HashMap<EcoType, Double> payouts = new HashMap<>();
 
-      for (Entry entry : map.entrySet()) {
-         ((Sold)entry.getValue()).getPrices().forEach((key, value) -> map2.merge(key, value, Double::sum));
+      for (Entry entry : soldItems.entrySet()) {
+         ((Sold)entry.getValue()).getPrices().forEach((economyType, payout) -> payouts.merge(economyType, payout, Double::sum));
       }
 
-      return map2;
+      return payouts;
    }
 
-   private void sellItems(Map<ShopItem, Integer> map, UUID uniqueId) {
+   private void sellItems(Map<ShopItem, Integer> itemAmounts, UUID uniqueId) {
       if (this.plugin.sellLimits) {
-         map.forEach((key, value) -> {
-            if (key.getLimitedSellMode() != 0) {
-               this.plugin.getLimitedSellProvider().sellItems(key, uniqueId, value, true);
+         itemAmounts.forEach((shopItem, amount) -> {
+            if (shopItem.getLimitedSellMode() != 0) {
+               this.plugin.getLimitedSellProvider().sellItems(shopItem, uniqueId, amount, true);
             }
          });
       }
 
       if (this.plugin.itemStock) {
-         map.forEach((key, value) -> {
-            if (key.isRefillStock()) {
-               this.plugin.getLimitedStockProvider().sellItems(key, uniqueId, value);
+         itemAmounts.forEach((shopItem, amount) -> {
+            if (shopItem.isRefillStock()) {
+               this.plugin.getLimitedStockProvider().sellItems(shopItem, uniqueId, amount);
             }
          });
       }
 
       if (this.plugin.dynamicPricing) {
-         map.forEach((key, value) -> {
-            if (key.isDynamicPricing()) {
-               this.plugin.getDynamicPricingProvider().sellItem(key.getItemPath(), value);
+         itemAmounts.forEach((shopItem, amount) -> {
+            if (shopItem.isDynamicPricing()) {
+               this.plugin.getDynamicPricingProvider().sellItem(shopItem.getItemPath(), amount);
             }
          });
       }
    }
 
-   private Map<EcoType, Double> callPreTransactionEvent(Map<ShopItem, Integer> map, Map<EcoType, Double> map2, Player player, int value) {
-      PreTransactionEvent preTransactionEvent = new PreTransactionEvent(map, map2, player, value, Transaction.Type.SELL_GUI_SCREEN);
+   private Map<EcoType, Double> callPreTransactionEvent(Map<ShopItem, Integer> soldItems, Map<EcoType, Double> prices, Player player, int totalAmount) {
+      PreTransactionEvent preTransactionEvent = new PreTransactionEvent(soldItems, prices, player, totalAmount, Transaction.Type.SELL_GUI_SCREEN);
       Bukkit.getPluginManager().callEvent(preTransactionEvent);
       if (preTransactionEvent.isCancelled()) {
          return null;
@@ -466,12 +471,12 @@ public class SellGUI extends ShopInventory {
                .createItem
                .createFillItem(ConfigManager.getConfig().getConfigurationSection("sellgui-screen.items." + sectionId), null);
 
-            for (int size2 = slots.size() - 1; size2 > -1; size2--) {
-               int value = (Integer)slots.get(size2);
-               if (value < contentSize && value >= 0) {
-                  staticItems.put(value, localizedItemStack);
+            for (int slotListIndex = slots.size() - 1; slotListIndex > -1; slotListIndex--) {
+               int slot = (Integer)slots.get(slotListIndex);
+               if (slot < contentSize && slot >= 0) {
+                  staticItems.put(slot, localizedItemStack);
                } else {
-                  SendMessage.warnMessage("Item slot " + value + " is out of bounds for menu size of " + contentSize + ", skipping ...");
+                  SendMessage.warnMessage("Item slot " + slot + " is out of bounds for menu size of " + contentSize + ", skipping ...");
                   SendMessage.errorItemConfig("sellgui-screen.items." + sectionId);
                }
             }

@@ -6,6 +6,7 @@ import java.util.Objects;
 import com.onyxshop.database.SQLQueries;
 import com.onyxshop.providers.ScheduleManager;
 
+/** Upserts a scheduled restock entry (restock mode plus next run timestamp) for an item. */
 public class RestockScheduleQuery implements Query {
    private final ScheduleManager.Item item;
    private final long next;
@@ -16,13 +17,13 @@ public class RestockScheduleQuery implements Query {
    }
 
    @Override
-   public String format(String text) {
-      return SQLQueries.SAVE_RESTOCK_SCHEDULE.init(text, SQLQueries.escape(this.item.getItemPath()), this.item.mode, this.next);
+   public String format(String table) {
+      return SQLQueries.SAVE_RESTOCK_SCHEDULE.init(table, SQLQueries.escape(this.item.getItemPath()), this.item.mode, this.next);
    }
 
    @Override
-   public String formatPostgres(String text) {
-      return SQLQueries.SAVE_RESTOCK_SCHEDULE_PG.init(text, SQLQueries.escape(this.item.getItemPath()), this.item.mode, this.next);
+   public String formatPostgres(String table) {
+      return SQLQueries.SAVE_RESTOCK_SCHEDULE_PG.init(table, SQLQueries.escape(this.item.getItemPath()), this.item.mode, this.next);
    }
 
    @Override
@@ -31,11 +32,11 @@ public class RestockScheduleQuery implements Query {
    }
 
    @Override
-   public boolean equals(Object value) {
-      if (this == value) {
+   public boolean equals(Object other) {
+      if (this == other) {
          return true;
-      } else if (value != null && this.getClass() == value.getClass()) {
-         RestockScheduleQuery restockScheduleQuery = (RestockScheduleQuery)value;
+      } else if (other != null && this.getClass() == other.getClass()) {
+         RestockScheduleQuery restockScheduleQuery = (RestockScheduleQuery)other;
          return this.item.equals(restockScheduleQuery.item);
       } else {
          return false;

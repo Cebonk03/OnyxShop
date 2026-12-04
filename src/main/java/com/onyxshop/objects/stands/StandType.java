@@ -9,6 +9,9 @@ import com.onyxshop.util.exceptions.StandLoadException;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 
+/**
+* The kinds of entities a shop stand can use as its display and interaction anchors.
+*/
 public enum StandType {
    CHEST,
    ENDER_CHEST,

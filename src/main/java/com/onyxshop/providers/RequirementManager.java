@@ -30,6 +30,11 @@ import com.onyxshop.util.Placeholder;
 import com.onyxshop.util.exceptions.ItemRequirementLoadException;
 import org.bukkit.entity.Player;
 
+/**
+ * Parses item requirements from shop config and renders their lore. Requirement instances are
+ * created per shop item on load; the manager keeps the quest/region hook singletons alive for the
+ * lifetime of the plugin.
+ */
 public class RequirementManager {
    private final OnyxShop plugin;
    private QuestManager questManager;
@@ -39,156 +44,167 @@ public class RequirementManager {
       this.plugin = plugin;
    }
 
-   public Requirements load(String text, String text2) {
+   public Requirements load(String shopSection, String itemId) {
       Requirements requirements = new Requirements();
-      int value = 0;
+      int requirementIndex = 0;
 
-      for (String shopId : ConfigManager.getShop(text).getStringList(this.getItemLoc(text, text2) + ".requirements")) {
+      for (String requirementSpec : ConfigManager.getShop(shopSection).getStringList(this.getItemLoc(shopSection, itemId) + ".requirements")) {
          RequirementType requirementType;
          try {
-            requirementType = RequirementType.valueOf(shopId.split("::")[0]);
+            requirementType = RequirementType.valueOf(requirementSpec.split("::")[0]);
          } catch (IllegalArgumentException exception) {
-            SendMessage.warnMessage(Lang.INVALID_ITEM_REQUIREMENT_TYPE.get().replace("%type%", shopId.split("::")[0]));
-            SendMessage.errorShops(text, text2);
+            SendMessage.warnMessage(Lang.INVALID_ITEM_REQUIREMENT_TYPE.get().replace("%type%", requirementSpec.split("::")[0]));
+            SendMessage.errorShops(shopSection, itemId);
             continue;
          }
 
          try {
-            String text3 = shopId.split("::")[1];
-            requirements.add(this.createRequirement(text + "." + text2, requirementType, text3, this.getLore(requirementType, shopId, text3), this.getCustomMSG(shopId), value));
+            String valueSpec = requirementSpec.split("::")[1];
+            requirements.add(
+               this.createRequirement(
+                  shopSection + "." + itemId,
+                  requirementType,
+                  valueSpec,
+                  this.getLore(requirementType, requirementSpec, valueSpec),
+                  this.getCustomMSG(requirementSpec),
+                  requirementIndex
+               )
+            );
          } catch (ItemRequirementLoadException exception) {
-            SendMessage.warnMessage(Lang.INVALID_ITEM_REQUIREMENT.get().replace("%requirement%", shopId + ":\n " + exception.getMessage()));
-            SendMessage.errorShops(text, text2);
+            SendMessage.warnMessage(Lang.INVALID_ITEM_REQUIREMENT.get().replace("%requirement%", requirementSpec + ":\n " + exception.getMessage()));
+            SendMessage.errorShops(shopSection, itemId);
          }
 
-         value++;
+         requirementIndex++;
       }
 
       return !requirements.isEmpty() && this.plugin.requirements ? requirements : null;
    }
 
-   private ItemRequirement createRequirement(String itemId, RequirementType requirementType, String type, List<String> values, String text, int value) throws ItemRequirementLoadException {
+   private ItemRequirement createRequirement(
+      String itemPath, RequirementType requirementType, String valueSpec, List<String> loreLines, String customMessage, int requirementIndex
+   ) throws ItemRequirementLoadException {
       switch (requirementType) {
          case TIME:
-            return new TimeRequirement(type, values);
+            return new TimeRequirement(valueSpec, loreLines);
          case LEVEL:
-            return new LevelRequirement(type, values, text);
+            return new LevelRequirement(valueSpec, loreLines, customMessage);
          case PLAYTIME:
-            return new PlaytimeRequirement(this.plugin.version, type, values, text);
+            return new PlaytimeRequirement(this.plugin.version, valueSpec, loreLines, customMessage);
          case PLACEHOLDER:
          case PLACEHOLDER_DIFFERS:
          case PLACEHOLDER_EQUALS:
          case PLACEHOLDER_LARGER:
          case PLACEHOLDER_SMALLER:
-            return PlaceholderRequirement.initPlaceholderComparison(requirementType, type, values, text);
+            return PlaceholderRequirement.initPlaceholderComparison(requirementType, valueSpec, loreLines, customMessage);
          case QUEST:
             if (this.questManager == null) {
                this.questManager = new QuestManager(this.plugin);
             }
 
-            QuestRequirement questRequirement = new QuestRequirement(this.questManager.getProvider(), type, values, text);
-            return this.questManager.addRequirement(questRequirement, itemId);
+            QuestRequirement questRequirement = new QuestRequirement(this.questManager.getProvider(), valueSpec, loreLines, customMessage);
+            return this.questManager.addRequirement(questRequirement, itemPath);
          case REGION:
             if (this.regionManager == null) {
                this.regionManager = new RegionManager(this.plugin);
             }
 
-            RegionRequirement regionRequirement = new RegionRequirement(this.regionManager.getProvider(), type, values, text);
-            return this.regionManager.addRequirement(regionRequirement, itemId);
+            RegionRequirement regionRequirement = new RegionRequirement(this.regionManager.getProvider(), valueSpec, loreLines, customMessage);
+            return this.regionManager.addRequirement(regionRequirement, itemPath);
          case PERMISSION:
-            return new PermissionRequirement(type, values, text);
+            return new PermissionRequirement(valueSpec, loreLines, customMessage);
          case ITEM:
-            return new com.onyxshop.providers.requirements.items.ItemRequirement(type, values, text, itemId, value);
+            return new com.onyxshop.providers.requirements.items.ItemRequirement(valueSpec, loreLines, customMessage, itemPath, requirementIndex);
          default:
             return null;
       }
    }
 
-   private List<String> getLore(RequirementType requirementType, String lore, String type) {
-      return lore.split("::").length >= 3
-         ? Arrays.stream(lore.split("::")[2].split("\n")).map(ChatUtil::formatColors).collect(Collectors.toList())
-         : ConfigManager.getConfig().getStringList(requirementType.getLorePath(type));
+   private List<String> getLore(RequirementType requirementType, String requirementSpec, String valueSpec) {
+      return requirementSpec.split("::").length >= 3
+         ? Arrays.stream(requirementSpec.split("::")[2].split("\n")).map(ChatUtil::formatColors).collect(Collectors.toList())
+         : ConfigManager.getConfig().getStringList(requirementType.getLorePath(valueSpec));
    }
 
-   private String getCustomMSG(String text) {
-      return text.split("::").length >= 4 ? ChatUtil.formatColors(text.split("::")[3]) : null;
+   private String getCustomMSG(String requirementSpec) {
+      return requirementSpec.split("::").length >= 4 ? ChatUtil.formatColors(requirementSpec.split("::")[3]) : null;
    }
 
-   public static RequirementManager.RequirementLore getLore(List<String> lores, String text, String... values) {
+   public static RequirementManager.RequirementLore getLore(List<String> loreLines, String fallbackLore, String... placeholders) {
       return (RequirementManager.RequirementLore)(OnyxShop.getInstance().paperMeta
-         ? new RequirementManager.CompRequirementLore(lores, text, values)
-         : new RequirementManager.BukkitRequirementLore(lores, text, values));
+         ? new RequirementManager.CompRequirementLore(loreLines, fallbackLore, placeholders)
+         : new RequirementManager.BukkitRequirementLore(loreLines, fallbackLore, placeholders));
    }
 
-   private static String translateLocal(String text, String... values) {
-      if (values.length == 1) {
-         if (text.contains("%requirement%")) {
-            text = text.replace("%requirement%", values[0]);
+   private static String translateLocal(String line, String... placeholders) {
+      if (placeholders.length == 1) {
+         if (line.contains("%requirement%")) {
+            line = line.replace("%requirement%", placeholders[0]);
          }
-      } else if (values.length == 2) {
-         if (text.contains("%minTime%")) {
-            text = text.replace("%minTime%", values[0]);
+      } else if (placeholders.length == 2) {
+         if (line.contains("%minTime%")) {
+            line = line.replace("%minTime%", placeholders[0]);
          }
 
-         if (text.contains("%maxTime%")) {
-            text = text.replace("%maxTime%", values[1]);
+         if (line.contains("%maxTime%")) {
+            line = line.replace("%maxTime%", placeholders[1]);
          }
       }
 
-      return text;
+      return line;
    }
 
-   private static RequirementManager.LocalizedLore getLocalized(Map<Locale, RequirementManager.LocalizedLore> map, Player player) {
-      RequirementManager.LocalizedLore localizedLore = (RequirementManager.LocalizedLore)map.get(UserManager.getUser(player).getLocale());
-      return localizedLore != null ? localizedLore : (RequirementManager.LocalizedLore)map.get(Lang.getDefaultLocale());
+   private static RequirementManager.LocalizedLore getLocalized(Map<Locale, RequirementManager.LocalizedLore> overrideLoreByLocale, Player player) {
+      RequirementManager.LocalizedLore localizedLore = (RequirementManager.LocalizedLore)overrideLoreByLocale.get(UserManager.getUser(player).getLocale());
+      return localizedLore != null ? localizedLore : (RequirementManager.LocalizedLore)overrideLoreByLocale.get(Lang.getDefaultLocale());
    }
 
-   private static List<String> translate(List<String> values, Locale locale) {
-      if (values.isEmpty()) {
-         return values;
+   private static List<String> translate(List<String> lines, Locale locale) {
+      if (lines.isEmpty()) {
+         return lines;
       } else {
-         ArrayList values2 = new ArrayList();
+         ArrayList translatedLines = new ArrayList();
 
-         for (String text : values) {
-            if (text.contains("%translations-")) {
+         for (String line : lines) {
+            if (line.contains("%translations-")) {
                try {
-                  Lang lang = Lang.valueOf(text.split("%translations-")[1].split("%")[0].toUpperCase(Locale.ENGLISH).replace("-", "_"));
-                  text = text.replace("%translations-" + lang.getKey() + "%", lang.getRaw(locale).replace("\\n", "\n"));
+                  Lang lang = Lang.valueOf(line.split("%translations-")[1].split("%")[0].toUpperCase(Locale.ENGLISH).replace("-", "_"));
+                  line = line.replace("%translations-" + lang.getKey() + "%", lang.getRaw(locale).replace("\\n", "\n"));
                } catch (IllegalArgumentException exception) {
                }
             }
 
-            for (String text2 : text.split("\n")) {
-               values2.add(OnyxShop.getInstance().paperMeta ? ChatUtil.getAdventureUtils().formatLegacyToMini(text2) : ChatUtil.formatColors(text2));
+            for (String loreLine : line.split("\n")) {
+               translatedLines.add(OnyxShop.getInstance().paperMeta ? ChatUtil.getAdventureUtils().formatLegacyToMini(loreLine) : ChatUtil.formatColors(loreLine));
             }
          }
 
-         return values2;
+         return translatedLines;
       }
    }
 
-   private static String translate(String text, Locale locale) {
-      if (text == null) {
+   private static String translate(String line, Locale locale) {
+      if (line == null) {
          return "";
       } else {
-         if (text.contains("%translations-")) {
+         if (line.contains("%translations-")) {
             try {
-               Lang lang = Lang.valueOf(text.split("%translations-")[1].split("%")[0].toUpperCase(Locale.ENGLISH).replace("-", "_"));
-               text = text.replace("%translations-" + lang.getKey() + "%", lang.getRaw(locale));
+               Lang lang = Lang.valueOf(line.split("%translations-")[1].split("%")[0].toUpperCase(Locale.ENGLISH).replace("-", "_"));
+               line = line.replace("%translations-" + lang.getKey() + "%", lang.getRaw(locale));
             } catch (IllegalArgumentException exception) {
             }
          }
 
-         return OnyxShop.getInstance().paperMeta ? ChatUtil.getAdventureUtils().formatLegacyToMini(text) : ChatUtil.formatColors(text);
+         return OnyxShop.getInstance().paperMeta ? ChatUtil.getAdventureUtils().formatLegacyToMini(line) : ChatUtil.formatColors(line);
       }
    }
 
-   private static boolean isEmpty(List<String> values) {
-      return values.stream().allMatch(element -> element.trim().isEmpty());
+   private static boolean isEmpty(List<String> lines) {
+      return lines.stream().allMatch(element -> element.trim().isEmpty());
    }
 
-   private String getItemLoc(String itemId, String text) {
-      return (this.plugin.getShopType(itemId) == ShopType.CATEGORY ? "pages." : "") + text;
+   private String getItemLoc(String shopSection, String itemPath) {
+      return (this.plugin.getShopType(shopSection) == ShopType.CATEGORY ? "pages." : "") + itemPath;
    }
 
    private static final class BukkitRequirementLore implements RequirementManager.RequirementLore {
@@ -196,39 +212,39 @@ public class RequirementManager {
       private final Map<Locale, RequirementManager.LocalizedLore> localizedLore;
       private boolean replaced = false;
 
-      public BukkitRequirementLore(List<String> lores, String text, String... values) {
-         String[] values2 = lores != null
+      public BukkitRequirementLore(List<String> overrideLore, String fallbackLore, String... placeholders) {
+         String[] formattedLines = overrideLore != null
             ? (
-               !RequirementManager.isEmpty(lores)
-                  ? RequirementManager.translate(lores, Lang.getDefaultLocale())
+               !RequirementManager.isEmpty(overrideLore)
+                  ? RequirementManager.translate(overrideLore, Lang.getDefaultLocale())
                      .stream()
-                     .map(element -> RequirementManager.translateLocal(element, values))
+                     .map(element -> RequirementManager.translateLocal(element, placeholders))
                      .collect(Collectors.toList())
-                     .toArray(new String[lores.size()])
+                     .toArray(new String[overrideLore.size()])
                   : new String[0]
             )
-            : RequirementManager.translate(RequirementManager.translateLocal(text, values), Lang.getDefaultLocale()).split("\n");
-         String[] shopIds = Arrays.stream(values2).map(element -> OnyxShop.getInstance().versionHandler.toNBT(element)).toArray(String[]::new);
-         this.lore = !OnyxShop.getInstance().perPlayerLanguages ? new RequirementManager.LocalizedLore(values2, shopIds) : null;
-         this.localizedLore = OnyxShop.getInstance().perPlayerLanguages ? this.getLocalizedLore(lores, text, values) : null;
+            : RequirementManager.translate(RequirementManager.translateLocal(fallbackLore, placeholders), Lang.getDefaultLocale()).split("\n");
+         String[] nbtLines = Arrays.stream(formattedLines).map(element -> OnyxShop.getInstance().versionHandler.toNBT(element)).toArray(String[]::new);
+         this.lore = !OnyxShop.getInstance().perPlayerLanguages ? new RequirementManager.LocalizedLore(formattedLines, nbtLines) : null;
+         this.localizedLore = OnyxShop.getInstance().perPlayerLanguages ? this.getLocalizedLore(overrideLore, fallbackLore, placeholders) : null;
       }
 
-      private Map<Locale, RequirementManager.LocalizedLore> getLocalizedLore(List<String> lores, String text, String... values) {
-         HashMap map = new HashMap();
+      private Map<Locale, RequirementManager.LocalizedLore> getLocalizedLore(List<String> overrideLore, String fallbackLore, String... placeholders) {
+         HashMap localizedByLocale = new HashMap();
 
          for (Locale locale : Lang.getLocales()) {
-            String[] values2 = lores != null
+            String[] formattedLines = overrideLore != null
                ? (
-                  !RequirementManager.isEmpty(lores)
-                     ? RequirementManager.translate(lores, locale).stream().map(element -> RequirementManager.translateLocal(element, values)).toArray(String[]::new)
+                  !RequirementManager.isEmpty(overrideLore)
+                     ? RequirementManager.translate(overrideLore, locale).stream().map(element -> RequirementManager.translateLocal(element, placeholders)).toArray(String[]::new)
                      : new String[0]
                )
-               : RequirementManager.translate(RequirementManager.translateLocal(text, values), locale).split("\n");
-            String[] shopIds = Arrays.stream(values2).map(element -> OnyxShop.getInstance().versionHandler.toNBT(element)).toArray(String[]::new);
-            map.put(locale, new RequirementManager.LocalizedLore(values2, shopIds));
+               : RequirementManager.translate(RequirementManager.translateLocal(fallbackLore, placeholders), locale).split("\n");
+            String[] nbtLines = Arrays.stream(formattedLines).map(element -> OnyxShop.getInstance().versionHandler.toNBT(element)).toArray(String[]::new);
+            localizedByLocale.put(locale, new RequirementManager.LocalizedLore(formattedLines, nbtLines));
          }
 
-         return map;
+         return localizedByLocale;
       }
 
       @Override
@@ -237,21 +253,21 @@ public class RequirementManager {
       }
 
       @Override
-      public void replace(String text, String text2) {
+      public void replace(String target, String replacement) {
          if (this.lore != null) {
             for (int index = 0; index < this.lore.lore.length; index++) {
-               if (this.lore.lore[index].contains(text)) {
-                  this.lore.lore[index] = this.lore.lore[index].replace(text, text2);
-                  this.lore.fastLore[index] = this.lore.fastLore[index].replace(text, text2);
+               if (this.lore.lore[index].contains(target)) {
+                  this.lore.lore[index] = this.lore.lore[index].replace(target, replacement);
+                  this.lore.fastLore[index] = this.lore.fastLore[index].replace(target, replacement);
                   this.replaced = true;
                }
             }
          } else {
             for (RequirementManager.LocalizedLore localizedLore : this.localizedLore.values()) {
                for (int index = 0; index < localizedLore.lore.length; index++) {
-                  if (localizedLore.lore[index].contains(text)) {
-                     localizedLore.lore[index] = localizedLore.lore[index].replace(text, text2);
-                     localizedLore.fastLore[index] = localizedLore.fastLore[index].replace(text, text2);
+                  if (localizedLore.lore[index].contains(target)) {
+                     localizedLore.lore[index] = localizedLore.lore[index].replace(target, replacement);
+                     localizedLore.fastLore[index] = localizedLore.fastLore[index].replace(target, replacement);
                      this.replaced = true;
                   }
                }
@@ -260,30 +276,30 @@ public class RequirementManager {
       }
 
       @Override
-      public String[] get(Player player, boolean flag, boolean flag2, String... placeholders) {
+      public String[] get(Player player, boolean useFastLore, boolean forcePlainLore, String... placeholders) {
          RequirementManager.LocalizedLore localizedLore = this.localizedLore != null ? RequirementManager.getLocalized(this.localizedLore, player) : this.lore;
-         String[] text = (String[])(flag && !flag2 ? localizedLore.fastLore : localizedLore.lore).clone();
+         String[] loreLines = (String[])(useFastLore && !forcePlainLore ? localizedLore.fastLore : localizedLore.lore).clone();
 
          for (Entry<Integer, Placeholder> entry : localizedLore.placeholders.entrySet()) {
-            text[entry.getKey()] = ((Placeholder)entry.getValue()).translate(text[entry.getKey()], player, placeholders);
+            loreLines[entry.getKey()] = ((Placeholder)entry.getValue()).translate(loreLines[entry.getKey()], player, placeholders);
          }
 
-         return text;
+         return loreLines;
       }
 
       @Override
-      public String[] get(Player player, boolean flag, boolean flag2) {
+      public String[] get(Player player, boolean useFastLore, boolean forcePlainLore) {
          RequirementManager.LocalizedLore localizedLore = this.localizedLore != null ? RequirementManager.getLocalized(this.localizedLore, player) : this.lore;
          if (localizedLore.placeholders.isEmpty()) {
-            return flag && !flag2 ? localizedLore.fastLore : localizedLore.lore;
+            return useFastLore && !forcePlainLore ? localizedLore.fastLore : localizedLore.lore;
          } else {
-            String[] text = (String[])(flag && !flag2 ? localizedLore.fastLore : localizedLore.lore).clone();
+            String[] loreLines = (String[])(useFastLore && !forcePlainLore ? localizedLore.fastLore : localizedLore.lore).clone();
 
             for (Entry<Integer, Placeholder> entry : localizedLore.placeholders.entrySet()) {
-               text[entry.getKey()] = ((Placeholder)entry.getValue()).translate(player, new String[0]);
+               loreLines[entry.getKey()] = ((Placeholder)entry.getValue()).translate(player, new String[0]);
             }
 
-            return text;
+            return loreLines;
          }
       }
    }
@@ -293,39 +309,39 @@ public class RequirementManager {
       private final Map<Locale, RequirementManager.LocalizedLore> localizedLore;
       private boolean replaced = false;
 
-      public CompRequirementLore(List<String> lores, String text, String... values) {
-         String[] values2 = lores != null
+      public CompRequirementLore(List<String> overrideLore, String fallbackLore, String... placeholders) {
+         String[] formattedLines = overrideLore != null
             ? (
-               !RequirementManager.isEmpty(lores)
-                  ? RequirementManager.translate(lores, Lang.getDefaultLocale())
+               !RequirementManager.isEmpty(overrideLore)
+                  ? RequirementManager.translate(overrideLore, Lang.getDefaultLocale())
                      .stream()
-                     .map(element -> RequirementManager.translateLocal(element, values))
+                     .map(element -> RequirementManager.translateLocal(element, placeholders))
                      .collect(Collectors.toList())
-                     .toArray(new String[lores.size()])
+                     .toArray(new String[overrideLore.size()])
                   : new String[0]
             )
-            : RequirementManager.translate(RequirementManager.translateLocal(text, values), Lang.getDefaultLocale()).split("\n");
-         String[] values3 = Arrays.stream(values2).map(ChatUtil::getGsonComponent).toArray(String[]::new);
-         this.lore = !OnyxShop.getInstance().perPlayerLanguages ? new RequirementManager.LocalizedLore(values2, values3) : null;
-         this.localizedLore = OnyxShop.getInstance().perPlayerLanguages ? this.getLocalizedLore(lores, text, values) : null;
+            : RequirementManager.translate(RequirementManager.translateLocal(fallbackLore, placeholders), Lang.getDefaultLocale()).split("\n");
+         String[] componentLines = Arrays.stream(formattedLines).map(ChatUtil::getGsonComponent).toArray(String[]::new);
+         this.lore = !OnyxShop.getInstance().perPlayerLanguages ? new RequirementManager.LocalizedLore(formattedLines, componentLines) : null;
+         this.localizedLore = OnyxShop.getInstance().perPlayerLanguages ? this.getLocalizedLore(overrideLore, fallbackLore, placeholders) : null;
       }
 
-      private Map<Locale, RequirementManager.LocalizedLore> getLocalizedLore(List<String> lores, String text, String... values) {
-         HashMap map = new HashMap();
+      private Map<Locale, RequirementManager.LocalizedLore> getLocalizedLore(List<String> overrideLore, String fallbackLore, String... placeholders) {
+         HashMap localizedByLocale = new HashMap();
 
          for (Locale locale : Lang.getLocales()) {
-            String[] values2 = lores != null
+            String[] formattedLines = overrideLore != null
                ? (
-                  !RequirementManager.isEmpty(lores)
-                     ? RequirementManager.translate(lores, locale).stream().map(element -> RequirementManager.translateLocal(element, values)).toArray(String[]::new)
+                  !RequirementManager.isEmpty(overrideLore)
+                     ? RequirementManager.translate(overrideLore, locale).stream().map(element -> RequirementManager.translateLocal(element, placeholders)).toArray(String[]::new)
                      : new String[0]
                )
-               : RequirementManager.translate(RequirementManager.translateLocal(text, values), locale).split("\n");
-            String[] values3 = Arrays.stream(values2).map(ChatUtil::getGsonComponent).toArray(String[]::new);
-            map.put(locale, new RequirementManager.LocalizedLore(values2, values3));
+               : RequirementManager.translate(RequirementManager.translateLocal(fallbackLore, placeholders), locale).split("\n");
+            String[] componentLines = Arrays.stream(formattedLines).map(ChatUtil::getGsonComponent).toArray(String[]::new);
+            localizedByLocale.put(locale, new RequirementManager.LocalizedLore(formattedLines, componentLines));
          }
 
-         return map;
+         return localizedByLocale;
       }
 
       @Override
@@ -334,21 +350,21 @@ public class RequirementManager {
       }
 
       @Override
-      public void replace(String text, String text2) {
+      public void replace(String target, String replacement) {
          if (this.lore != null) {
             for (int index = 0; index < this.lore.lore.length; index++) {
-               if (this.lore.lore[index].contains(text)) {
-                  this.lore.lore[index] = this.lore.lore[index].replace(text, text2);
-                  this.lore.fastLore[index] = this.lore.fastLore[index].replace(text, text2);
+               if (this.lore.lore[index].contains(target)) {
+                  this.lore.lore[index] = this.lore.lore[index].replace(target, replacement);
+                  this.lore.fastLore[index] = this.lore.fastLore[index].replace(target, replacement);
                   this.replaced = true;
                }
             }
          } else {
             for (RequirementManager.LocalizedLore localizedLore : this.localizedLore.values()) {
                for (int index = 0; index < localizedLore.lore.length; index++) {
-                  if (localizedLore.lore[index].contains(text)) {
-                     localizedLore.lore[index] = localizedLore.lore[index].replace(text, text2);
-                     localizedLore.fastLore[index] = localizedLore.fastLore[index].replace(text, text2);
+                  if (localizedLore.lore[index].contains(target)) {
+                     localizedLore.lore[index] = localizedLore.lore[index].replace(target, replacement);
+                     localizedLore.fastLore[index] = localizedLore.fastLore[index].replace(target, replacement);
                      this.replaced = true;
                   }
                }
@@ -357,21 +373,21 @@ public class RequirementManager {
       }
 
       @Override
-      public String[] get(Player player, boolean flag, boolean flag2, String... placeholders) {
+      public String[] get(Player player, boolean useFastLore, boolean forcePlainLore, String... placeholders) {
          RequirementManager.LocalizedLore localizedLore = this.localizedLore != null ? RequirementManager.getLocalized(this.localizedLore, player) : this.lore;
-         String[] text = (String[])(flag && !flag2 ? localizedLore.fastLore : localizedLore.lore).clone();
+         String[] loreLines = (String[])(useFastLore && !forcePlainLore ? localizedLore.fastLore : localizedLore.lore).clone();
 
          for (Entry<Integer, Placeholder> entry : localizedLore.placeholders.entrySet()) {
-            text[entry.getKey()] = ((Placeholder)entry.getValue()).translate(text[entry.getKey()], player, placeholders);
+            loreLines[entry.getKey()] = ((Placeholder)entry.getValue()).translate(loreLines[entry.getKey()], player, placeholders);
          }
 
-         return text;
+         return loreLines;
       }
 
       @Override
-      public String[] get(Player player, boolean flag, boolean flag2) {
+      public String[] get(Player player, boolean useFastLore, boolean forcePlainLore) {
          RequirementManager.LocalizedLore localizedLore = this.localizedLore != null ? RequirementManager.getLocalized(this.localizedLore, player) : this.lore;
-         return flag ? localizedLore.fastLore : localizedLore.lore;
+         return useFastLore ? localizedLore.fastLore : localizedLore.lore;
       }
    }
 
@@ -380,28 +396,32 @@ public class RequirementManager {
       private String[] lore;
       private String[] fastLore;
 
-      private LocalizedLore(String[] lores, String[] values) {
-         this.lore = lores;
-         this.fastLore = values;
-         int value = 0;
+      private LocalizedLore(String[] overrideLore, String[] fastLore) {
+         this.lore = overrideLore;
+         this.fastLore = fastLore;
+         int lineIndex = 0;
 
-         for (String text : lores) {
-            if (Placeholder.isPlaceholder(text, "%requirement%", "%progress%")) {
-               this.placeholders.put(value, new Placeholder(text, "%requirement%", "%progress%"));
+         for (String line : overrideLore) {
+            if (Placeholder.isPlaceholder(line, "%requirement%", "%progress%")) {
+               this.placeholders.put(lineIndex, new Placeholder(line, "%requirement%", "%progress%"));
             }
 
-            value++;
+            lineIndex++;
          }
       }
    }
 
+   /**
+    * Renders the requirement lore; {@code useFastLore} selects the pre-serialized (NBT/JSON)
+    * form and {@code forcePlainLore} keeps plain text even when it is requested.
+    */
    public interface RequirementLore {
       boolean isReplaced();
 
-      void replace(String text, String text2);
+      void replace(String target, String replacement);
 
-      String[] get(Player player, boolean flag, boolean flag2, String... placeholders);
+      String[] get(Player player, boolean useFastLore, boolean forcePlainLore, String... placeholders);
 
-      String[] get(Player player, boolean flag, boolean flag2);
+      String[] get(Player player, boolean useFastLore, boolean forcePlainLore);
    }
 }

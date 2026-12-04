@@ -10,6 +10,9 @@ import com.onyxshop.util.PermissionsCache;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+/**
+ * {@code /editshop shopstands browse} — opens the display-stand browser GUI for the player.
+ */
 public class Browse extends SubCommad {
    private final Methods methods;
    private final OnyxShop plugin;
@@ -40,14 +43,14 @@ public class Browse extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
-      if (value instanceof Player) {
-         new StandBrowser(this.plugin, (Player)value);
+   public void perform(Object sender, String[] args) {
+      if (sender instanceof Player) {
+         new StandBrowser(this.plugin, (Player)sender);
       }
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
+   public List<String> getTabCompletion(String[] args) {
       return null;
    }
 }

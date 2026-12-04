@@ -8,13 +8,24 @@ import com.onyxshop.OnyxShop;
 import com.onyxshop.methodes.SendMessage;
 import org.bukkit.Bukkit;
 
+/**
+ * Reflection facade used to reach version-specific code without compile-time
+ * coupling. Handles three cases: methods on the active version handler
+ * ({@code invokeModernVersionMethod}), methods on legacy per-version classes
+ * ({@code invoke*Legacy*}), and loading the Paper feature implementation.
+ *
+ * <p>Every invoke method resolves the target by exact parameter types derived
+ * from the argument runtime classes; callers passing subclass arguments must use
+ * the explicit {@code Class<?>[]} overloads. Failures are logged as warnings and
+ * surface as null where the method allows it.</p>
+ */
 public class ReflectUtil {
    private static final String CB_PACKAGE = Bukkit.getServer().getClass().getPackage().getName();
 
-   public static Object getPaperFeature(String text) {
+   public static Object getPaperFeature(String classNameSuffix) {
       try {
-         Class type = Class.forName("com.onyxshop." + text);
-         return type.newInstance();
+         Class featureClass = Class.forName("com.onyxshop." + classNameSuffix);
+         return featureClass.newInstance();
       } catch (IllegalAccessException | InstantiationException | ClassNotFoundException exception) {
          SendMessage.errorMessage("Failed to initialize paper feature, this is a bug");
          exception.printStackTrace();
@@ -22,110 +33,118 @@ public class ReflectUtil {
       }
    }
 
-   public static Object getPaperFeature(String text, Object... values) {
+   public static Object getPaperFeature(String classNameSuffix, Object... constructorArgs) {
       try {
-         Class type = Class.forName("com.onyxshop." + text);
-         Class[] type2 = new Class[values.length];
+         Class featureClass = Class.forName("com.onyxshop." + classNameSuffix);
+         Class[] paramTypes = new Class[constructorArgs.length];
 
-         for (int index = 0; index < values.length; index++) {
-            type2[index] = values[index].getClass();
+         for (int argIndex = 0; argIndex < constructorArgs.length; argIndex++) {
+            paramTypes[argIndex] = constructorArgs[argIndex].getClass();
          }
 
-         return type.getDeclaredConstructor(type2).newInstance(values);
+         return featureClass.getDeclaredConstructor(paramTypes).newInstance(constructorArgs);
       } catch (InvocationTargetException | ClassNotFoundException | IllegalAccessException | InstantiationException | NoSuchMethodException exception) {
          exception.printStackTrace();
          return null;
       }
    }
 
-   public static Object invokeModernVersionMethod(String text, Object... values) throws Exception {
-      Class[] type = new Class[values.length];
+   public static Object invokeModernVersionMethod(String methodName, Object... args) throws Exception {
+      Class[] paramTypes = new Class[args.length];
 
-      for (int index = 0; index < values.length; index++) {
-         type[index] = values[index].getClass();
+      for (int argIndex = 0; argIndex < args.length; argIndex++) {
+         paramTypes[argIndex] = args[argIndex].getClass();
       }
 
-      return invokeModernVersionMethod(text, type, values);
+      return invokeModernVersionMethod(methodName, paramTypes, args);
    }
 
-   public static Object invokeModernVersionMethod(String text, Class<?>[] type, Object... values) throws Exception {
-      Class type2 = OnyxShop.getInstance().versionHandler.getClass();
-      Method method = type2.getDeclaredMethod(text, type);
+   public static Object invokeModernVersionMethod(String methodName, Class<?>[] paramTypes, Object... args) throws Exception {
+      Class versionHandlerClass = OnyxShop.getInstance().versionHandler.getClass();
+      Method method = versionHandlerClass.getDeclaredMethod(methodName, paramTypes);
       method.setAccessible(true);
-      return method.invoke(OnyxShop.getInstance().versionHandler, values);
+      return method.invoke(OnyxShop.getInstance().versionHandler, args);
    }
 
-   public static Object invokeLegacyVersionMethod(String text, String text2, Object... values) throws Exception {
-      Class type = Class.forName(text2);
-      Constructor constructor = type.getDeclaredConstructor();
+   public static Object invokeLegacyVersionMethod(String methodName, String declaringClassName, Object... args) throws Exception {
+      Class declaringClass = Class.forName(declaringClassName);
+      Constructor constructor = declaringClass.getDeclaredConstructor();
       constructor.setAccessible(true);
-      Object value = constructor.newInstance();
-      return invokeLegacyVersionMethod(text, value, values);
+      Object instance = constructor.newInstance();
+      return invokeLegacyVersionMethod(methodName, instance, args);
    }
 
-   public static Object invokeLegacyVersionMethod(String text, Object value, Object... values) throws Exception {
-      Class[] type = new Class[values.length];
+   public static Object invokeLegacyVersionMethod(String methodName, Object target, Object... args) throws Exception {
+      Class[] paramTypes = new Class[args.length];
 
-      for (int index = 0; index < values.length; index++) {
-         type[index] = values[index].getClass();
+      for (int argIndex = 0; argIndex < args.length; argIndex++) {
+         paramTypes[argIndex] = args[argIndex].getClass();
       }
 
-      Method method = value.getClass().getDeclaredMethod(text, type);
+      Method method = target.getClass().getDeclaredMethod(methodName, paramTypes);
       method.setAccessible(true);
-      return method.invoke(value, values);
+      return method.invoke(target, args);
    }
 
-   public static Object invokeLegacyMethod(String text, Object value, String text2, Object... values) throws Exception {
-      Class[] type = new Class[values.length];
+   public static Object invokeLegacyMethod(String methodName, Object target, String declaringClassName, Object... args) throws Exception {
+      Class[] paramTypes = new Class[args.length];
 
-      for (int index = 0; index < values.length; index++) {
-         type[index] = values[index].getClass();
+      for (int argIndex = 0; argIndex < args.length; argIndex++) {
+         paramTypes[argIndex] = args[argIndex].getClass();
       }
 
-      Method method = Class.forName(text2).getDeclaredMethod(text, type);
+      Method method = Class.forName(declaringClassName).getDeclaredMethod(methodName, paramTypes);
       method.setAccessible(true);
-      return method.invoke(value, values);
+      return method.invoke(target, args);
    }
 
-   public static Object invokeLegacyMethod(String text, Object value, Class<?>[] type, Object... values) throws Exception {
-      Method method = value.getClass().getDeclaredMethod(text, type);
+   public static Object invokeLegacyMethod(String methodName, Object target, Class<?>[] paramTypes, Object... args) throws Exception {
+      Method method = target.getClass().getDeclaredMethod(methodName, paramTypes);
       method.setAccessible(true);
-      return method.invoke(value, values);
+      return method.invoke(target, args);
    }
 
-   public static Object invokeStaticLegacyVersionMethod(String text, String text2, boolean flag, Object... values) throws Exception {
-      return invokeStaticLegacyMethod(text, flag ? CB_PACKAGE + text2 : text2, values);
+   /**
+    * Invokes a static legacy method.
+    *
+    * @param useVersionPackage when true {@code className} is prefixed with the
+    *     server's CraftBukkit package before loading
+    */
+   public static Object invokeStaticLegacyVersionMethod(String methodName, String className, boolean useVersionPackage, Object... args) throws Exception {
+      return invokeStaticLegacyMethod(methodName, useVersionPackage ? CB_PACKAGE + className : className, args);
    }
 
-   public static Object invokeStaticLegacyMethod(String text, String text2, Object... values) throws Exception {
-      Class type = Class.forName(text2);
-      Class[] type2 = new Class[values.length];
+   public static Object invokeStaticLegacyMethod(String methodName, String className, Object... args) throws Exception {
+      Class declaringClass = Class.forName(className);
+      Class[] paramTypes = new Class[args.length];
 
-      for (int index = 0; index < values.length; index++) {
-         type2[index] = values[index].getClass();
+      for (int argIndex = 0; argIndex < args.length; argIndex++) {
+         paramTypes[argIndex] = args[argIndex].getClass();
       }
 
-      Method method = type.getDeclaredMethod(text, type2);
+      Method method = declaringClass.getDeclaredMethod(methodName, paramTypes);
       method.setAccessible(true);
-      return method.invoke(null, values);
+      return method.invoke(null, args);
    }
 
-   public static Object invokeStaticLegacyMethod(String text, String text2, Class<?>[] type, Object... values) throws Exception {
-      return invokeStaticLegacyMethod(text, Class.forName(text2), type, values);
+   public static Object invokeStaticLegacyMethod(String methodName, String className, Class<?>[] paramTypes, Object... args) throws Exception {
+      return invokeStaticLegacyMethod(methodName, Class.forName(className), paramTypes, args);
    }
 
-   public static Object invokeStaticLegacyMethod(String text, Class<?> type, Class<?>[] type2, Object... values) throws Exception {
-      Method method = type.getDeclaredMethod(text, type2);
+   public static Object invokeStaticLegacyMethod(String methodName, Class<?> declaringClass, Class<?>[] paramTypes, Object... args) throws Exception {
+      Method method = declaringClass.getDeclaredMethod(methodName, paramTypes);
       method.setAccessible(true);
-      return method.invoke(null, values);
+      return method.invoke(null, args);
    }
 
-   public static void setMetaValue(String text, Object value, Object value2) throws Exception {
-      Field field = Class.forName(CB_PACKAGE + ".inventory.CraftMetaItem").getDeclaredField(text);
+   /** Writes a private field on the CraftMetaItem of {@code target}. */
+   public static void setMetaValue(String fieldName, Object target, Object fieldValue) throws Exception {
+      Field field = Class.forName(CB_PACKAGE + ".inventory.CraftMetaItem").getDeclaredField(fieldName);
       field.setAccessible(true);
-      field.set(value, value2);
+      field.set(target, fieldValue);
    }
 
+   /** True when CraftMetaItem stores display names as native components. */
    public static boolean supportsPaperNativeComponents() {
       try {
          Field field = Class.forName(CB_PACKAGE + ".inventory.CraftMetaItem").getDeclaredField("displayName");
@@ -145,9 +164,9 @@ public class ReflectUtil {
       }
    }
 
-   public static boolean isClassPresent(String text) {
+   public static boolean isClassPresent(String className) {
       try {
-         Class.forName(text);
+         Class.forName(className);
          return true;
       } catch (ClassNotFoundException exception) {
          return false;

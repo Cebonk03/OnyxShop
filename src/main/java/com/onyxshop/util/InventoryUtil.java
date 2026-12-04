@@ -6,6 +6,11 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 
+/**
+ * Compatibility wrapper around inventory-holder and top-inventory access. The
+ * reflective variants are used when the API exposes the newer signatures; plain
+ * method references are the fallback.
+ */
 public class InventoryUtil {
    private static final Function<Inventory, InventoryHolder> holderFunction = getHolderFunction();
    private static final Function<Player, Inventory> topFunction = getTopFunction();
@@ -28,9 +33,9 @@ public class InventoryUtil {
    private static Function<Inventory, InventoryHolder> getHolderFunction() {
       try {
          Method method = Inventory.class.getMethod("getHolder", boolean.class);
-         return element -> {
+         return inventory -> {
             try {
-               return (InventoryHolder)method.invoke(element, false);
+               return (InventoryHolder)method.invoke(inventory, false);
             } catch (Exception exception) {
                throw new RuntimeException(exception);
             }
@@ -43,12 +48,12 @@ public class InventoryUtil {
    private static Function<Player, Inventory> getTopFunction() {
       try {
          Method method = Player.class.getMethod("getOpenInventory");
-         Method method2 = method.getReturnType().getDeclaredMethod("getTopInventory");
-         method2.setAccessible(true);
-         return element -> {
+         Method topInventoryMethod = method.getReturnType().getDeclaredMethod("getTopInventory");
+         topInventoryMethod.setAccessible(true);
+         return player -> {
             try {
-               Object value = method.invoke(element);
-               return (Inventory)method2.invoke(value);
+               Object openInventory = method.invoke(player);
+               return (Inventory)topInventoryMethod.invoke(openInventory);
             } catch (Exception exception) {
                throw new RuntimeException(exception);
             }

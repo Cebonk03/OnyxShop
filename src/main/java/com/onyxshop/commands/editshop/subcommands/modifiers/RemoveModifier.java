@@ -21,6 +21,10 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.util.StringUtil;
 
+/**
+ * {@code /editshop modifiers remove <player> <section|item> ... <type>} — removes a stored
+ * price modifier for a player at section or item scope.
+ */
 public class RemoveModifier extends SubCommad {
    private final Methods methods;
    private final OnyxShop plugin;
@@ -51,53 +55,53 @@ public class RemoveModifier extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
-      if (values.length > 2) {
-         OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(values[2]);
-         if (values.length > 3) {
+   public void perform(Object sender, String[] args) {
+      if (args.length > 2) {
+         OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(args[2]);
+         if (args.length > 3) {
             Modifiers.ModifierLocation modifierLocation;
             try {
-               modifierLocation = Modifiers.ModifierLocation.valueOf(values[3].toUpperCase(Locale.ROOT));
+               modifierLocation = Modifiers.ModifierLocation.valueOf(args[3].toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException exception) {
-               SendMessage.warnMessage(value, ChatColor.RED + "Invalid location, should be SECTION or ITEM");
+               SendMessage.warnMessage(sender, ChatColor.RED + "Invalid location, should be SECTION or ITEM");
                return;
             }
 
-            if (values.length > 4) {
-               String section = this.methods.getSection(value, values[4]);
+            if (args.length > 4) {
+               String section = this.methods.getSection(sender, args[4]);
                if (section != null) {
-                  String text = null;
+                  String sectionId = null;
                   if (modifierLocation == Modifiers.ModifierLocation.ITEM) {
-                     if (values.length <= 5) {
-                        SendMessage.sendMessage(value, this.getSyntax());
+                     if (args.length <= 5) {
+                        SendMessage.sendMessage(sender, this.getSyntax());
                         return;
                      }
 
-                     text = this.methods.getShopItemLoc(value, section, values[5]);
-                     if (text == null) {
+                     sectionId = this.methods.getShopItemLoc(sender, section, args[5]);
+                     if (sectionId == null) {
                         return;
                      }
                   }
 
-                  if (values.length > (modifierLocation == Modifiers.ModifierLocation.SECTION ? 5 : 6)) {
+                  if (args.length > (modifierLocation == Modifiers.ModifierLocation.SECTION ? 5 : 6)) {
                      PriceModifierType priceModifierType;
                      try {
-                        priceModifierType = PriceModifierType.valueOf(values[modifierLocation == Modifiers.ModifierLocation.SECTION ? 5 : 6].toUpperCase(Locale.ROOT));
+                        priceModifierType = PriceModifierType.valueOf(args[modifierLocation == Modifiers.ModifierLocation.SECTION ? 5 : 6].toUpperCase(Locale.ROOT));
                      } catch (IllegalArgumentException exception) {
-                        SendMessage.warnMessage(value, ChatColor.RED + "Invalid modifier type, should be BOTH, BUY or SELL");
+                        SendMessage.warnMessage(sender, ChatColor.RED + "Invalid modifier type, should be BOTH, BUY or SELL");
                         return;
                      }
 
-                     boolean flag = false;
+                     boolean removed = false;
                      if (modifierLocation == Modifiers.ModifierLocation.SECTION) {
-                        flag = this.plugin.getModifierManager().removeCommandSectionModifier(offlinePlayer.getUniqueId(), section, priceModifierType);
+                        removed = this.plugin.getModifierManager().removeCommandSectionModifier(offlinePlayer.getUniqueId(), section, priceModifierType);
                      } else if (modifierLocation == Modifiers.ModifierLocation.ITEM) {
-                        flag = this.plugin.getModifierManager().removeCommandItemModifier(offlinePlayer.getUniqueId(), section + "." + text, priceModifierType);
+                        removed = this.plugin.getModifierManager().removeCommandItemModifier(offlinePlayer.getUniqueId(), section + "." + sectionId, priceModifierType);
                      }
 
-                     if (flag) {
+                     if (removed) {
                         SendMessage.sendMessage(
-                           value,
+                           sender,
                            Lang.PLAYER_PRICE_MODIFIER_REMOVED
                               .get()
                               .replace("%location%", modifierLocation.name())
@@ -106,93 +110,93 @@ public class RemoveModifier extends SubCommad {
                               .replace("%type%", priceModifierType == PriceModifierType.BOTH ? "BUY and SELL" : priceModifierType.name())
                         );
                      } else if (this.plugin.getModifierManager().getCommandModifiersForPlayer(offlinePlayer.getUniqueId()) == null) {
-                        SendMessage.sendMessage(value, Lang.NO_PLAYER_PRICE_MODIFIERS.get());
+                        SendMessage.sendMessage(sender, Lang.NO_PLAYER_PRICE_MODIFIERS.get());
                      } else {
-                        SendMessage.sendMessage(value, Lang.NO_PLAYER_PRICE_MODIFIERS_FOR_FILTERS.get());
+                        SendMessage.sendMessage(sender, Lang.NO_PLAYER_PRICE_MODIFIERS_FOR_FILTERS.get());
                      }
                   } else {
-                     SendMessage.sendMessage(value, this.getSyntax());
+                     SendMessage.sendMessage(sender, this.getSyntax());
                   }
                }
             } else {
-               SendMessage.sendMessage(value, this.getSyntax());
+               SendMessage.sendMessage(sender, this.getSyntax());
             }
          } else {
-            SendMessage.sendMessage(value, this.getSyntax());
+            SendMessage.sendMessage(sender, this.getSyntax());
          }
       } else {
-         SendMessage.sendMessage(value, this.getSyntax());
+         SendMessage.sendMessage(sender, this.getSyntax());
       }
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
-      switch (values.length) {
+   public List<String> getTabCompletion(String[] args) {
+      switch (args.length) {
          case 3:
-            if (!values[2].isEmpty()) {
+            if (!args[2].isEmpty()) {
                List playerNames = this.plugin.getServer().getOnlinePlayers().stream().map(Player::getName).collect(Collectors.toList());
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[2], playerNames, values2);
-               Collections.sort(values2);
-               return values2;
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[2], playerNames, suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return this.plugin.getServer().getOnlinePlayers().stream().<String>map(Player::getName).collect(Collectors.toList());
          case 4:
-            if (!values[3].isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[3], Arrays.stream(Modifiers.ModifierLocation.values()).map(Enum::name).collect(Collectors.toList()), values2);
-               Collections.sort(values2);
-               return values2;
+            if (!args[3].isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[3], Arrays.stream(Modifiers.ModifierLocation.values()).map(Enum::name).collect(Collectors.toList()), suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return Arrays.stream(Modifiers.ModifierLocation.values()).map(Enum::name).collect(Collectors.toList());
          case 5:
-            if (!values[4].isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[4], this.plugin.getShopSections(), values2);
-               Collections.sort(values2);
-               return values2;
+            if (!args[4].isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[4], this.plugin.getShopSections(), suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return this.plugin.getShopSections();
          case 6:
             Modifiers.ModifierLocation modifierLocation;
             try {
-               modifierLocation = Modifiers.ModifierLocation.valueOf(values[3].toUpperCase(Locale.ROOT));
+               modifierLocation = Modifiers.ModifierLocation.valueOf(args[3].toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException exception) {
                return null;
             }
 
-            if (modifierLocation == Modifiers.ModifierLocation.ITEM && !this.plugin.getShopSections().contains(values[4])) {
+            if (modifierLocation == Modifiers.ModifierLocation.ITEM && !this.plugin.getShopSections().contains(args[4])) {
                return null;
             } else {
-               if (!values[5].isEmpty()) {
-                  ArrayList values2 = new ArrayList();
+               if (!args[5].isEmpty()) {
+                  ArrayList suggestions = new ArrayList();
                   StringUtil.copyPartialMatches(
-                     values[5],
+                     args[5],
                      (Iterable)(modifierLocation == Modifiers.ModifierLocation.SECTION
                         ? Arrays.stream(PriceModifierType.values()).map(Enum::name).collect(Collectors.toList())
-                        : this.plugin.getSection(values[4]).getShopItemLocs()),
-                     values2
+                        : this.plugin.getSection(args[4]).getShopItemLocs()),
+                     suggestions
                   );
-                  Collections.sort(values2);
-                  return values2;
+                  Collections.sort(suggestions);
+                  return suggestions;
                }
 
                return modifierLocation == Modifiers.ModifierLocation.SECTION
                   ? Arrays.stream(PriceModifierType.values()).map(Enum::name).collect(Collectors.toList())
-                  : this.plugin.getSection(values[4]).getShopItemLocs();
+                  : this.plugin.getSection(args[4]).getShopItemLocs();
             }
          case 7:
-            Modifiers.ModifierLocation modifierLocation2;
+            Modifiers.ModifierLocation parsedLocation;
             try {
-               modifierLocation2 = Modifiers.ModifierLocation.valueOf(values[3].toUpperCase(Locale.ROOT));
+               parsedLocation = Modifiers.ModifierLocation.valueOf(args[3].toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException exception) {
                return null;
             }
 
-            return modifierLocation2 == Modifiers.ModifierLocation.SECTION ? null : Arrays.stream(PriceModifierType.values()).map(Enum::name).collect(Collectors.toList());
+            return parsedLocation == Modifiers.ModifierLocation.SECTION ? null : Arrays.stream(PriceModifierType.values()).map(Enum::name).collect(Collectors.toList());
          default:
             return null;
       }

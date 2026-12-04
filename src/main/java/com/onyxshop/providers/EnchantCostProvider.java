@@ -15,6 +15,11 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * Loads flat enchantment costs from {@code enchant-costs.yml} and resolves the extra price a
+ * stack's enchantments add relative to a baseline stack. The cost map is replaced wholesale on
+ * {@link #reload()}; reads are expected on the server thread.
+ */
 public class EnchantCostProvider {
    private final OnyxShop plugin;
    private final Map<String, EnchantCost> costs = new HashMap<>();
@@ -37,10 +42,10 @@ public class EnchantCostProvider {
             return;
          }
 
-         for (String text : section.getKeys(false)) {
+         for (String enchantKey : section.getKeys(false)) {
             try {
-               EnchantCost enchantCost = EnchantCost.load(section.getConfigurationSection(text));
-               this.costs.put(text.toLowerCase(Locale.ENGLISH), enchantCost);
+               EnchantCost enchantCost = EnchantCost.load(section.getConfigurationSection(enchantKey));
+               this.costs.put(enchantKey.toLowerCase(Locale.ENGLISH), enchantCost);
             } catch (EnchantCostLoadException exception) {
                SendMessage.warnMessage("Failed to load enchantment cost from enchant-costs.yml: " + exception.getMessage());
             }
@@ -57,45 +62,50 @@ public class EnchantCostProvider {
       return this.costs.isEmpty();
    }
 
-   public double getEnchantAddition(ItemStack itemStack, ItemStack itemStack2, double amount) {
+   /**
+    * Extra enchantment cost of {@code pricedStack} over {@code baselineStack}; the baseline's
+    * enchantment levels are excluded so only upgrades are charged. Returns {@code 0.0} for an
+    * empty or zero-quantity stack.
+    */
+   public double getEnchantAddition(ItemStack pricedStack, ItemStack baselineStack, double amount) {
       // Zero-quantity clones must never earn a flat enchant bonus. Do not test `amount` here:
       // it is the price, and a genuinely free base item may still be intended to sell its
       // flat enchant cost.
-      if (itemStack == null || itemStack.getAmount() <= 0 || this.costs.isEmpty()) {
+      if (pricedStack == null || pricedStack.getAmount() <= 0 || this.costs.isEmpty()) {
          return 0.0;
       } else {
-         Map<String, Integer> enchantLevels = this.getEnchantLevels(itemStack2);
-         double amount2 = 0.0;
+         Map<String, Integer> enchantLevels = this.getEnchantLevels(baselineStack);
+         double additionTotal = 0.0;
 
-         for (Entry entry : this.getEnchantLevels(itemStack).entrySet()) {
+         for (Entry entry : this.getEnchantLevels(pricedStack).entrySet()) {
             EnchantCost enchantCost = this.costs.get(entry.getKey());
             if (enchantCost != null) {
-               amount2 += enchantCost.getCost(amount, (Integer)entry.getValue(), enchantLevels.getOrDefault(entry.getKey(), 0));
+               additionTotal += enchantCost.getCost(amount, (Integer)entry.getValue(), enchantLevels.getOrDefault(entry.getKey(), 0));
             }
          }
 
-         return amount2;
+         return additionTotal;
       }
    }
 
    private Map<String, Integer> getEnchantLevels(ItemStack itemStack) {
-      HashMap map = new HashMap();
+      HashMap levels = new HashMap();
 
-      for (String text : this.plugin.enchantsProvider.getEnchantKeys(itemStack)) {
-         int index = text.lastIndexOf(58);
-         String text2 = text;
-         int value = 1;
-         if (index > 0) {
+      for (String enchantKey : this.plugin.enchantsProvider.getEnchantKeys(itemStack)) {
+         int separatorIndex = enchantKey.lastIndexOf(58);
+         String enchantName = enchantKey;
+         int level = 1;
+         if (separatorIndex > 0) {
             try {
-               text2 = text.substring(0, index);
-               value = Integer.parseInt(text.substring(index + 1));
+               enchantName = enchantKey.substring(0, separatorIndex);
+               level = Integer.parseInt(enchantKey.substring(separatorIndex + 1));
             } catch (NumberFormatException exception) {
             }
          }
 
-         map.put(text2.toLowerCase(Locale.ENGLISH), value);
+         levels.put(enchantName.toLowerCase(Locale.ENGLISH), level);
       }
 
-      return map;
+      return levels;
    }
 }

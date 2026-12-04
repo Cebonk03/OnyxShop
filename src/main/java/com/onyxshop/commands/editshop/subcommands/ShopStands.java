@@ -17,6 +17,11 @@ import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.util.StringUtil;
 
+/**
+ * {@code /editshop shopstands <give/destroy/browse> ...} — manages item display stands used
+ * by shop sections. Player-only sub-commands are refused for console senders, and the whole
+ * group is unavailable when the shop-stands module is disabled.
+ */
 public class ShopStands extends SubCommad {
    private final OnyxShop plugin;
    private final ArrayList<SubCommad> subCommads = new ArrayList<>();
@@ -29,17 +34,17 @@ public class ShopStands extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
+   public void perform(Object sender, String[] args) {
       if (!this.plugin.shopStands) {
-         SendMessage.warnMessage(value, Lang.SHOP_STANDS_MODULE_NOT_ENABLED.get());
+         SendMessage.warnMessage(sender, Lang.SHOP_STANDS_MODULE_NOT_ENABLED.get());
       } else {
-         if (value instanceof Player) {
-            Player player = (Player)value;
-            if (values.length > 1) {
+         if (sender instanceof Player) {
+            Player player = (Player)sender;
+            if (args.length > 1) {
                for (SubCommad subCommad : this.subCommads) {
-                  if (values[1].equalsIgnoreCase(subCommad.getName())) {
+                  if (args[1].equalsIgnoreCase(subCommad.getName())) {
                      if (subCommad.hasPermission(player)) {
-                        subCommad.perform(value, values);
+                        subCommad.perform(sender, args);
                      } else {
                         SendMessage.chatToPlayer(player, Lang.NO_PERMISSIONS.get());
                      }
@@ -50,31 +55,31 @@ public class ShopStands extends SubCommad {
             }
 
             if (this.hasPermission(player)) {
-               this.sendAllSyntaxes(value);
+               this.sendAllSyntaxes(sender);
             } else {
                SendMessage.chatToPlayer(player, Lang.NO_PERMISSIONS.get());
             }
          } else {
-            if (value instanceof org.bukkit.command.BlockCommandSender) {
-               SendMessage.warnMessage(value, Lang.NO_PERMISSIONS.get());
+            if (sender instanceof org.bukkit.command.BlockCommandSender) {
+               SendMessage.warnMessage(sender, Lang.NO_PERMISSIONS.get());
                return;
             }
 
-            if (values.length > 1) {
-               if (values[1].equalsIgnoreCase("browse") || values[1].equalsIgnoreCase("give")) {
-                  SendMessage.warnMessage(value, Lang.REAL_PLAYER.get());
+            if (args.length > 1) {
+               if (args[1].equalsIgnoreCase("browse") || args[1].equalsIgnoreCase("give")) {
+                  SendMessage.warnMessage(sender, Lang.REAL_PLAYER.get());
                   return;
                }
 
                for (SubCommad subCommad : this.subCommads) {
-                  if (values[1].equalsIgnoreCase(subCommad.getName())) {
-                     subCommad.perform(value, values);
+                  if (args[1].equalsIgnoreCase(subCommad.getName())) {
+                     subCommad.perform(sender, args);
                      return;
                   }
                }
             }
 
-            this.sendAllSyntaxes(value);
+            this.sendAllSyntaxes(sender);
          }
       }
    }
@@ -96,16 +101,16 @@ public class ShopStands extends SubCommad {
 
    @Override
    public boolean hasPermission(CommandSender sender) {
-      return this.subCommads.stream().anyMatch(element -> element.hasPermission(sender));
+      return this.subCommads.stream().anyMatch(subCommand -> subCommand.hasPermission(sender));
    }
 
-   private void sendAllSyntaxes(Object value) {
-      SendMessage.sendMessage(value, Lang.SELLALL_COMMAND_USAGES.get());
+   private void sendAllSyntaxes(Object sender) {
+      SendMessage.sendMessage(sender, Lang.SELLALL_COMMAND_USAGES.get());
       StringBuilder builder = new StringBuilder();
 
       for (int size = 0; size < this.subCommads.size(); size++) {
          SubCommad subCommad = this.subCommads.get(size);
-         if (subCommad.hasPermission((CommandSender)value) && (!(value instanceof ConsoleCommandSender) || !(subCommad instanceof Give) && !(subCommad instanceof Browse))) {
+         if (subCommad.hasPermission((CommandSender)sender) && (!(sender instanceof ConsoleCommandSender) || !(subCommad instanceof Give) && !(subCommad instanceof Browse))) {
             builder.append(ChatColor.WHITE + " - " + ChatColor.RESET);
             builder.append(subCommad.getSyntax()).append(ChatColor.DARK_GRAY).append(" - ").append(ChatColor.RESET).append(subCommad.getDescription());
             if (size != this.subCommads.size()) {
@@ -114,33 +119,33 @@ public class ShopStands extends SubCommad {
          }
       }
 
-      SendMessage.sendMessage(value, builder.toString());
+      SendMessage.sendMessage(sender, builder.toString());
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
-      if (values.length != 2) {
+   public List<String> getTabCompletion(String[] args) {
+      if (args.length != 2) {
          for (SubCommad subCommad : this.subCommads) {
-            if (values[1].equalsIgnoreCase(subCommad.getName())) {
-               return subCommad.getTabCompletion(values);
+            if (args[1].equalsIgnoreCase(subCommad.getName())) {
+               return subCommad.getTabCompletion(args);
             }
          }
 
          return null;
       } else {
-         ArrayList values2 = new ArrayList();
+         ArrayList suggestions = new ArrayList();
 
          for (SubCommad subCommad : this.subCommads) {
-            values2.add(subCommad.getName());
+            suggestions.add(subCommad.getName());
          }
 
-         if (!values[1].isEmpty()) {
-            ArrayList values3 = new ArrayList();
-            StringUtil.copyPartialMatches(values[1], values2, values3);
-            Collections.sort(values3);
-            return values3;
+         if (!args[1].isEmpty()) {
+            ArrayList partialMatches = new ArrayList();
+            StringUtil.copyPartialMatches(args[1], suggestions, partialMatches);
+            Collections.sort(partialMatches);
+            return partialMatches;
          } else {
-            return values2;
+            return suggestions;
          }
       }
    }

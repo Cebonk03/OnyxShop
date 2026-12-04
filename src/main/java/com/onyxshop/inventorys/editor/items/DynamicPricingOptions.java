@@ -15,6 +15,9 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * Screen for editing an item's dynamic-pricing options (maximum stock and enable flag).
+ */
 public class DynamicPricingOptions extends ItemEditor {
    private final ShopItem item;
 
@@ -27,14 +30,14 @@ public class DynamicPricingOptions extends ItemEditor {
 
    private void initInventory(Player player) {
       this.inv = OnyxShop.getInstance().getMetaUtils().createInventory(this, 18, TitleManager.get(TitleManager.Menu.ITEM_EDITOR_DYNAMIC_PRICING, player));
-      int value = ConfigManager.getShop(this.item.section)
+      int maxStock = ConfigManager.getShop(this.item.section)
          .getInt(
             "pages." + this.item.itemLoc + "." + com.onyxshop.methodes.ItemEditor.Option.DYNAMIC_PRICING_MAX_STOCK.getKey(),
             OnyxShop.getInstance().getDynamicPricingProvider().getMaxStock(this.item.getItemPath())
          );
       ItemBuilder itemBuilder = new ItemBuilder(XMaterial.CHEST.parseItem())
          .withDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_DYNAMIC_PRICING_MAX_STOCK.get()))
-         .withLore(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_DYNAMIC_PRICING_MAX_STOCK.get()).builder().append(String.valueOf(value)).build())
+         .withLore(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_DYNAMIC_PRICING_MAX_STOCK.get()).builder().append(String.valueOf(maxStock)).build())
          .addLore(
             CalculateAmount.splitLongString(
                ChatColor.WHITE
@@ -45,15 +48,15 @@ public class DynamicPricingOptions extends ItemEditor {
          .setItem(
             1,
             this.setEditOption(
-               this.setNBTString(itemBuilder.build(), "value", String.valueOf(value)), com.onyxshop.methodes.ItemEditor.Option.DYNAMIC_PRICING_MAX_STOCK
+               this.setNBTString(itemBuilder.build(), "value", String.valueOf(maxStock)), com.onyxshop.methodes.ItemEditor.Option.DYNAMIC_PRICING_MAX_STOCK
             )
          );
-      boolean flag = ConfigManager.getShop(this.item.section)
+      boolean pricingEnabled = ConfigManager.getShop(this.item.section)
          .getBoolean(
             "pages." + this.item.itemLoc + "." + com.onyxshop.methodes.ItemEditor.Option.DYNAMIC_PRICING_ENABLE.getKey(),
             this.item.isDynamicPricing()
          );
-      ItemBuilder itemBuilder2 = new ItemBuilder(XMaterial.LEVER.parseItem())
+      ItemBuilder pricingToggleBuilder = new ItemBuilder(XMaterial.LEVER.parseItem())
          .withDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_DYNAMIC_PRICING_ENABLE.get()))
          .withCLore(
             Collections.singletonList(
@@ -61,28 +64,28 @@ public class DynamicPricingOptions extends ItemEditor {
                   .get()
                   .replace("%option%", Lang.OPTION_DYNAMIC_PRICING_ENABLE.get())
                   .builder()
-                  .color((char)(flag ? 'a' : 'c'))
-                  .append(flag ? "true" : "false")
+                  .color((char)(pricingEnabled ? 'a' : 'c'))
+                  .append(pricingEnabled ? "true" : "false")
                   .build()
             )
          );
-      if (flag) {
-         itemBuilder2.withEnchantGlint();
+      if (pricingEnabled) {
+         pricingToggleBuilder.withEnchantGlint();
       }
 
       this.inv
          .setItem(
             0,
             this.setEditOption(
-               this.setNBTString(itemBuilder2.build(), "value", String.valueOf(flag)), com.onyxshop.methodes.ItemEditor.Option.DYNAMIC_PRICING_ENABLE
+               this.setNBTString(pricingToggleBuilder.build(), "value", String.valueOf(pricingEnabled)), com.onyxshop.methodes.ItemEditor.Option.DYNAMIC_PRICING_ENABLE
             )
          );
       this.inv.setItem(9, OnyxShop.getInstance().createItem.getPlayerReminder(player, false));
       this.inv.setItem(17, new ItemBuilder(Material.BARRIER).withDisplayName(Lang.BACK.get()).build());
    }
 
-   private ItemStack setNBTString(ItemStack itemStack, String itemId, String text) {
-      return OnyxShop.getInstance().versionHandler.setOnyxNbtString(itemStack, itemId, text);
+   private ItemStack setNBTString(ItemStack itemStack, String nbtKey, String nbtValue) {
+      return OnyxShop.getInstance().versionHandler.setOnyxNbtString(itemStack, nbtKey, nbtValue);
    }
 
    private ItemStack setEditOption(ItemStack itemStack, com.onyxshop.methodes.ItemEditor.Option option) {

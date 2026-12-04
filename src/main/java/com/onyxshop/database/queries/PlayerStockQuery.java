@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import com.onyxshop.database.SQLQueries;
 
+/** Upserts a player stock amount for a single shop item. */
 public class PlayerStockQuery implements Query {
    private final String itemPath;
    private final String playerUUID;
@@ -17,13 +18,13 @@ public class PlayerStockQuery implements Query {
    }
 
    @Override
-   public String format(String text) {
-      return SQLQueries.SAVE_PLAYER_STOCK.init(text, SQLQueries.escape(this.itemPath), SQLQueries.escape(this.playerUUID), this.amount);
+   public String format(String table) {
+      return SQLQueries.SAVE_PLAYER_STOCK.init(table, SQLQueries.escape(this.itemPath), SQLQueries.escape(this.playerUUID), this.amount);
    }
 
    @Override
-   public String formatPostgres(String text) {
-      return SQLQueries.SAVE_PLAYER_STOCK_PG.init(text, SQLQueries.escape(this.itemPath), SQLQueries.escape(this.playerUUID), this.amount);
+   public String formatPostgres(String table) {
+      return SQLQueries.SAVE_PLAYER_STOCK_PG.init(table, SQLQueries.escape(this.itemPath), SQLQueries.escape(this.playerUUID), this.amount);
    }
 
    @Override
@@ -32,11 +33,11 @@ public class PlayerStockQuery implements Query {
    }
 
    @Override
-   public boolean equals(Object value) {
-      if (this == value) {
+   public boolean equals(Object other) {
+      if (this == other) {
          return true;
-      } else if (value != null && this.getClass() == value.getClass()) {
-         PlayerStockQuery playerStockQuery = (PlayerStockQuery)value;
+      } else if (other != null && this.getClass() == other.getClass()) {
+         PlayerStockQuery playerStockQuery = (PlayerStockQuery)other;
          return this.itemPath.equals(playerStockQuery.itemPath) && this.playerUUID.equals(playerStockQuery.playerUUID);
       } else {
          return false;

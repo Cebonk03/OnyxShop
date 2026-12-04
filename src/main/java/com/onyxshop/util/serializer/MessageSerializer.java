@@ -10,88 +10,100 @@ import com.onyxshop.util.serializer.components.components.FormatComponent;
 import com.onyxshop.util.serializer.components.components.TextComponent;
 import org.bukkit.ChatColor;
 
+/**
+ * Converts legacy Bukkit strings (including {@code §}-prefixed color codes and
+ * {@code §x} hex sequences) into a JSON component tree compatible with the
+ * Minecraft text-component format.
+ *
+ * <p>The serializer is stateless; one instance may be reused across threads as
+ * long as the input strings are not mutated concurrently. Output is plain JSON
+ * produced through {@code org.json.simple}.</p>
+ */
 public class MessageSerializer {
    private static final Pattern formatPattern = Pattern.compile("§[0-9A-FK-ORa-fk-or]|§x(§[0-9A-Fa-f]){6}");
 
    public MessageSerializer() {
    }
 
-   public String serializeToJson(String text) {
-      return this.toComponent(text).serialize().toJSONString();
+   /** Serializes a single legacy color-code string into a JSON component tree. */
+   public String serializeToJson(String message) {
+      return this.toComponent(message).serialize().toJSONString();
    }
 
-   public String serializeToJson(List<String> values) {
+   /** Serializes each line independently and nests the results in an extra list. */
+   public String serializeToJson(List<String> messages) {
       ListComponent listComponent = new ListComponent();
 
-      for (String text : values) {
-         listComponent.addComponent(this.toComponent(text));
+      for (String message : messages) {
+         listComponent.addComponent(this.toComponent(message));
       }
 
       return listComponent.serialize().toJSONString();
    }
 
-   public StringComponent toComponent(String text) {
+   /** Splits a legacy string into formatted and plain segments. */
+   public StringComponent toComponent(String message) {
       StringComponent stringComponent = new StringComponent();
-      if (text.contains("§")) {
-         if (!text.startsWith("§")) {
-            String text2 = text.substring(0, text.indexOf("§"));
-            stringComponent.addComponent(new TextComponent(text2));
-            text = text.substring(text.indexOf("§"));
-            return this.formatString(stringComponent, text);
+      if (message.contains("§")) {
+         if (!message.startsWith("§")) {
+            String plainPrefix = message.substring(0, message.indexOf("§"));
+            stringComponent.addComponent(new TextComponent(plainPrefix));
+            message = message.substring(message.indexOf("§"));
+            return this.formatString(stringComponent, message);
          } else {
-            return this.formatString(text);
+            return this.formatString(message);
          }
       } else {
-         stringComponent.addComponent(new TextComponent(text));
+         stringComponent.addComponent(new TextComponent(message));
          return stringComponent;
       }
    }
 
-   private StringComponent formatString(String text) {
-      return this.formatString(new StringComponent(), text);
+   private StringComponent formatString(String message) {
+      return this.formatString(new StringComponent(), message);
    }
 
-   private StringComponent formatString(StringComponent stringComponent, String text) {
+   private StringComponent formatString(StringComponent stringComponent, String message) {
       FormatComponent formatComponent = new FormatComponent(0);
       MessageSerializer.Line line = new MessageSerializer.Line();
-      boolean flag = false;
-      int value = 0;
-      int value2 = 0;
+      boolean hasStyleCode = false;
+      int codeCount = 0;
+      int lastEnd = 0;
 
-      for (Matcher matcher = formatPattern.matcher(text); matcher.find(); value2 = matcher.end()) {
-         String text2 = matcher.group();
-         value++;
-         line.append(text.substring(value2, matcher.start()));
-         if (text2.charAt(1) == 'x') {
-            if (formatComponent.isReset() || flag) {
+      for (Matcher matcher = formatPattern.matcher(message); matcher.find(); lastEnd = matcher.end()) {
+         String code = matcher.group();
+         codeCount++;
+         line.append(message.substring(lastEnd, matcher.start()));
+         if (code.charAt(1) == 'x') {
+            if (formatComponent.isReset() || hasStyleCode) {
                formatComponent.setText(line.get());
                stringComponent.addComponent(formatComponent);
-               formatComponent = new FormatComponent(value);
+               formatComponent = new FormatComponent(codeCount);
             }
 
             formatComponent.useItalic();
-            formatComponent.setHex(text2.substring(2).replace("§", ""));
-            flag = true;
+            formatComponent.setHex(code.substring(2).replace("§", ""));
+            hasStyleCode = true;
          } else {
-            ChatColor chatColor = ChatColor.getByChar(text2.charAt(1));
+            ChatColor chatColor = ChatColor.getByChar(code.charAt(1));
             if (chatColor.isColor()) {
-               if (formatComponent.isReset() || flag) {
+               if (formatComponent.isReset() || hasStyleCode) {
                   formatComponent.setText(line.get());
                   stringComponent.addComponent(formatComponent);
-                  formatComponent = new FormatComponent(value);
+                  formatComponent = new FormatComponent(codeCount);
                }
 
                formatComponent.useItalic();
                formatComponent.setColor(chatColor.name().toLowerCase(Locale.ENGLISH));
-               flag = true;
+               hasStyleCode = true;
             } else if (chatColor.isFormat()) {
                if (formatComponent.isReset()) {
                   formatComponent.setText(line.get());
                   stringComponent.addComponent(formatComponent);
-                  formatComponent = new FormatComponent(value);
+                  formatComponent = new FormatComponent(codeCount);
                }
 
-               flag = true;
+               hasStyleCode = true;
                switch (chatColor) {
                   case BOLD:
                      formatComponent.setBold();
@@ -111,19 +123,20 @@ public class MessageSerializer {
             } else if (chatColor == ChatColor.RESET) {
                formatComponent.setText(line.get());
                stringComponent.addComponent(formatComponent);
-               formatComponent = new FormatComponent(value);
+               formatComponent = new FormatComponent(codeCount);
                formatComponent.setReset();
-               flag = true;
+               hasStyleCode = true;
             }
          }
       }
 
-      line.append(text.substring(value2));
+      line.append(message.substring(lastEnd));
       formatComponent.setText(line.get());
       stringComponent.addComponent(formatComponent);
       return stringComponent;
    }
 
+   /** Mutable accumulator for the plain text between two color codes. */
    private static final class Line {
       private StringBuilder text = new StringBuilder();
 
@@ -135,9 +148,9 @@ public class MessageSerializer {
       }
 
       public String get() {
-         String text = this.text.toString();
+         String content = this.text.toString();
          this.text = new StringBuilder();
-         return text;
+         return content;
       }
    }
 }

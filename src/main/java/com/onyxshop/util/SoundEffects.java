@@ -9,6 +9,14 @@ import com.onyxshop.util.sound.KeyedSound;
 import com.onyxshop.util.sound.Sound;
 import org.bukkit.entity.Player;
 
+/**
+ * Loads the configured {@code sound-effects.*} entries and plays them for shop
+ * events. Volume and pitch are read from the same config section.
+ *
+ * <p>Sounds are resolved once by {@link #reload()} and then read-only. Playback
+ * must happen on the server/region thread owning the player. Unknown sound names
+ * log a warning and fall back to the bundled default or silence.</p>
+ */
 public class SoundEffects {
    private final OnyxShop plugin;
    private float soundVolume = 1.0F;
@@ -50,17 +58,17 @@ public class SoundEffects {
       this.selectAmount = this.getSound("sound-effects.select-item-amount");
    }
 
-   private Sound getSound(String text) {
-      String text2 = ConfigManager.getConfig().getString(text);
-      if (text2 != null && !text2.isEmpty()) {
+   private Sound getSound(String configKey) {
+      String configuredName = ConfigManager.getConfig().getString(configKey);
+      if (configuredName != null && !configuredName.isEmpty()) {
          try {
-            return this.getSoundByName(text2);
+            return this.getSoundByName(configuredName);
          } catch (NullPointerException | IllegalArgumentException exception) {
             try {
-               SendMessage.warnMessage("Failed to find a sound effect with name '" + text2 + "', using default...");
-               return this.getSoundByName(ConfigManager.getConfig().getDef().getString(text2));
-            } catch (NullPointerException | IllegalArgumentException exception2) {
-               SendMessage.warnMessage("Failed to load default sound effect '" + text2 + "', using none...");
+               SendMessage.warnMessage("Failed to find a sound effect with name '" + configuredName + "', using default...");
+               return this.getSoundByName(ConfigManager.getConfig().getDef().getString(configuredName));
+            } catch (NullPointerException | IllegalArgumentException fallbackException) {
+               SendMessage.warnMessage("Failed to load default sound effect '" + configuredName + "', using none...");
                return null;
             }
          }
@@ -82,17 +90,18 @@ public class SoundEffects {
       }
    }
 
+   /** Validates a {@code namespace:path} key, defaulting the namespace to minecraft. */
    private boolean isNamespacedKey(String key) {
-      int index = key.indexOf(":");
-      if (index == -1) {
+      int colonIndex = key.indexOf(":");
+      if (colonIndex == -1) {
          key = "minecraft:" + key;
-         index = 9;
+         colonIndex = 9;
       }
 
-      String text = key.substring(0, index);
-      String text2 = key.substring(index + 1);
+      String namespace = key.substring(0, colonIndex);
+      String path = key.substring(colonIndex + 1);
       Pattern pattern = Pattern.compile("[^a-z0-9_.-]");
-      return !text.isEmpty() && !text2.isEmpty() && text.length() + text2.length() + 1 <= 256 && !pattern.matcher(text).find() && !pattern.matcher(text2).find();
+      return !namespace.isEmpty() && !path.isEmpty() && namespace.length() + path.length() + 1 <= 256 && !pattern.matcher(namespace).find() && !pattern.matcher(path).find();
    }
 
    public void reload() {

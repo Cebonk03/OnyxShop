@@ -10,6 +10,9 @@ import com.onyxshop.util.XMaterial;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 
+/**
+ * Confirmation screen for deleting a shop item.
+ */
 public class DeleteItemConfirmation extends ItemEditor {
    private final ShopItem item;
 

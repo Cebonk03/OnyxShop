@@ -30,14 +30,19 @@ import org.bukkit.plugin.InvalidDescriptionException;
 import org.bukkit.plugin.InvalidPluginException;
 import org.bukkit.plugin.Plugin;
 
+/**
+ * Marketplace update flow: checks for a newer layout version, drives Discord-token verification,
+ * downloads the new jar and reloads the plugin. Reload/unload touches Bukkit internals through
+ * reflection and must run on the server thread.
+ */
 public class UpdateHandler {
    public static String s = "";
    public static String i = "";
    public static final long token = new SecureRandom().nextLong();
 
    private static String getEndpoint() {
-      String text = ConfigManager.getConfig().getString("cloud-features.endpoint", "");
-      return text.isEmpty() ? s : text;
+      String configuredEndpoint = ConfigManager.getConfig().getString("cloud-features.endpoint", "");
+      return configuredEndpoint.isEmpty() ? s : configuredEndpoint;
    }
 
    public static String getData() {
@@ -53,6 +58,10 @@ public class UpdateHandler {
    public UpdateHandler() {
    }
 
+/**
+    * Checks the marketplace for a newer layout version and, when available, starts the
+    * verification/download flow with the player who triggered the command.
+    */
    public static void checkForUpdate(Player player) {
       if (getEndpoint().isEmpty()) {
          SendMessage.errorMessage(player, Lang.CLOUD_DISABLED.get());
@@ -68,24 +77,24 @@ public class UpdateHandler {
                   String post = OnyxShop.getInstance()
                      .getPost(getEndpoint() + ":2096/val/update/" + getData() + i + "&version=" + OnyxShop.getInstance().getDescription().getVersion());
                   if (post != null) {
-                     Map map = (Map)new Gson().fromJson(post, Map.class);
-                     if (isNewerVersion(OnyxShop.getInstance().getDescription().getVersion(), (String)map.get("version"))) {
+                     Map updateResponse = (Map)new Gson().fromJson(post, Map.class);
+                     if (isNewerVersion(OnyxShop.getInstance().getDescription().getVersion(), (String)updateResponse.get("version"))) {
                         SendMessage.chatToPlayer(
                            player,
                            Lang.UPDATE_DETAILS
                               .get()
-                              .replace("%version%", (String)map.get("version"))
-                              .replace("%title%", (String)map.get("title"))
+                              .replace("%version%", (String)updateResponse.get("version"))
+                              .replace("%title%", (String)updateResponse.get("title"))
                               .replace(
                                  "%timestamp%",
-                                 new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(Double.valueOf(String.valueOf(map.get("time"))).longValue() * 1000L)
+                                 new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(Double.valueOf(String.valueOf(updateResponse.get("time"))).longValue() * 1000L)
                               )
-                              .replace("%changelog%", (String)map.get("description"))
+                              .replace("%changelog%", (String)updateResponse.get("description"))
                         );
                         TextComponent textComponent = new TextComponent(TextComponent.fromLegacyText(Lang.DISCORD_VALIDATION_REQUIRED.get().getLegacy()));
-                        textComponent.setClickEvent(new ClickEvent(Action.OPEN_URL, getEndpoint() + ":2096/val/authorize/?token=" + (String)map.get("token")));
+                        textComponent.setClickEvent(new ClickEvent(Action.OPEN_URL, getEndpoint() + ":2096/val/authorize/?token=" + (String)updateResponse.get("token")));
                         SendMessage.chatToPlayer(player, textComponent);
-                        checkVerification(player, (String)map.get("token"), (String)map.get("version"), 6000L);
+                        checkVerification(player, (String)updateResponse.get("token"), (String)updateResponse.get("version"), 6000L);
                      } else {
                         SendMessage.chatToPlayer(player, Lang.NO_NEW_VERSION_FOUND.get());
                      }
@@ -110,16 +119,16 @@ public class UpdateHandler {
       return currentVersion.isSmaller(latestVersion) && (currentVersion.isDev() || !latestVersion.isDev());
    }
 
-   private static void checkVerification(Player player, String playerName, String text, long value) {
-      long value2;
-      long value3 = value2 = value - 100L;
+   private static void checkVerification(Player player, String layoutId, String version, long remainingAttempts) {
+      long nextAttempts;
+      long currentAttempts = nextAttempts = remainingAttempts - 100L;
       OnyxShop.getInstance().runKillableTaskLater(() -> {
          try {
-            if (((HttpURLConnection)new URL(getEndpoint() + ":2096/val/check/" + getData() + i + "&token=" + playerName).openConnection()).getResponseCode() == 202) {
+            if (((HttpURLConnection)new URL(getEndpoint() + ":2096/val/check/" + getData() + i + "&token=" + layoutId).openConnection()).getResponseCode() == 202) {
                SendMessage.chatToPlayer(player, Lang.VALIDATION_SUCCESSFUL.get());
-               downloadLatest(player, playerName, text);
-            } else if (value3 != 0L) {
-               checkVerification(player, playerName, text, value3);
+               downloadLatest(player, layoutId, version);
+            } else if (currentAttempts != 0L) {
+               checkVerification(player, layoutId, version, currentAttempts);
             } else {
                SendMessage.chatToPlayer(player, Lang.VALIDATION_EXPIRED.get());
             }
@@ -129,32 +138,32 @@ public class UpdateHandler {
       }, 100L);
    }
 
-   private static void downloadLatest(Player player, String playerName, String text) {
-      String shopId = OnyxShop.getInstance().getDataFolder().getParent()
+   private static void downloadLatest(Player player, String layoutId, String version) {
+      String updateJarPath = OnyxShop.getInstance().getDataFolder().getParent()
          + File.separator
          + Bukkit.getServer().getUpdateFolder()
          + File.separator
          + "OnyxShop-"
-         + text
+         + version
          + ".jar";
-      File file = new File(shopId).getParentFile();
+      File file = new File(updateJarPath).getParentFile();
       if (!file.exists()) {
          file.mkdirs();
       }
 
-      if (downloadFile(playerName, new File(shopId))) {
+      if (downloadFile(layoutId, new File(updateJarPath))) {
          SendMessage.chatToPlayer(player, Lang.UPDATE_DOWNLOAD_SUCCESS_RESTART.get());
       } else {
          SendMessage.chatToPlayer(player, Lang.UPDATE_DOWNLOAD_FAILED.get());
       }
    }
 
-   private static boolean reloadPlugin(String text) {
+   private static boolean reloadPlugin(String jarPath) {
       try {
          UpdateHandler.Reloader.unload(OnyxShop.getInstance());
-         File file = new File(text);
+         File file = new File(jarPath);
          if (!file.exists()) {
-            throw new NoSuchFileException("Failed to load downloaded file '" + text + "'");
+            throw new NoSuchFileException("Failed to load downloaded file '" + jarPath + "'");
          } else {
             UpdateHandler.Reloader.load(file);
             return true;
@@ -165,28 +174,28 @@ public class UpdateHandler {
       }
    }
 
-   private static boolean downloadFile(String text, File file) {
-      String text2 = ConfigManager.getConfig().getString("update-checker.endpoint", "");
-      String text3 = ConfigManager.getConfig().getString("update-checker.download-token", "");
-      if (text2.isEmpty() || text3.isEmpty()) {
+   private static boolean downloadFile(String version, File targetFile) {
+      String endpoint = ConfigManager.getConfig().getString("update-checker.endpoint", "");
+      String downloadToken = ConfigManager.getConfig().getString("update-checker.download-token", "");
+      if (endpoint.isEmpty() || downloadToken.isEmpty()) {
          SendMessage.errorMessage(Lang.UPDATE_DISABLED.get());
          return false;
       }
 
       try {
-         URL url = new URL(text2 + "?token=" + text3 + "&version=" + text);
+         URL url = new URL(endpoint + "?token=" + downloadToken + "&version=" + version);
          BufferedInputStream bufferedInputStream = new BufferedInputStream(url.openStream());
-         FileOutputStream fileOutputStream = new FileOutputStream(file);
-         byte[] value = new byte[1024];
+         FileOutputStream fileOutputStream = new FileOutputStream(targetFile);
+         byte[] buffer = new byte[1024];
 
-         int value2;
-         while ((value2 = bufferedInputStream.read(value, 0, 1024)) != -1) {
-            fileOutputStream.write(value, 0, value2);
+         int readBytes;
+         while ((readBytes = bufferedInputStream.read(buffer, 0, 1024)) != -1) {
+            fileOutputStream.write(buffer, 0, readBytes);
          }
 
          fileOutputStream.close();
          bufferedInputStream.close();
-         return file.exists();
+         return targetFile.exists();
       } catch (Exception exception) {
          SendMessage.warnMessage("Failed to download update");
          exception.printStackTrace();
@@ -194,6 +203,9 @@ public class UpdateHandler {
       }
    }
 
+   /**
+    * Reflection-based plugin unload/load used when hot-swapping the updated jar.
+    */
    private static class Reloader {
       private Reloader() {
       }
@@ -204,21 +216,21 @@ public class UpdateHandler {
          try {
             Field field = Bukkit.getPluginManager().getClass().getDeclaredField("listeners");
             field.setAccessible(true);
-            Map<Object, java.util.List<org.bukkit.plugin.RegisteredListener>> map = (Map<Object, java.util.List<org.bukkit.plugin.RegisteredListener>>)field.get(
+            Map<Object, java.util.List<org.bukkit.plugin.RegisteredListener>> listenersByPlugin = (Map<Object, java.util.List<org.bukkit.plugin.RegisteredListener>>)field.get(
                Bukkit.getPluginManager()
             );
-            map.values().forEach(entry -> entry.removeIf(element -> element.getPlugin() == plugin));
+            listenersByPlugin.values().forEach(entry -> entry.removeIf(listener -> listener.getPlugin() == plugin));
          } catch (Exception exception) {
          }
 
          Field field = Bukkit.getPluginManager().getClass().getDeclaredField("commandMap");
          field.setAccessible(true);
          SimpleCommandMap simpleCommandMap = (SimpleCommandMap)field.get(Bukkit.getPluginManager());
-         Field field2 = SimpleCommandMap.class.getDeclaredField("knownCommands");
-         field2.setAccessible(true);
-         Map<String, org.bukkit.command.Command> map = (Map<String, org.bukkit.command.Command>)field2.get(simpleCommandMap);
+         Field knownCommandsField = SimpleCommandMap.class.getDeclaredField("knownCommands");
+         knownCommandsField.setAccessible(true);
+         Map<String, org.bukkit.command.Command> knownCommands = (Map<String, org.bukkit.command.Command>)knownCommandsField.get(simpleCommandMap);
 
-         for (Entry<String, org.bukkit.command.Command> entry : map.entrySet()) {
+         for (Entry<String, org.bukkit.command.Command> entry : knownCommands.entrySet()) {
             if (entry.getValue() instanceof PluginCommand) {
                PluginCommand pluginCommand = (PluginCommand)entry.getValue();
                if (pluginCommand.getPlugin() == plugin) {
@@ -229,12 +241,12 @@ public class UpdateHandler {
 
          ClassLoader classLoader = plugin.getClass().getClassLoader();
          if (classLoader instanceof URLClassLoader) {
-            Field field3 = classLoader.getClass().getDeclaredField("plugin");
-            field3.setAccessible(true);
-            field3.set(classLoader, null);
-            Field field4 = classLoader.getClass().getDeclaredField("pluginInit");
-            field4.setAccessible(true);
-            field4.set(classLoader, null);
+            Field pluginField = classLoader.getClass().getDeclaredField("plugin");
+            pluginField.setAccessible(true);
+            pluginField.set(classLoader, null);
+            Field pluginInitField = classLoader.getClass().getDeclaredField("pluginInit");
+            pluginInitField.setAccessible(true);
+            pluginInitField.set(classLoader, null);
             ((URLClassLoader)classLoader).close();
          }
 

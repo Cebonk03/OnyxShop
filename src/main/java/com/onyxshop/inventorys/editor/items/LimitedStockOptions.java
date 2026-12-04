@@ -19,6 +19,9 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * Screen for editing the global or per-player stock limit, timer and frequency of an item.
+ */
 public class LimitedStockOptions extends ItemEditor {
    private final ShopItem item;
    private final LimitedStockOptions.Type type;
@@ -45,10 +48,10 @@ public class LimitedStockOptions extends ItemEditor {
       com.onyxshop.methodes.ItemEditor.Option option = this.type == LimitedStockOptions.Type.GLOBAL
          ? com.onyxshop.methodes.ItemEditor.Option.GLOBAL_STOCK_LIMIT
          : com.onyxshop.methodes.ItemEditor.Option.PLAYER_STOCK_LIMIT;
-      com.onyxshop.methodes.ItemEditor.Option option2 = this.type == LimitedStockOptions.Type.GLOBAL
+      com.onyxshop.methodes.ItemEditor.Option timerOption = this.type == LimitedStockOptions.Type.GLOBAL
          ? com.onyxshop.methodes.ItemEditor.Option.GLOBAL_STOCK_TIMER
          : com.onyxshop.methodes.ItemEditor.Option.PLAYER_STOCK_TIMER;
-      com.onyxshop.methodes.ItemEditor.Option option3 = this.type == LimitedStockOptions.Type.GLOBAL
+      com.onyxshop.methodes.ItemEditor.Option frequencyOption = this.type == LimitedStockOptions.Type.GLOBAL
          ? com.onyxshop.methodes.ItemEditor.Option.GLOBAL_STOCK_FREQUENCY
          : com.onyxshop.methodes.ItemEditor.Option.PLAYER_STOCK_FREQUENCY;
       ItemBuilder itemBuilder = new ItemBuilder((this.type == LimitedStockOptions.Type.GLOBAL ? XMaterial.ENDER_CHEST : XMaterial.CHEST).parseItem())
@@ -58,57 +61,57 @@ public class LimitedStockOptions extends ItemEditor {
       }
 
       this.inv.setItem(0, this.setEditOption(itemBuilder.build(), option));
-      ItemBuilder itemBuilder2 = new ItemBuilder(XMaterial.CLOCK.parseItem());
-      if (section.contains(option3.getKey())) {
+      ItemBuilder timerBuilder = new ItemBuilder(XMaterial.CLOCK.parseItem());
+      if (section.contains(frequencyOption.getKey())) {
          List<Translatable> multiple = Lang.DISABLED_OPTION_CONFLICT.getMultiple();
-         multiple.forEach(entry -> entry.replace("%option%", option2.getName()).replace("%option2%", option3.getName()));
-         itemBuilder2.setCDisplayName((Translatable)multiple.get(0));
-         itemBuilder2.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
-         this.inv.setItem(1, itemBuilder2.build());
+         multiple.forEach(entry -> entry.replace("%option%", timerOption.getName()).replace("%option2%", frequencyOption.getName()));
+         timerBuilder.setCDisplayName((Translatable)multiple.get(0));
+         timerBuilder.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
+         this.inv.setItem(1, timerBuilder.build());
       } else {
-         itemBuilder2.setDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", option2.getName()));
-         if (section.getString(option2.getKey()) != null) {
-            itemBuilder2.withLore(Lang.CURRENT_VALUE.get().getLegacy().replace("%option%", option2.getName()) + ChatColor.GREEN + section.getString(option2.getKey()));
+         timerBuilder.setDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", timerOption.getName()));
+         if (section.getString(timerOption.getKey()) != null) {
+            timerBuilder.withLore(Lang.CURRENT_VALUE.get().getLegacy().replace("%option%", timerOption.getName()) + ChatColor.GREEN + section.getString(timerOption.getKey()));
          }
 
-         this.inv.setItem(1, this.setEditOption(itemBuilder2.build(), option2));
+         this.inv.setItem(1, this.setEditOption(timerBuilder.build(), timerOption));
       }
 
-      ItemBuilder itemBuilder3 = new ItemBuilder(XMaterial.DAYLIGHT_DETECTOR.parseItem());
-      if (section.contains(option2.getKey())) {
+      ItemBuilder frequencyBuilder = new ItemBuilder(XMaterial.DAYLIGHT_DETECTOR.parseItem());
+      if (section.contains(timerOption.getKey())) {
          List<Translatable> multiple = Lang.DISABLED_OPTION_CONFLICT.getMultiple();
-         multiple.forEach(entry -> entry.replace("%option%", option3.getName()).replace("%option2%", option2.getName()));
-         itemBuilder3.setCDisplayName((Translatable)multiple.get(0));
-         itemBuilder3.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
-         this.inv.setItem(2, itemBuilder3.build());
+         multiple.forEach(entry -> entry.replace("%option%", frequencyOption.getName()).replace("%option2%", timerOption.getName()));
+         frequencyBuilder.setCDisplayName((Translatable)multiple.get(0));
+         frequencyBuilder.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
+         this.inv.setItem(2, frequencyBuilder.build());
       } else {
-         itemBuilder3.setDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", option3.getName()));
-         if (section.getString(option3.getKey()) != null) {
-            itemBuilder3.withLore(Lang.CURRENT_VALUE.get().getLegacy().replace("%option%", option3.getName()) + ChatColor.GREEN + section.getString(option3.getKey()));
+         frequencyBuilder.setDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", frequencyOption.getName()));
+         if (section.getString(frequencyOption.getKey()) != null) {
+            frequencyBuilder.withLore(Lang.CURRENT_VALUE.get().getLegacy().replace("%option%", frequencyOption.getName()) + ChatColor.GREEN + section.getString(frequencyOption.getKey()));
 
             try {
-               LinkedList shopIds = OnyxShop.getInstance().getScheduleManager().validate(section.getString(option3.getKey()));
+               LinkedList shopIds = OnyxShop.getInstance().getScheduleManager().validate(section.getString(frequencyOption.getKey()));
                if (!shopIds.isEmpty()) {
-                  itemBuilder3.addLore(" ");
-                  itemBuilder3.addLore(ChatColor.GREEN + "Next schedule times(up to 5):");
+                  frequencyBuilder.addLore(" ");
+                  frequencyBuilder.addLore(ChatColor.GREEN + "Next schedule times(up to 5):");
 
                   for (int size = 0; size < shopIds.size(); size++) {
-                     itemBuilder3.addLore(ChatColor.GRAY + "-" + ChatColor.GREEN + " " + TimeUtils.getDateTime(((Date)shopIds.get(size)).getTime()));
+                     frequencyBuilder.addLore(ChatColor.GRAY + "-" + ChatColor.GREEN + " " + TimeUtils.getDateTime(((Date)shopIds.get(size)).getTime()));
                   }
                }
             } catch (RuntimeException exception) {
             }
          }
 
-         this.inv.setItem(2, this.setEditOption(itemBuilder3.build(), option3));
+         this.inv.setItem(2, this.setEditOption(frequencyBuilder.build(), frequencyOption));
       }
 
       this.inv.setItem(9, OnyxShop.getInstance().createItem.getPlayerReminder(player, false));
       this.inv.setItem(17, new ItemBuilder(Material.BARRIER).withDisplayName(Lang.BACK.get()).build());
    }
 
-   private ItemStack setNBTString(ItemStack itemStack, String itemId, String text) {
-      return OnyxShop.getInstance().versionHandler.setOnyxNbtString(itemStack, itemId, text);
+   private ItemStack setNBTString(ItemStack itemStack, String nbtKey, String nbtValue) {
+      return OnyxShop.getInstance().versionHandler.setOnyxNbtString(itemStack, nbtKey, nbtValue);
    }
 
    private ItemStack setEditOption(ItemStack itemStack, com.onyxshop.methodes.ItemEditor.Option option) {

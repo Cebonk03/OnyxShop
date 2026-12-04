@@ -5,6 +5,11 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 
+/**
+ * Base {@link InventoryHolder} for the in-game item editor screens. A subclass creates its
+ * inventory (usually via the meta utilities) and fills the bottom navigation row; this base
+ * only tracks the open inventory and applies the configured filler item to empty slots.
+ */
 public class ItemEditor implements InventoryHolder {
    public com.onyxshop.methodes.ItemEditor itemEditor;
    public Inventory inv;

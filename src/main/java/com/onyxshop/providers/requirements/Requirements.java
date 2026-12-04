@@ -5,6 +5,10 @@ import java.util.Collection;
 import java.util.Iterator;
 import org.jetbrains.annotations.NotNull;
 
+/**
+ * Mutable, list-backed collection of requirements for one shop item. Lookup by
+ * {@link RequirementType} matches the concrete implementation class.
+ */
 public class Requirements implements Collection<ItemRequirement> {
    private final Collection<ItemRequirement> requirements = new ArrayList<>();
 

@@ -15,6 +15,12 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * Item provider bridging the Nexo plugin API.
+ *
+ * Waits for the items-loaded event before resolving ids and refreshes item
+ * metadata on generation. Item generation must run on the server thread.
+ */
 public class NexoItemsHook implements ItemProvider, Listener {
    private static final ItemType TYPE = new ItemType(ItemProviderType.NEXO);
    private final OnyxShop plugin;
@@ -56,17 +62,17 @@ public class NexoItemsHook implements ItemProvider, Listener {
                return ItemUpdater.Companion.updateItem(itemBuilder.build());
             }
          } catch (Exception exception) {
-            String text;
+            String errorMessage;
             if (exception instanceof ArrayIndexOutOfBoundsException) {
-               text = "Invalid syntax for " + this.getType().getName() + " item, should be '<itemType>.<itemID>'. But got '" + itemId + "'";
+               errorMessage = "Invalid syntax for " + this.getType().getName() + " item, should be '<itemType>.<itemID>'. But got '" + itemId + "'";
             } else if (!(exception instanceof ItemLoadException)) {
-               text = Lang.ERROR_CREATING_THIRD_PARTY_ITEM.get().getLegacy().replace("%id%", itemId).replace("%plugin%", this.getType().getName());
+               errorMessage = Lang.ERROR_CREATING_THIRD_PARTY_ITEM.get().getLegacy().replace("%id%", itemId).replace("%plugin%", this.getType().getName());
                exception.printStackTrace();
             } else {
-               text = exception.getMessage();
+               errorMessage = exception.getMessage();
             }
 
-            throw new ItemLoadException("Failed to load " + this.getType().getName() + " item with reason: " + text);
+            throw new ItemLoadException("Failed to load " + this.getType().getName() + " item with reason: " + errorMessage);
          }
       }
    }
@@ -77,7 +83,7 @@ public class NexoItemsHook implements ItemProvider, Listener {
    }
 
    @Override
-   public String getID(String text) {
-      return text.contains(":") ? text.split(":")[1] : text;
+   public String getID(String itemId) {
+      return itemId.contains(":") ? itemId.split(":")[1] : itemId;
    }
 }

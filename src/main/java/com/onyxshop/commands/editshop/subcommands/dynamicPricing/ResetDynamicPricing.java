@@ -15,6 +15,10 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.util.StringUtil;
 
+/**
+ * {@code /editshop dynamicpricing reset <section> [item] | all} — resets stored dynamic
+ * pricing for one item, a whole section, or every item, after chat confirmation.
+ */
 public class ResetDynamicPricing extends SubCommad {
    private final OnyxShop plugin;
    private final Methods methods;
@@ -47,75 +51,75 @@ public class ResetDynamicPricing extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
+   public void perform(Object sender, String[] args) {
       if (!this.plugin.dynamicPricing) {
-         SendMessage.warnMessage(value, "DynamicPricing needs to be enabled to use this command, you may enable it inside the config.yml or per item/section.");
-      } else if (values.length > 2) {
-         if (!values[2].equalsIgnoreCase("all") && !values[2].equalsIgnoreCase("*")) {
-            this.section = this.methods.getSection(value, values[2]);
+         SendMessage.warnMessage(sender, "DynamicPricing needs to be enabled to use this command, you may enable it inside the config.yml or per item/section.");
+      } else if (args.length > 2) {
+         if (!args[2].equalsIgnoreCase("all") && !args[2].equalsIgnoreCase("*")) {
+            this.section = this.methods.getSection(sender, args[2]);
             if (this.section != null) {
-               if (values.length > 3) {
-                  this.itemLoc = this.methods.getShopItemLoc(value, this.section, values[3]);
+               if (args.length > 3) {
+                  this.itemLoc = this.methods.getShopItemLoc(sender, this.section, args[3]);
                   if (this.itemLoc != null) {
                      this.plugin.getDynamicPricingProvider().resetDynamicPricing(this.section + "." + this.itemLoc);
-                     SendMessage.sendMessage(value, Lang.DYNAMICPRICING_RESET_SPECIFIC_ITEM.get().replace("%itemPath%", this.section + "." + this.itemLoc));
+                     SendMessage.sendMessage(sender, Lang.DYNAMICPRICING_RESET_SPECIFIC_ITEM.get().replace("%itemPath%", this.section + "." + this.itemLoc));
                   }
                } else {
-                  SendMessage.sendMessage(value, this.getSyntax());
+                  SendMessage.sendMessage(sender, this.getSyntax());
                }
             }
          } else {
-            if (value instanceof Player) {
+            if (sender instanceof Player) {
                new ConfirmRequest(
                   this.plugin,
                   ChatColor.RED
                      + "Are you sure you want to continue? This will reset all dynamic pricing data from the database.\n"
                      + ChatColor.GREEN
                      + "Enter 'yes' or 'no' in chat to continue",
-                  (Player)value,
-                  element -> {
-                     if (element) {
-                        this.plugin.resetDynamicPricing(value);
+                  (Player)sender,
+                  subCommand -> {
+                     if (subCommand) {
+                        this.plugin.resetDynamicPricing(sender);
                      }
                   }
                );
             } else {
-               this.plugin.resetDynamicPricing(value);
+               this.plugin.resetDynamicPricing(sender);
             }
          }
       } else {
-         SendMessage.sendMessage(value, this.getSyntax());
+         SendMessage.sendMessage(sender, this.getSyntax());
       }
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
-      switch (values.length) {
+   public List<String> getTabCompletion(String[] args) {
+      switch (args.length) {
          case 3:
-            if (!values[2].isEmpty()) {
+            if (!args[2].isEmpty()) {
                List shopSections = this.plugin.getShopSections();
                shopSections.add("all");
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[2], shopSections, values2);
-               Collections.sort(values2);
-               return values2;
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[2], shopSections, suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             List shopSections = this.plugin.getShopSections();
             shopSections.add("all");
             return shopSections;
          case 4:
-            if (!this.plugin.getShopSections().contains(values[2])) {
+            if (!this.plugin.getShopSections().contains(args[2])) {
                return null;
             } else {
-               if (!values[3].isEmpty()) {
-                  ArrayList values2 = new ArrayList();
-                  StringUtil.copyPartialMatches(values[3], this.plugin.getSection(values[2]).getShopItemLocs(), values2);
-                  Collections.sort(values2);
-                  return values2;
+               if (!args[3].isEmpty()) {
+                  ArrayList suggestions = new ArrayList();
+                  StringUtil.copyPartialMatches(args[3], this.plugin.getSection(args[2]).getShopItemLocs(), suggestions);
+                  Collections.sort(suggestions);
+                  return suggestions;
                }
 
-               return this.plugin.getSection(values[2]).getShopItemLocs();
+               return this.plugin.getSection(args[2]).getShopItemLocs();
             }
          default:
             return null;

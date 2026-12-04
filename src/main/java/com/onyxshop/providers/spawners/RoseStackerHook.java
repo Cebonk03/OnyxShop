@@ -16,6 +16,12 @@ import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Spawner provider bridging the RoseStacker plugin.
+ *
+ * Rebuilds spawner items through RoseStacker and preserves the original display
+ * name/lore. Stack size is stored in {@code StackSize} NBT and scales the sell price.
+ */
 public class RoseStackerHook implements SpawnerProvider {
    public RoseStackerHook() {
    }
@@ -35,24 +41,24 @@ public class RoseStackerHook implements SpawnerProvider {
          blockStateMeta.setBlockState(creatureSpawner);
       }
 
-      String type = null;
-      List values = null;
+      String displayName = null;
+      List lore = null;
       if (itemMeta.hasDisplayName()) {
-         type = itemMeta.getDisplayName();
+         displayName = itemMeta.getDisplayName();
       }
 
       if (itemMeta.hasLore()) {
-         values = itemMeta.getLore();
+         lore = itemMeta.getLore();
       }
 
-      ItemStack itemStack2 = ItemUtils.getSpawnerAsStackedItemStack(entityType, 1);
-      if (itemStack2 != null && itemStack2.hasItemMeta()) {
-         if (type == null && itemStack2.getItemMeta().hasDisplayName()) {
-            itemMeta.setDisplayName(itemStack2.getItemMeta().getDisplayName());
+      ItemStack stackedSpawner = ItemUtils.getSpawnerAsStackedItemStack(entityType, 1);
+      if (stackedSpawner != null && stackedSpawner.hasItemMeta()) {
+         if (displayName == null && stackedSpawner.getItemMeta().hasDisplayName()) {
+            itemMeta.setDisplayName(stackedSpawner.getItemMeta().getDisplayName());
          }
 
-         if (values == null && itemStack2.getItemMeta().hasLore()) {
-            itemMeta.setLore(itemStack2.getItemMeta().getLore());
+         if (lore == null && stackedSpawner.getItemMeta().hasLore()) {
+            itemMeta.setLore(stackedSpawner.getItemMeta().getLore());
          }
       }
 
@@ -66,10 +72,10 @@ public class RoseStackerHook implements SpawnerProvider {
    }
 
    @Override
-   public boolean isShopSpawner(ItemStack itemStack, ItemStack itemStack2, List<String> shopIds) {
-      List tags = NBTMaps.getTags(false, "StackSize", "EntityType", "display::Name", "HideFlags");
-      tags.addAll(shopIds);
-      return OnyxShop.getInstance().isSimilar(itemStack, itemStack2, tags);
+   public boolean isShopSpawner(ItemStack candidateItem, ItemStack shopSpawnerItem, List<String> ignoredTags) {
+      List tagsToIgnore = NBTMaps.getTags(false, "StackSize", "EntityType", "display::Name", "HideFlags");
+      tagsToIgnore.addAll(ignoredTags);
+      return OnyxShop.getInstance().isSimilar(candidateItem, shopSpawnerItem, tagsToIgnore);
    }
 
    @Override

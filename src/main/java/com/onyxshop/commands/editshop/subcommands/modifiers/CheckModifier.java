@@ -24,6 +24,11 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.util.StringUtil;
 
+/**
+ * {@code /editshop modifiers check <player> [<section/item> ...]} — reports the stored
+ * section/item price modifiers for a player, including which narrower modifier overrides a
+ * broader one. Output is sent asynchronously and split across chat messages.
+ */
 public class CheckModifier extends SubCommad {
    private final Methods methods;
    private final OnyxShop plugin;
@@ -54,79 +59,79 @@ public class CheckModifier extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
-      if (values.length > 2) {
-         OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(values[2]);
+   public void perform(Object sender, String[] args) {
+      if (args.length > 2) {
+         OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(args[2]);
          Modifiers.ModifierLocation modifierLocation = null;
          PriceModifierType priceModifierType = null;
-         if (values.length > 3) {
+         if (args.length > 3) {
             try {
-               modifierLocation = Modifiers.ModifierLocation.valueOf(values[3].toUpperCase(Locale.ROOT));
+               modifierLocation = Modifiers.ModifierLocation.valueOf(args[3].toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException exception) {
                try {
-                  priceModifierType = PriceModifierType.valueOf(values[3].toUpperCase(Locale.ROOT));
-               } catch (IllegalArgumentException exception2) {
-                  SendMessage.warnMessage(value, ChatColor.RED + "Invalid type, should be SECTION, ITEM, BOTH, BUY or SELL");
+                  priceModifierType = PriceModifierType.valueOf(args[3].toUpperCase(Locale.ROOT));
+               } catch (IllegalArgumentException typeParseException) {
+                  SendMessage.warnMessage(sender, ChatColor.RED + "Invalid type, should be SECTION, ITEM, BOTH, BUY or SELL");
                   return;
                }
             }
          }
 
-         String text = null;
-         if (modifierLocation != null && values.length > 4) {
-            text = this.methods.getSection(value, values[4]);
-            if (text == null) {
+         String sectionId = null;
+         if (modifierLocation != null && args.length > 4) {
+            sectionId = this.methods.getSection(sender, args[4]);
+            if (sectionId == null) {
                return;
             }
          }
 
-         String text2 = null;
-         if (text != null && modifierLocation == Modifiers.ModifierLocation.ITEM && values.length > 5) {
-            text2 = this.methods.getShopItemLoc(value, text, values[5]);
-            if (text2 == null) {
+         String itemLoc = null;
+         if (sectionId != null && modifierLocation == Modifiers.ModifierLocation.ITEM && args.length > 5) {
+            itemLoc = this.methods.getShopItemLoc(sender, sectionId, args[5]);
+            if (itemLoc == null) {
                return;
             }
          }
 
-         Modifiers.ModifierLocation modifierLocation2 = modifierLocation;
-         PriceModifierType priceModifierType2 = priceModifierType;
-         String text3 = text;
-         String text4 = text2;
+         Modifiers.ModifierLocation capturedLocation = modifierLocation;
+         PriceModifierType modifierType = priceModifierType;
+         String sectionIdCopy = sectionId;
+         String itemLocCopy = itemLoc;
          this.plugin
             .runTaskAsync(
                () -> {
                   PlayerPriceModifier playerPriceModifier = this.plugin.getModifierManager().loadCommandModifiersForPlayer(offlinePlayer.getUniqueId());
                   if (playerPriceModifier == null) {
-                     SendMessage.infoMessage(value, ChatColor.RED + "No modifiers found for this player");
+                     SendMessage.infoMessage(sender, ChatColor.RED + "No modifiers found for this player");
                   } else {
-                     int value2 = 0;
+                     int modifierCount = 0;
 
-                     for (String sectionId : playerPriceModifier.getSectionModifiers().keySet()) {
-                        value2 += playerPriceModifier.getSectionModifiers().get(sectionId).keySet().size();
+                     for (String modifierSectionId : playerPriceModifier.getSectionModifiers().keySet()) {
+                        modifierCount += playerPriceModifier.getSectionModifiers().get(modifierSectionId).keySet().size();
                      }
 
                      for (String itemId : playerPriceModifier.getItemModifiers().keySet()) {
-                        value2 += playerPriceModifier.getItemModifiers().get(itemId).keySet().size();
+                        modifierCount += playerPriceModifier.getItemModifiers().get(itemId).keySet().size();
                      }
 
                      SendMessage.infoMessage(
-                        value,
+                        sender,
                         Lang.CHECK_PLAYER_PRICE_MODIFIERS
                            .get()
                            .replace("%player_name%", offlinePlayer.getName() == null ? "null" : offlinePlayer.getName())
                            .replace("%player_uuid%", offlinePlayer.getUniqueId().toString())
-                           .replace("%amount%", String.valueOf(value2))
+                           .replace("%amount%", String.valueOf(modifierCount))
                      );
-                     this.printModifiers(value, playerPriceModifier, modifierLocation2, text3, text4, priceModifierType2);
+                     this.printModifiers(sender, playerPriceModifier, capturedLocation, sectionIdCopy, itemLocCopy, modifierType);
                   }
                }
             );
       } else {
-         SendMessage.sendMessage(value, this.getSyntax());
+         SendMessage.sendMessage(sender, this.getSyntax());
       }
    }
 
-   private void printModifiers(Object value, PlayerPriceModifier playerPriceModifier, Modifiers.ModifierLocation modifierLocation, String sectionId, String itemLoc, PriceModifierType priceModifierType) {
+   private void printModifiers(Object sender, PlayerPriceModifier playerPriceModifier, Modifiers.ModifierLocation modifierLocation, String sectionId, String itemLoc, PriceModifierType priceModifierType) {
       StringBuilder builder = new StringBuilder();
       if ((modifierLocation == null || modifierLocation == Modifiers.ModifierLocation.SECTION) && !playerPriceModifier.getSectionModifiers().isEmpty()) {
          builder.append(ChatColor.GOLD + "=== SECTION modifiers ===\n");
@@ -135,38 +140,38 @@ public class CheckModifier extends SubCommad {
             if (sectionId == null || ((String)entry.getKey()).equalsIgnoreCase(sectionId)) {
                builder.append(ChatColor.YELLOW + (String)entry.getKey() + ":\n");
                PriceModifierData priceModifierData = (PriceModifierData)entry.getValue();
-               Double amount = priceModifierData.get(PriceModifierType.BOTH);
-               Double amount2 = priceModifierData.get(PriceModifierType.BUY);
-               Double amount3 = priceModifierData.get(PriceModifierType.SELL);
+               Double bothAmount = priceModifierData.get(PriceModifierType.BOTH);
+               Double buyAmount = priceModifierData.get(PriceModifierType.BUY);
+               Double sellAmount = priceModifierData.get(PriceModifierType.SELL);
 
-               for (PriceModifierType priceModifierType2 : priceModifierData.keySet()) {
-                  if (priceModifierType == null || priceModifierType2 == priceModifierType) {
-                     String text = "";
-                     double amount4 = priceModifierData.get(priceModifierType2) - 100.0;
-                     if (priceModifierType2 == PriceModifierType.BOTH) {
-                        if (amount2 != null && amount != null && amount >= amount2) {
-                           text = " (overrides BUY)";
-                        } else if (amount3 != null && amount != null && amount >= amount3) {
-                           text = " (overrides SELL)";
+               for (PriceModifierType modifierType : priceModifierData.keySet()) {
+                  if (priceModifierType == null || modifierType == priceModifierType) {
+                     String overrideNote = "";
+                     double displayAmount = priceModifierData.get(modifierType) - 100.0;
+                     if (modifierType == PriceModifierType.BOTH) {
+                        if (buyAmount != null && bothAmount != null && bothAmount >= buyAmount) {
+                           overrideNote = " (overrides BUY)";
+                        } else if (sellAmount != null && bothAmount != null && bothAmount >= sellAmount) {
+                           overrideNote = " (overrides SELL)";
                         }
-                     } else if (priceModifierType2 == PriceModifierType.BUY) {
-                        if (amount != null && amount2 >= amount) {
-                           text = " (overrides BOTH)";
+                     } else if (modifierType == PriceModifierType.BUY) {
+                        if (bothAmount != null && buyAmount >= bothAmount) {
+                           overrideNote = " (overrides BOTH)";
                         }
-                     } else if (priceModifierType2 == PriceModifierType.SELL && amount != null && amount3 >= amount) {
-                        text = " (overrides BOTH)";
+                     } else if (modifierType == PriceModifierType.SELL && bothAmount != null && sellAmount >= bothAmount) {
+                        overrideNote = " (overrides BOTH)";
                      }
 
                      builder.append(
                         ChatColor.GREEN
                            + "  - "
-                           + priceModifierType2.name()
+                           + modifierType.name()
                            + ": "
-                           + (amount4 < 0.0 ? ChatColor.RED : ChatColor.GREEN + "+")
-                           + amount4
+                           + (displayAmount < 0.0 ? ChatColor.RED : ChatColor.GREEN + "+")
+                           + displayAmount
                            + "%"
                            + ChatColor.GRAY
-                           + text
+                           + overrideNote
                            + "\n"
                      );
                   }
@@ -184,48 +189,48 @@ public class CheckModifier extends SubCommad {
             if ((sectionId == null || ((String)entry.getKey()).startsWith(sectionId)) && (itemLoc == null || ((String)entry.getKey()).equalsIgnoreCase(itemLoc))) {
                builder.append(ChatColor.YELLOW + (String)entry.getKey() + ":\n");
                PriceModifierData priceModifierData = (PriceModifierData)entry.getValue();
-               Double amount = priceModifierData.get(PriceModifierType.BOTH);
-               Double amount2 = priceModifierData.get(PriceModifierType.BUY);
-               Double amount3 = priceModifierData.get(PriceModifierType.SELL);
+               Double bothAmount = priceModifierData.get(PriceModifierType.BOTH);
+               Double buyAmount = priceModifierData.get(PriceModifierType.BUY);
+               Double sellAmount = priceModifierData.get(PriceModifierType.SELL);
 
-               for (PriceModifierType priceModifierType2 : priceModifierData.keySet()) {
-                  if (priceModifierType == null || priceModifierType2 == priceModifierType) {
-                     String text = "";
-                     double amount4 = priceModifierData.get(priceModifierType2) - 100.0;
-                     boolean flag = false;
+               for (PriceModifierType modifierType : priceModifierData.keySet()) {
+                  if (priceModifierType == null || modifierType == priceModifierType) {
+                     String overrideNote = "";
+                     double displayAmount = priceModifierData.get(modifierType) - 100.0;
+                     boolean sectionOverride = false;
                      if (playerPriceModifier.getSectionModifiers().containsKey(((String)entry.getKey()).split("\\.", 2)[0])) {
-                        PriceModifierData priceModifierData2 = playerPriceModifier.getSectionModifiers().get(((String)entry.getKey()).split("\\.", 2)[0]);
-                        if (priceModifierData2 != null && (priceModifierType2 == PriceModifierType.BOTH || priceModifierData2.keySet().contains(priceModifierType2))) {
-                           flag = true;
+                        PriceModifierData sectionModifierData = playerPriceModifier.getSectionModifiers().get(((String)entry.getKey()).split("\\.", 2)[0]);
+                        if (sectionModifierData != null && (modifierType == PriceModifierType.BOTH || sectionModifierData.keySet().contains(modifierType))) {
+                           sectionOverride = true;
                         }
                      }
 
-                     if (flag) {
-                        text = " (overrides SECTION modifier)";
-                     } else if (priceModifierType2 == PriceModifierType.BOTH) {
-                        if (amount2 != null && amount != null && amount >= amount2) {
-                           text = " (overrides BUY)";
-                        } else if (amount3 != null && amount != null && amount >= amount3) {
-                           text = " (overrides SELL)";
+                     if (sectionOverride) {
+                        overrideNote = " (overrides SECTION modifier)";
+                     } else if (modifierType == PriceModifierType.BOTH) {
+                        if (buyAmount != null && bothAmount != null && bothAmount >= buyAmount) {
+                           overrideNote = " (overrides BUY)";
+                        } else if (sellAmount != null && bothAmount != null && bothAmount >= sellAmount) {
+                           overrideNote = " (overrides SELL)";
                         }
-                     } else if (priceModifierType2 == PriceModifierType.BUY) {
-                        if (amount != null && amount2 >= amount) {
-                           text = " (overrides BOTH)";
+                     } else if (modifierType == PriceModifierType.BUY) {
+                        if (bothAmount != null && buyAmount >= bothAmount) {
+                           overrideNote = " (overrides BOTH)";
                         }
-                     } else if (priceModifierType2 == PriceModifierType.SELL && amount != null && amount3 >= amount) {
-                        text = " (overrides BOTH)";
+                     } else if (modifierType == PriceModifierType.SELL && bothAmount != null && sellAmount >= bothAmount) {
+                        overrideNote = " (overrides BOTH)";
                      }
 
                      builder.append(
                         ChatColor.GREEN
                            + "  - "
-                           + priceModifierType2.name()
+                           + modifierType.name()
                            + ": "
-                           + (amount4 < 0.0 ? ChatColor.RED : ChatColor.GREEN + "+")
-                           + amount4
+                           + (displayAmount < 0.0 ? ChatColor.RED : ChatColor.GREEN + "+")
+                           + displayAmount
                            + "%"
                            + ChatColor.GRAY
-                           + text
+                           + overrideNote
                            + "\n"
                      );
                   }
@@ -236,75 +241,75 @@ public class CheckModifier extends SubCommad {
          }
       }
 
-      SendMessage.infoMessageWithoutPrefix(value, builder.toString());
+      SendMessage.infoMessageWithoutPrefix(sender, builder.toString());
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
-      switch (values.length) {
+   public List<String> getTabCompletion(String[] args) {
+      switch (args.length) {
          case 3:
-            if (!values[2].isEmpty()) {
+            if (!args[2].isEmpty()) {
                List playerNames = this.plugin.getServer().getOnlinePlayers().stream().map(Player::getName).collect(Collectors.toList());
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[2], playerNames, values2);
-               Collections.sort(values2);
-               return values2;
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[2], playerNames, suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return this.plugin.getServer().getOnlinePlayers().stream().<String>map(Player::getName).collect(Collectors.toList());
          case 4:
             List prices = Arrays.stream(PriceModifierType.values()).map(Enum::name).collect(Collectors.toList());
             prices.addAll(Arrays.stream(Modifiers.ModifierLocation.values()).map(Enum::name).collect(Collectors.toList()));
-            if (!values[3].isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[3], prices, values2);
-               Collections.sort(values2);
-               return values2;
+            if (!args[3].isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[3], prices, suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return prices;
          case 5:
             try {
-               Modifiers.ModifierLocation.valueOf(values[3].toUpperCase(Locale.ROOT));
+               Modifiers.ModifierLocation.valueOf(args[3].toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException exception) {
                return null;
             }
 
-            if (!values[4].isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[4], this.plugin.getShopSections(), values2);
-               Collections.sort(values2);
-               return values2;
+            if (!args[4].isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[4], this.plugin.getShopSections(), suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return this.plugin.getShopSections();
          case 6:
             Modifiers.ModifierLocation modifierLocation;
             try {
-               modifierLocation = Modifiers.ModifierLocation.valueOf(values[3].toUpperCase(Locale.ROOT));
+               modifierLocation = Modifiers.ModifierLocation.valueOf(args[3].toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException exception) {
                return null;
             }
 
-            if (modifierLocation == Modifiers.ModifierLocation.ITEM && !this.plugin.getShopSections().contains(values[4])) {
+            if (modifierLocation == Modifiers.ModifierLocation.ITEM && !this.plugin.getShopSections().contains(args[4])) {
                return null;
             } else {
-               if (!values[5].isEmpty()) {
-                  ArrayList values2 = new ArrayList();
+               if (!args[5].isEmpty()) {
+                  ArrayList suggestions = new ArrayList();
                   StringUtil.copyPartialMatches(
-                     values[5],
+                     args[5],
                      (Iterable)(modifierLocation == Modifiers.ModifierLocation.SECTION
                         ? Arrays.stream(PriceModifierType.values()).map(Enum::name).collect(Collectors.toList())
-                        : this.plugin.getSection(values[4]).getShopItemLocs()),
-                     values2
+                        : this.plugin.getSection(args[4]).getShopItemLocs()),
+                     suggestions
                   );
-                  Collections.sort(values2);
-                  return values2;
+                  Collections.sort(suggestions);
+                  return suggestions;
                }
 
                return modifierLocation == Modifiers.ModifierLocation.SECTION
                   ? Arrays.stream(PriceModifierType.values()).map(Enum::name).collect(Collectors.toList())
-                  : this.plugin.getSection(values[4]).getShopItemLocs();
+                  : this.plugin.getSection(args[4]).getShopItemLocs();
             }
          default:
             return null;

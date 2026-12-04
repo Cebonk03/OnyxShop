@@ -16,10 +16,21 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.FireworkMeta;
 
+/**
+ * Reads firework options ({@code duration}, {@code colors}, {@code fade-colors},
+ * {@code flicker}, {@code trail}, {@code shape}) from item config and applies
+ * them to a firework meta, or serializes an existing firework back to a map.
+ */
 public class FireworkUtil {
    public FireworkUtil() {
    }
 
+   /**
+    * Applies the section's firework options to {@code itemStack} in place.
+    *
+    * @throws ItemLoadException when a shape/flicker/trail is requested without
+    *     the colors the client needs to render it
+    */
    public static ItemStack addEffect(ItemStack itemStack, ConfigurationSection section) throws ItemLoadException {
       FireworkMeta fireworkMeta = (FireworkMeta)itemStack.getItemMeta();
       if (section.getInt("duration", 3) != 0) {
@@ -32,15 +43,15 @@ public class FireworkUtil {
          }
 
          Builder builder = FireworkEffect.builder();
-         List<FireworkUtil.FireworkColor> values = FireworkUtil.FireworkColor.matchColorsNames(section.getStringList("colors"));
-         if (!values.isEmpty()) {
-            values.forEach(entry -> builder.withColor(entry.parseColor()));
+         List<FireworkUtil.FireworkColor> colors = FireworkUtil.FireworkColor.matchColorsNames(section.getStringList("colors"));
+         if (!colors.isEmpty()) {
+            colors.forEach(color -> builder.withColor(color.parseColor()));
          } else {
             builder.withColor(FireworkUtil.FireworkColor.WHITE.parseColor());
          }
 
          if (!section.getStringList("fade-colors").isEmpty()) {
-            FireworkUtil.FireworkColor.matchColorsNames(section.getStringList("fade-colors")).forEach(entry -> builder.withFade(entry.parseColor()));
+            FireworkUtil.FireworkColor.matchColorsNames(section.getStringList("fade-colors")).forEach(color -> builder.withFade(color.parseColor()));
          }
 
          if (section.getBoolean("flicker", false)) {
@@ -66,24 +77,26 @@ public class FireworkUtil {
       return itemStack;
    }
 
+   /** Serializes the first firework effect into a name/count based option map. */
    public static Map<String, Object> serialize(FireworkMeta fireworkMeta) {
-      HashMap map = new HashMap();
-      map.put("duration", fireworkMeta.getPower());
+      HashMap serialized = new HashMap();
+      serialized.put("duration", fireworkMeta.getPower());
       if (!fireworkMeta.hasEffects()) {
-         return map;
+         return serialized;
       } else {
          FireworkEffect fireworkEffect = (FireworkEffect)fireworkMeta.getEffects().get(0);
-         map.put("colors", fireworkEffect.getColors().stream().map(element -> FireworkUtil.FireworkColor.matchColor(element.asRGB()).name()).collect(Collectors.toList()));
-         map.put(
-            "fade-colors", fireworkEffect.getFadeColors().stream().map(element -> FireworkUtil.FireworkColor.matchColor(element.asRGB()).name()).collect(Collectors.toList())
+         serialized.put("colors", fireworkEffect.getColors().stream().map(color -> FireworkUtil.FireworkColor.matchColor(color.asRGB()).name()).collect(Collectors.toList()));
+         serialized.put(
+            "fade-colors", fireworkEffect.getFadeColors().stream().map(color -> FireworkUtil.FireworkColor.matchColor(color.asRGB()).name()).collect(Collectors.toList())
          );
-         map.put("shape", fireworkEffect.getType().name());
-         map.put("trail", fireworkEffect.hasTrail());
-         map.put("flicker", fireworkEffect.hasFlicker());
-         return map;
+         serialized.put("shape", fireworkEffect.getType().name());
+         serialized.put("trail", fireworkEffect.hasTrail());
+         serialized.put("flicker", fireworkEffect.hasFlicker());
+         return serialized;
       }
    }
 
+   /** Legacy firework color ids and their RGB values. */
    public static enum FireworkColor {
       WHITE(0, 15790320),
       ORANGE(1, 15435844),
@@ -105,14 +118,15 @@ public class FireworkUtil {
       int id;
       int rgb;
 
-      private FireworkColor(int value, int value2) {
-         this.id = value;
-         this.rgb = value2;
+      private FireworkColor(int id, int rgb) {
+         this.id = id;
+         this.rgb = rgb;
       }
 
-      public static FireworkUtil.FireworkColor matchColor(String text) {
+      /** Resolves a color by its enum-style name, or null when unknown. */
+      public static FireworkUtil.FireworkColor matchColor(String name) {
          for (FireworkUtil.FireworkColor fireworkColor : values()) {
-            if (fireworkColor.name().equalsIgnoreCase(text)) {
+            if (fireworkColor.name().equalsIgnoreCase(name)) {
                return fireworkColor;
             }
          }
@@ -120,40 +134,42 @@ public class FireworkUtil {
          return null;
       }
 
-      public static List<FireworkUtil.FireworkColor> matchColorsNames(List<String> values) {
-         ArrayList values2 = new ArrayList();
+      /** Resolves the known color names, silently skipping unknown ones. */
+      public static List<FireworkUtil.FireworkColor> matchColorsNames(List<String> names) {
+         ArrayList matchedColors = new ArrayList();
 
-         for (String text : values) {
+         for (String name : names) {
             for (FireworkUtil.FireworkColor fireworkColor : values()) {
-               if (fireworkColor.name().equalsIgnoreCase(text)) {
-                  values2.add(fireworkColor);
+               if (fireworkColor.name().equalsIgnoreCase(name)) {
+                  matchedColors.add(fireworkColor);
                }
             }
          }
 
-         return values2;
+         return matchedColors;
       }
 
-      public static List<FireworkUtil.FireworkColor> matchColorsIds(String text) {
-         ArrayList values = new ArrayList();
+      /** Resolves comma-separated legacy color ids, skipping unparsable entries. */
+      public static List<FireworkUtil.FireworkColor> matchColorsIds(String ids) {
+         ArrayList matchedColors = new ArrayList();
 
-         for (String text2 : text.split(",")) {
+         for (String idText : ids.split(",")) {
             try {
                for (FireworkUtil.FireworkColor fireworkColor : values()) {
-                  if (fireworkColor.id == Integer.parseInt(text2)) {
-                     values.add(fireworkColor);
+                  if (fireworkColor.id == Integer.parseInt(idText)) {
+                     matchedColors.add(fireworkColor);
                   }
                }
             } catch (NumberFormatException exception) {
             }
          }
 
-         return values;
+         return matchedColors;
       }
 
-      public static FireworkUtil.FireworkColor getFromID(int value) {
+      public static FireworkUtil.FireworkColor getFromID(int id) {
          for (FireworkUtil.FireworkColor fireworkColor : values()) {
-            if (fireworkColor.id == value) {
+            if (fireworkColor.id == id) {
                return fireworkColor;
             }
          }
@@ -161,9 +177,9 @@ public class FireworkUtil {
          return null;
       }
 
-      public static FireworkUtil.FireworkColor matchColor(int value) {
+      public static FireworkUtil.FireworkColor matchColor(int rgb) {
          for (FireworkUtil.FireworkColor fireworkColor : values()) {
-            if (fireworkColor.rgb == value) {
+            if (fireworkColor.rgb == rgb) {
                return fireworkColor;
             }
          }

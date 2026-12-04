@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import com.onyxshop.database.SQLQueries;
 
+/** Upserts a player restock time for a single shop item. */
 public class PlayerRestockTimerQuery implements Query {
    private final String itemPath;
    private final String playerUUID;
@@ -17,13 +18,13 @@ public class PlayerRestockTimerQuery implements Query {
    }
 
    @Override
-   public String format(String text) {
-      return SQLQueries.SAVE_PLAYER_RESTOCK.init(text, SQLQueries.escape(this.itemPath), SQLQueries.escape(this.playerUUID), this.timer);
+   public String format(String table) {
+      return SQLQueries.SAVE_PLAYER_RESTOCK.init(table, SQLQueries.escape(this.itemPath), SQLQueries.escape(this.playerUUID), this.timer);
    }
 
    @Override
-   public String formatPostgres(String text) {
-      return SQLQueries.SAVE_PLAYER_RESTOCK_PG.init(text, SQLQueries.escape(this.itemPath), SQLQueries.escape(this.playerUUID), this.timer);
+   public String formatPostgres(String table) {
+      return SQLQueries.SAVE_PLAYER_RESTOCK_PG.init(table, SQLQueries.escape(this.itemPath), SQLQueries.escape(this.playerUUID), this.timer);
    }
 
    @Override
@@ -32,11 +33,11 @@ public class PlayerRestockTimerQuery implements Query {
    }
 
    @Override
-   public boolean equals(Object value) {
-      if (this == value) {
+   public boolean equals(Object other) {
+      if (this == other) {
          return true;
-      } else if (value != null && this.getClass() == value.getClass()) {
-         PlayerRestockTimerQuery playerRestockTimerQuery = (PlayerRestockTimerQuery)value;
+      } else if (other != null && this.getClass() == other.getClass()) {
+         PlayerRestockTimerQuery playerRestockTimerQuery = (PlayerRestockTimerQuery)other;
          return this.itemPath.equals(playerRestockTimerQuery.itemPath) && this.playerUUID.equals(playerRestockTimerQuery.playerUUID);
       } else {
          return false;

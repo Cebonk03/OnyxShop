@@ -38,6 +38,11 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Selects and initializes the spawner integration (WildStacker, SilkSpawners, RoseStacker, etc.).
+ * When the configured provider's plugin is not enabled yet, initialization is deferred through
+ * {@link #wait} until a later tick rather than failing outright.
+ */
 public class SpawnerManager {
    private SpawnerInteractEvent interactEvent;
    private SpawnerBreakEvent breakEvent;
@@ -82,7 +87,7 @@ public class SpawnerManager {
       return this.waiting;
    }
 
-   private SpawnerProvider setup(SpawnerManager.Provider provider, boolean flag) {
+   private SpawnerProvider setup(SpawnerManager.Provider provider, boolean silent) {
       switch (provider) {
          case ULTIMATESTACKER:
          case SILKSPAWNERSV2:
@@ -101,7 +106,7 @@ public class SpawnerManager {
                } else {
                   this.wait(provider, null);
                }
-            } else if (!flag) {
+            } else if (!silent) {
                SendMessage.warnMessage(getLog(Lang.SPAWNER_PROVIDER_NOT_FOUND.get(), provider.getName()));
             }
             break;
@@ -115,7 +120,7 @@ public class SpawnerManager {
                } else {
                   this.wait(provider, wildStacker);
                }
-            } else if (!flag) {
+            } else if (!silent) {
                SendMessage.warnMessage(getLog(Lang.SPAWNER_PROVIDER_NOT_FOUND.get(), provider.getName()));
             }
             break;
@@ -147,7 +152,7 @@ public class SpawnerManager {
                      SendMessage.warnMessage(getLog(Lang.FAILED_SPAWNER_PROVIDER_INTEGRATION.get(), provider.getName()));
                   }
                }
-            } else if (!flag) {
+            } else if (!silent) {
                SendMessage.warnMessage(getLog(Lang.SPAWNER_PROVIDER_NOT_FOUND.get(), provider.getName()));
             }
             break;
@@ -162,7 +167,7 @@ public class SpawnerManager {
                } else {
                   SendMessage.warnMessage(getLog(Lang.FAILED_SPAWNER_PROVIDER_INTEGRATION.get(), provider.getName()));
                }
-            } else if (!flag) {
+            } else if (!silent) {
                SendMessage.warnMessage(getLog(Lang.SPAWNER_PROVIDER_NOT_FOUND.get(), provider.getName()));
             }
             break;
@@ -177,7 +182,7 @@ public class SpawnerManager {
          case AUTO:
             SendMessage.infoMessage("Automatically searching for compatible spawner provider....");
 
-            for (SpawnerManager.Provider provider2 : Arrays.asList(
+            for (SpawnerManager.Provider candidate : Arrays.asList(
                SpawnerManager.Provider.UPGRADEABLE_SPAWNERS,
                SpawnerManager.Provider.EPICSPAWNERS,
                SpawnerManager.Provider.WILDSTACKER,
@@ -191,7 +196,7 @@ public class SpawnerManager {
                SpawnerManager.Provider.SMARTSPAWNER,
                SpawnerManager.Provider.PURPUR
             )) {
-               SpawnerProvider spawnerProvider = this.setup(provider2, true);
+               SpawnerProvider spawnerProvider = this.setup(candidate, true);
                if (spawnerProvider != null || this.waiting) {
                   break;
                }
@@ -210,16 +215,16 @@ public class SpawnerManager {
       return this.provider;
    }
 
-   private static Translatable getLog(Translatable text, String text2) {
-      return text.replace("%provider%", text2);
+   private static Translatable getLog(Translatable message, String providerName) {
+      return message.replace("%provider%", providerName);
    }
 
-   private void wait(SpawnerManager.Provider provider, @Nullable Object value) {
+   private void wait(SpawnerManager.Provider provider, @Nullable Object providerData) {
       this.waiting = true;
       SendMessage.infoMessage(provider.getName() + " not enabled yet, waiting...");
       this.plugin.runTaskLater(() -> {
          if (this.plugin.getServer().getPluginManager().isPluginEnabled(provider.getPluginName())) {
-            this.provider = this.initProvider(provider, value);
+            this.provider = this.initProvider(provider, providerData);
             SendMessage.infoMessage(getLog(Lang.USING_EXTERNAL_SPAWNERS.get(), provider.getName()));
          } else {
             SendMessage.warnMessage(getLog(Lang.FAILED_SPAWNER_PROVIDER_INTEGRATION.get(), provider.getName()));
@@ -233,9 +238,9 @@ public class SpawnerManager {
    }
 
    public static Translatable getDefaultName(EntityType entityType) {
-      Translatable text = OnyxShop.getInstance().getSpawnerName(entityType);
-      if (text != null) {
-         return text;
+      Translatable configuredName = OnyxShop.getInstance().getSpawnerName(entityType);
+      if (configuredName != null) {
+         return configuredName;
       } else {
          String[] names = entityType.name().toLowerCase().replace("_", " ").split(" ");
          StringBuffer stringBuffer = new StringBuffer();
@@ -248,14 +253,14 @@ public class SpawnerManager {
       }
    }
 
-   private SpawnerProvider initProvider(SpawnerManager.Provider provider, @Nullable Object value) {
+   private SpawnerProvider initProvider(SpawnerManager.Provider provider, @Nullable Object providerData) {
       switch (provider) {
          case ULTIMATESTACKER:
             return new UltimateStackerHook();
          case WILDSTACKER:
-            return new WildStackerHook((WildStacker)value);
+            return new WildStackerHook((WildStacker)providerData);
          case SILKSPAWNERS:
-            return new SilkSpawnersHook((SilkUtil)value);
+            return new SilkSpawnersHook((SilkUtil)providerData);
          case SILKSPAWNERSV2:
             return this.getSilkSpawnersV2Hook();
          case ROSESTACKER:
@@ -273,7 +278,7 @@ public class SpawnerManager {
          case UPGRADEABLE_SPAWNERS:
             return new UpgradeableSpawnersHook(this.plugin);
          case PURPUR:
-            return new PurpurSpawnerHook((YamlConfiguration)value);
+            return new PurpurSpawnerHook((YamlConfiguration)providerData);
          case DISABLED:
             return new DefaultSpawnerProvider(this.plugin, null, null, null);
          case DEFAULT:
@@ -301,16 +306,16 @@ public class SpawnerManager {
          try {
             Class.forName("mc.rellox.spawnerlegacyapi.SLAPI");
             return (SpawnerProvider)Class.forName("com.onyxshop.providers.spawners.SpawnerLegacyHookV3").newInstance();
-         } catch (Exception exception2) {
+         } catch (Exception v3ProbeException) {
             try {
                Class.forName("mc.rellox.spawnerlegacy.lib.spawnerlegacyapi.SLAPI");
                return (SpawnerProvider)Class.forName("com.onyxshop.providers.spawners.SpawnerLegacyHookV2").newInstance();
-            } catch (Exception exception3) {
+            } catch (Exception v2ProbeException) {
                try {
                   return (SpawnerProvider)Class.forName("com.onyxshop.providers.spawners.SpawnerLegacyHookV1").newInstance();
-               } catch (Exception exception4) {
+               } catch (Exception v1ProbeException) {
                   SendMessage.errorMessage(getLog(Lang.FAILED_SPAWNER_PROVIDER_INTEGRATION.get(), "SpawnerLegacy"));
-                  exception4.printStackTrace();
+                  v1ProbeException.printStackTrace();
                   return null;
                }
             }
@@ -325,9 +330,9 @@ public class SpawnerManager {
       } catch (Exception exception) {
          try {
             return (SpawnerProvider)Class.forName("com.onyxshop.providers.spawners.SilkSpawnersV2HookV1").newInstance();
-         } catch (Exception exception2) {
+         } catch (Exception legacyHookException) {
             SendMessage.errorMessage(getLog(Lang.FAILED_SPAWNER_PROVIDER_INTEGRATION.get(), "SilkSpawners_v2"));
-            exception2.printStackTrace();
+            legacyHookException.printStackTrace();
             return null;
          }
       }
@@ -352,8 +357,8 @@ public class SpawnerManager {
 
       private final String name;
 
-      private Provider(String text) {
-         this.name = text;
+      private Provider(String displayName) {
+         this.name = displayName;
       }
 
       public String getName() {
@@ -364,12 +369,12 @@ public class SpawnerManager {
          return this.name;
       }
 
-      public static SpawnerManager.Provider getFromString(String text) {
+      public static SpawnerManager.Provider getFromString(String providerName) {
          try {
-            SendMessage.infoMessage(SpawnerManager.getLog(Lang.SPAWNER_COMPATIBILITY_ENABLED.get(), text));
-            return valueOf(text.toUpperCase(Locale.ENGLISH));
+            SendMessage.infoMessage(SpawnerManager.getLog(Lang.SPAWNER_COMPATIBILITY_ENABLED.get(), providerName));
+            return valueOf(providerName.toUpperCase(Locale.ENGLISH));
          } catch (IllegalArgumentException exception) {
-            SendMessage.warnMessage("Failed to find a spawner provider using name '" + text + "'");
+            SendMessage.warnMessage("Failed to find a spawner provider using name '" + providerName + "'");
             return AUTO;
          }
       }

@@ -14,13 +14,20 @@ import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.command.RemoteConsoleCommandSender;
 import org.bukkit.entity.Player;
 
+/**
+ * {@code /sreload} command. Reloads configs, language, economy, providers, items, spawners,
+ * sounds, modifiers and player data, then reports the elapsed time.
+ *
+ * <p>Requires {@code OnyxShop.reload} and respects the disabled-world/banned-gamemode gates.
+ * A broken config aborts the reload after the config reload and validation steps.</p>
+ */
 public class Sreload extends PluginCommand {
    public Sreload(OnyxShop plugin, List<String> shopIds) {
       super(plugin, "sreload", "Reloads the plugin", "/sreload", "OnyxShop.reload", shopIds);
    }
 
    @Override
-   public boolean execute(CommandSender sender, String command, String[] values) {
+   public boolean execute(CommandSender sender, String command, String[] args) {
       if (!PermissionsCache.hasPermission(sender, "OnyxShop.reload")) {
          SendMessage.sendMessage(sender, Lang.NO_PERMISSIONS.get());
          return true;
@@ -101,7 +108,7 @@ public class Sreload extends PluginCommand {
    }
 
    @Override
-   public List<String> tabComplete(CommandSender sender, String command, String[] values) {
+   public List<String> tabComplete(CommandSender sender, String command, String[] args) {
       return Collections.emptyList();
    }
 }

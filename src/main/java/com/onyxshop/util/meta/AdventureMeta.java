@@ -32,6 +32,15 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.meta.ItemMeta;
 
+/**
+ * Adventure-based {@link MetaUtils} implementation. All chat output goes through
+ * {@link BukkitAudiences} as Adventure components; item names and lore are still
+ * written through the legacy {@link ItemMeta} setters.
+ *
+ * <p>{@link BukkitAudiences} is created in the constructor and must be closed on
+ * plugin disable by the owner. The {@link #COLOR_MAP} legacy-to-hex table is
+ * populated once in the static initializer.</p>
+ */
 public class AdventureMeta implements MetaUtils {
    public static final Map<Character, TextColor> COLOR_MAP = new HashMap<>();
    private static final Component RESET = ((TextComponent)((TextComponent)Component.text("").color(null)).decoration(TextDecoration.BOLD, false))
@@ -62,11 +71,11 @@ public class AdventureMeta implements MetaUtils {
    }
 
    @Override
-   public void send(Object value, Translatable text) {
-      if (value instanceof Player) {
-         this.audiences.player((Player)value).sendMessage(config.prefix.append((Component)text.get()));
+   public void send(Object recipient, Translatable text) {
+      if (recipient instanceof Player) {
+         this.audiences.player((Player)recipient).sendMessage(config.prefix.append((Component)text.get()));
       } else {
-         this.audiences.sender((CommandSender)value).sendMessage((Component)text.get());
+         this.audiences.sender((CommandSender)recipient).sendMessage((Component)text.get());
       }
    }
 
@@ -81,11 +90,11 @@ public class AdventureMeta implements MetaUtils {
    }
 
    @Override
-   public void sendLegacy(Object value, String text) {
-      if (value instanceof Player) {
-         ((Player)value).sendMessage(AdventureUtil.toLegacy(config.prefix) + text);
+   public void sendLegacy(Object recipient, String message) {
+      if (recipient instanceof Player) {
+         ((Player)recipient).sendMessage(AdventureUtil.toLegacy(config.prefix) + message);
       } else {
-         ((CommandSender)value).sendMessage(text);
+         ((CommandSender)recipient).sendMessage(message);
       }
    }
 
@@ -95,22 +104,22 @@ public class AdventureMeta implements MetaUtils {
    }
 
    @Override
-   public void sendTransactionMessage(Player player, int value, double amount, ShopItem shopItem, Transaction.Mode mode, Transaction.Type type, boolean flag) {
-      this.sendTransactionMessage(player, value, Collections.singletonMap(shopItem.getEcoType(), amount), shopItem, mode, type, flag);
+   public void sendTransactionMessage(Player player, int itemAmount, double price, ShopItem shopItem, Transaction.Mode mode, Transaction.Type type, boolean fromCommand) {
+      this.sendTransactionMessage(player, itemAmount, Collections.singletonMap(shopItem.getEcoType(), price), shopItem, mode, type, fromCommand);
    }
 
    @Override
    public void sendTransactionMessage(
-      Player player, int value, Map<EcoType, Double> map, ShopItem shopItem, Transaction.Mode mode, Transaction.Type type, boolean flag
+      Player player, int itemAmount, Map<EcoType, Double> prices, ShopItem shopItem, Transaction.Mode mode, Transaction.Type type, boolean fromCommand
    ) {
-      Translatable text = mode == Transaction.Mode.BUY
-         ? (flag ? Lang.PAY_CONFIRMATION_COMMAND.get(player) : Lang.PAY_CONFIRMATION.get(player))
-         : (flag ? Lang.SELL_CONFIRMATION_COMMAND.get(player) : Lang.SELL_CONFIRMATION.get(player));
-      String lastColors = ChatUtil.getAdventureUtils().getLastColors(text.toString().split("%material%")[0]);
+      Translatable template = mode == Transaction.Mode.BUY
+         ? (fromCommand ? Lang.PAY_CONFIRMATION_COMMAND.get(player) : Lang.PAY_CONFIRMATION.get(player))
+         : (fromCommand ? Lang.SELL_CONFIRMATION_COMMAND.get(player) : Lang.SELL_CONFIRMATION.get(player));
+      String lastColors = ChatUtil.getAdventureUtils().getLastColors(template.toString().split("%material%")[0]);
       this.send(
          player,
-         (Component)text.replace("%amounttopay%", this.getCurrencyDisplay(lastColors, map))
-            .replace("%amount%", String.valueOf(value))
+         (Component)template.replace("%amounttopay%", this.getCurrencyDisplay(lastColors, prices))
+            .replace("%amount%", String.valueOf(itemAmount))
             .replace(
                "%material%",
                (
@@ -121,7 +130,7 @@ public class AdventureMeta implements MetaUtils {
                               .getContents()
                               .entrySet()
                               .stream()
-                              .map(entry -> entry.getValue() + "x " + this.translate(entry.getKey()) + ChatColor.GRAY)
+                              .map(contentEntry -> contentEntry.getValue() + "x " + this.translate(contentEntry.getKey()) + ChatColor.GRAY)
                               .collect(Collectors.toList())
                         : this.translate(shopItem)
                   )
@@ -136,65 +145,65 @@ public class AdventureMeta implements MetaUtils {
    }
 
    @Override
-   public void sendTransactionMessage(Player player, int value, Map<EcoType, Double> map, Map<ShopItem, Integer> map2, Transaction.Type type) {
-      Translatable text = Lang.SELL_CONFIRMATION_MULTIPLE_ITEMS.get(player);
-      String lastColors = ChatUtil.getAdventureUtils().getLastColors(text.toString().split("%items%")[0]);
-      String itemDisplay = this.getItemDisplay(lastColors, map2);
-      HoverEvent hoverEvent = HoverEvent.showText(ChatUtil.getAdventureUtils().formatLegacyAndMini("§7" + this.getItemDisplay("§7", map2))).asHoverEvent();
+   public void sendTransactionMessage(Player player, int itemAmount, Map<EcoType, Double> prices, Map<ShopItem, Integer> items, Transaction.Type type) {
+      Translatable template = Lang.SELL_CONFIRMATION_MULTIPLE_ITEMS.get(player);
+      String lastColors = ChatUtil.getAdventureUtils().getLastColors(template.toString().split("%items%")[0]);
+      String itemDisplay = this.getItemDisplay(lastColors, items);
+      HoverEvent hoverEvent = HoverEvent.showText(ChatUtil.getAdventureUtils().formatLegacyAndMini("§7" + this.getItemDisplay("§7", items))).asHoverEvent();
       this.send(
          player,
-         ((Component)text.replace("%items%", itemDisplay)
-               .replace("%amount%", String.valueOf(value))
-               .replace("%amounttopay%", this.getCurrencyDisplay(lastColors, map))
+         ((Component)template.replace("%items%", itemDisplay)
+               .replace("%amount%", String.valueOf(itemAmount))
+               .replace("%amounttopay%", this.getCurrencyDisplay(lastColors, prices))
                .get())
             .hoverEvent(hoverEvent)
       );
    }
 
-   private String getItemDisplay(String itemId, Map<ShopItem, Integer> map) {
+   private String getItemDisplay(String separator, Map<ShopItem, Integer> items) {
       StringBuilder builder = new StringBuilder();
-      int value = 0;
+      int itemIndex = 0;
 
-      for (Entry<ShopItem, Integer> entry : map.entrySet()) {
+      for (Entry<ShopItem, Integer> entry : items.entrySet()) {
          if (entry.getKey() instanceof ShopItem.Shulker) {
             Map<ShopItem, Integer> contents = ((ShopItem.Shulker)entry.getKey()).getContents();
             builder.append(entry.getValue()).append("x ").append(this.translate((ShopItem)entry.getKey()));
-            builder.append(contents.entrySet().stream().map(entry2 -> entry2.getValue() + "x " + this.translate((ShopItem)entry2.getKey())).collect(Collectors.toList()));
+            builder.append(contents.entrySet().stream().map(contentEntry -> contentEntry.getValue() + "x " + this.translate((ShopItem)contentEntry.getKey())).collect(Collectors.toList()));
          } else {
             builder.append(entry.getValue()).append("x ").append(this.translate((ShopItem)entry.getKey()));
          }
 
-         builder.append(itemId);
-         if (value != map.size() - 1) {
+         builder.append(separator);
+         if (itemIndex != items.size() - 1) {
             builder.append(", ");
          }
 
-         value++;
+         itemIndex++;
       }
 
       return builder.toString();
    }
 
-   private String getCurrencyDisplay(String type, Map<EcoType, Double> map) {
+   private String getCurrencyDisplay(String separator, Map<EcoType, Double> prices) {
       StringBuilder builder = new StringBuilder();
-      int value = 0;
+      int priceIndex = 0;
 
-      for (Entry<EcoType, Double> entry : map.entrySet()) {
+      for (Entry<EcoType, Double> entry : prices.entrySet()) {
          builder.append(this.plugin.formatPrice(entry.getKey(), entry.getValue()));
-         builder.append(type);
-         if (value != map.size() - 1) {
+         builder.append(separator);
+         if (priceIndex != prices.size() - 1) {
             builder.append(", ");
          }
 
-         value++;
+         priceIndex++;
       }
 
       return builder.toString();
    }
 
    @Override
-   public Inventory createInventory(InventoryHolder holder, int value, Translatable text) {
-      return Bukkit.createInventory(holder, value, text.getLegacy());
+   public Inventory createInventory(InventoryHolder holder, int size, Translatable title) {
+      return Bukkit.createInventory(holder, size, title.getLegacy());
    }
 
    @Override
@@ -203,8 +212,8 @@ public class AdventureMeta implements MetaUtils {
    }
 
    @Override
-   public void setDisplayName(ItemMeta itemMeta, Translatable text) {
-      itemMeta.setDisplayName(text.getLegacy());
+   public void setDisplayName(ItemMeta itemMeta, Translatable displayName) {
+      itemMeta.setDisplayName(displayName.getLegacy());
    }
 
    @Override
@@ -223,20 +232,20 @@ public class AdventureMeta implements MetaUtils {
    }
 
    @Override
-   public void setRawLore(ItemMeta itemMeta, List<String> lores) {
-      itemMeta.setLore(lores);
+   public void setRawLore(ItemMeta itemMeta, List<String> loreLines) {
+      itemMeta.setLore(loreLines);
    }
 
    @Override
-   public void setLore(ItemMeta itemMeta, List<Translatable> values) {
-      itemMeta.setLore(values.stream().map(Translatable::getLegacy).collect(Collectors.toList()));
+   public void setLore(ItemMeta itemMeta, List<Translatable> lore) {
+      itemMeta.setLore(lore.stream().map(Translatable::getLegacy).collect(Collectors.toList()));
    }
 
    @Override
-   public void addLore(ItemMeta itemMeta, Translatable text) {
-      List<String> lores = itemMeta.hasLore() ? itemMeta.getLore() : new ArrayList<>();
-      lores.add(text.getLegacy());
-      itemMeta.setLore((List)lores);
+   public void addLore(ItemMeta itemMeta, Translatable line) {
+      List<String> loreLines = itemMeta.hasLore() ? itemMeta.getLore() : new ArrayList<>();
+      loreLines.add(line.getLegacy());
+      itemMeta.setLore((List)loreLines);
    }
 
    @Override
@@ -250,18 +259,18 @@ public class AdventureMeta implements MetaUtils {
    }
 
    @Override
-   public void broadcast(Translatable text) {
-      this.audiences.all().sendMessage(config.prefix.append((Component)text.get()));
+   public void broadcast(Translatable message) {
+      this.audiences.all().sendMessage(config.prefix.append((Component)message.get()));
    }
 
    @Override
-   public void logDevDebugMessage(Translatable text) {
-      this.logger.sendMessage(config.consolePrefix.append(config.debug).append((Component)text.get()));
+   public void logDevDebugMessage(Translatable message) {
+      this.logger.sendMessage(config.consolePrefix.append(config.debug).append((Component)message.get()));
    }
 
    @Override
-   public void logPlayerTransaction(Translatable text) {
-      this.logger.sendMessage(config.prefix.append((Component)text.get()));
+   public void logPlayerTransaction(Translatable message) {
+      this.logger.sendMessage(config.prefix.append((Component)message.get()));
    }
 
    @Override
@@ -270,23 +279,23 @@ public class AdventureMeta implements MetaUtils {
    }
 
    @Override
-   public void infoMessage(Translatable text) {
-      this.logger.sendMessage(config.consolePrefix.append(config.info).append((Component)text.get()));
+   public void infoMessage(Translatable message) {
+      this.logger.sendMessage(config.consolePrefix.append(config.info).append((Component)message.get()));
    }
 
    @Override
-   public void logDebugMessage(Translatable text) {
-      this.logger.sendMessage(config.consolePrefix.append(config.debug).append((Component)text.get()));
+   public void logDebugMessage(Translatable message) {
+      this.logger.sendMessage(config.consolePrefix.append(config.debug).append((Component)message.get()));
    }
 
    @Override
-   public void warnMessage(Translatable text) {
-      this.logger.sendMessage(config.consolePrefix.append(config.warn).append((Component)text.get()));
+   public void warnMessage(Translatable message) {
+      this.logger.sendMessage(config.consolePrefix.append(config.warn).append((Component)message.get()));
    }
 
    @Override
-   public void errorMessage(Translatable text) {
-      this.logger.sendMessage(config.consolePrefix.append(config.error).append((Component)text.get()));
+   public void errorMessage(Translatable message) {
+      this.logger.sendMessage(config.consolePrefix.append(config.error).append((Component)message.get()));
    }
 
    @Override
@@ -310,65 +319,65 @@ public class AdventureMeta implements MetaUtils {
    }
 
    @Override
-   public void infoMessage(Object value, Translatable text) {
-      if (value instanceof Player) {
-         this.audiences.player((Player)value).sendMessage(config.prefix.color(COLOR_MAP.get('a')).append((Component)text.get()));
+   public void infoMessage(Object recipient, Translatable text) {
+      if (recipient instanceof Player) {
+         this.audiences.player((Player)recipient).sendMessage(config.prefix.color(COLOR_MAP.get('a')).append((Component)text.get()));
       } else {
-         this.audiences.sender((CommandSender)value).sendMessage(config.consolePrefix.append(config.info).append((Component)text.get()));
+         this.audiences.sender((CommandSender)recipient).sendMessage(config.consolePrefix.append(config.info).append((Component)text.get()));
       }
    }
 
    @Override
-   public void warnMessage(Object value, Translatable text) {
-      if (value instanceof Player) {
-         this.audiences.player((Player)value).sendMessage(config.prefix.color(COLOR_MAP.get('c')).append((Component)text.get()));
+   public void warnMessage(Object recipient, Translatable text) {
+      if (recipient instanceof Player) {
+         this.audiences.player((Player)recipient).sendMessage(config.prefix.color(COLOR_MAP.get('c')).append((Component)text.get()));
       } else {
-         this.audiences.sender((CommandSender)value).sendMessage(config.consolePrefix.append(config.warn).append((Component)text.get()));
+         this.audiences.sender((CommandSender)recipient).sendMessage(config.consolePrefix.append(config.warn).append((Component)text.get()));
       }
    }
 
    @Override
-   public void errorMessage(Object value, Translatable text) {
-      if (value instanceof Player) {
-         this.audiences.player((Player)value).sendMessage(config.prefix.color(COLOR_MAP.get('c')).append((Component)text.get()));
+   public void errorMessage(Object recipient, Translatable text) {
+      if (recipient instanceof Player) {
+         this.audiences.player((Player)recipient).sendMessage(config.prefix.color(COLOR_MAP.get('c')).append((Component)text.get()));
       } else {
-         this.audiences.sender((CommandSender)value).sendMessage(config.consolePrefix.append(config.error).append((Component)text.get()));
+         this.audiences.sender((CommandSender)recipient).sendMessage(config.consolePrefix.append(config.error).append((Component)text.get()));
       }
    }
 
    @Override
-   public void infoLegacyMessage(Object value, String message) {
-      if (value instanceof Player) {
-         ((Player)value).sendMessage(AdventureUtil.toLegacy(config.prefix) + ChatColor.GREEN + message);
-      } else if (value instanceof CommandSender) {
-         ((CommandSender)value).sendMessage(AdventureUtil.toLegacy(config.consolePrefix.append(config.info)) + message);
+   public void infoLegacyMessage(Object recipient, String message) {
+      if (recipient instanceof Player) {
+         ((Player)recipient).sendMessage(AdventureUtil.toLegacy(config.prefix) + ChatColor.GREEN + message);
+      } else if (recipient instanceof CommandSender) {
+         ((CommandSender)recipient).sendMessage(AdventureUtil.toLegacy(config.consolePrefix.append(config.info)) + message);
       }
    }
 
    @Override
-   public void infoLegacyMessageWithoutPrefix(Object value, String message) {
-      if (value instanceof Player) {
-         ((Player)value).sendMessage(ChatColor.GREEN + message);
-      } else if (value instanceof CommandSender) {
-         ((CommandSender)value).sendMessage((String)message);
+   public void infoLegacyMessageWithoutPrefix(Object recipient, String message) {
+      if (recipient instanceof Player) {
+         ((Player)recipient).sendMessage(ChatColor.GREEN + message);
+      } else if (recipient instanceof CommandSender) {
+         ((CommandSender)recipient).sendMessage((String)message);
       }
    }
 
    @Override
-   public void warnLegacyMessage(Object value, String message) {
-      if (value instanceof Player) {
-         ((Player)value).sendMessage(AdventureUtil.toLegacy(config.prefix) + ChatColor.RED + message);
-      } else if (value instanceof CommandSender) {
-         ((CommandSender)value).sendMessage(AdventureUtil.toLegacy(config.consolePrefix.append(config.warn)) + message);
+   public void warnLegacyMessage(Object recipient, String message) {
+      if (recipient instanceof Player) {
+         ((Player)recipient).sendMessage(AdventureUtil.toLegacy(config.prefix) + ChatColor.RED + message);
+      } else if (recipient instanceof CommandSender) {
+         ((CommandSender)recipient).sendMessage(AdventureUtil.toLegacy(config.consolePrefix.append(config.warn)) + message);
       }
    }
 
    @Override
-   public void errorLegacyMessage(Object value, String message) {
-      if (value instanceof Player) {
-         ((Player)value).sendMessage(AdventureUtil.toLegacy(config.prefix) + ChatColor.RED + message);
-      } else if (value instanceof CommandSender) {
-         ((CommandSender)value).sendMessage(AdventureUtil.toLegacy(config.consolePrefix.append(config.error)) + message);
+   public void errorLegacyMessage(Object recipient, String message) {
+      if (recipient instanceof Player) {
+         ((Player)recipient).sendMessage(AdventureUtil.toLegacy(config.prefix) + ChatColor.RED + message);
+      } else if (recipient instanceof CommandSender) {
+         ((CommandSender)recipient).sendMessage(AdventureUtil.toLegacy(config.consolePrefix.append(config.error)) + message);
       }
    }
 
@@ -391,6 +400,7 @@ public class AdventureMeta implements MetaUtils {
       COLOR_MAP.put('f', TextColor.fromHexString("#FFFFFF"));
    }
 
+   /** Cached chat prefixes; refreshed by {@link #update()} from the language file. */
    private static final class Config {
       public final Component info = ChatUtil.getAdventureUtils().formatLegacyAndMini("§8[§7INFO§8]§r: ");
       public final Component debug = ChatUtil.getAdventureUtils().formatLegacyAndMini("§8[§6DEBUG§8]§r: ");

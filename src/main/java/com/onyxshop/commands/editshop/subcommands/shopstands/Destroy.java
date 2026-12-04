@@ -14,6 +14,10 @@ import com.onyxshop.util.PermissionsCache;
 import org.bukkit.command.CommandSender;
 import org.bukkit.util.StringUtil;
 
+/**
+ * {@code /editshop shopstands destroy <stand-id>} — removes the display stand with the given
+ * id from the server.
+ */
 public class Destroy extends SubCommad {
    private final Methods methods;
    private final OnyxShop plugin;
@@ -44,39 +48,39 @@ public class Destroy extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
-      if (values.length > 2) {
-         int value2;
+   public void perform(Object sender, String[] args) {
+      if (args.length > 2) {
+         int standId;
          try {
-            value2 = Integer.parseInt(values[2]);
+            standId = Integer.parseInt(args[2]);
          } catch (NumberFormatException exception) {
-            SendMessage.warnMessage(value, Lang.NO_VALID_AMOUNT.get());
+            SendMessage.warnMessage(sender, Lang.NO_VALID_AMOUNT.get());
             return;
          }
 
-         Stand stand = this.plugin.getStandProvider().getStand(value2);
+         Stand stand = this.plugin.getStandProvider().getStand(standId);
          if (stand == null) {
-            SendMessage.warnMessage(value, Lang.UNKNOWN_SHOP_STAND_ID.get().replace("%id%", String.valueOf(value2)));
+            SendMessage.warnMessage(sender, Lang.UNKNOWN_SHOP_STAND_ID.get().replace("%id%", String.valueOf(standId)));
          } else {
             this.plugin.getStandProvider().destroy(stand);
-            SendMessage.infoMessage(value, Lang.REMOVED_SHOP_STAND.get().replace("%location%", stand.getLoc().toString()));
+            SendMessage.infoMessage(sender, Lang.REMOVED_SHOP_STAND.get().replace("%location%", stand.getLoc().toString()));
          }
       } else {
-         SendMessage.sendMessage(value, this.getSyntax());
+         SendMessage.sendMessage(sender, this.getSyntax());
       }
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
-      switch (values.length) {
+   public List<String> getTabCompletion(String[] args) {
+      switch (args.length) {
          case 3:
-            if (!values[2].isEmpty()) {
-               ArrayList values2 = new ArrayList();
+            if (!args[2].isEmpty()) {
+               ArrayList suggestions = new ArrayList();
                StringUtil.copyPartialMatches(
-                  values[2], this.plugin.getStandProvider().getStands().stream().map(element -> String.valueOf(element.getId())).collect(Collectors.toList()), values2
+                  args[2], this.plugin.getStandProvider().getStands().stream().map(element -> String.valueOf(element.getId())).collect(Collectors.toList()), suggestions
                );
-               Collections.sort(values2);
-               return values2;
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return this.plugin.getStandProvider().getStands().stream().map(element -> String.valueOf(element.getId())).collect(Collectors.toList());

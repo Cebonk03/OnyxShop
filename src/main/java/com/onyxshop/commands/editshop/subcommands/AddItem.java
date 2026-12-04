@@ -19,6 +19,10 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.util.StringUtil;
 
+/**
+ * {@code /editshop additem <section> <material> <buyPrice> <sellPrice> [<displayName...>]} —
+ * appends a material item to the named section at the next free slot/page position.
+ */
 public class AddItem extends SubCommad {
    private final Methods methods;
    private final OnyxShop plugin;
@@ -54,86 +58,86 @@ public class AddItem extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
-      if (values.length > 1) {
-         this.section = this.methods.getSection(value, values[1]);
+   public void perform(Object sender, String[] args) {
+      if (args.length > 1) {
+         this.section = this.methods.getSection(sender, args[1]);
          if (this.section != null) {
-            if (values.length > 2) {
-               this.material = this.methods.getMaterial(value, values[2]);
+            if (args.length > 2) {
+               this.material = this.methods.getMaterial(sender, args[2]);
                if (this.material != null) {
-                  if (values.length > 3) {
-                     this.buyPrice = this.methods.getPrice(value, values[3]);
+                  if (args.length > 3) {
+                     this.buyPrice = this.methods.getPrice(sender, args[3]);
                      if (this.buyPrice != null) {
-                        if (values.length > 4) {
-                           this.sellPrice = this.methods.getPrice(value, values[4]);
+                        if (args.length > 4) {
+                           this.sellPrice = this.methods.getPrice(sender, args[4]);
                            if (this.sellPrice != null) {
-                              if (values.length > 5) {
+                              if (args.length > 5) {
                                  StringBuilder builder = new StringBuilder();
 
-                                 for (int index = 5; index < values.length; index++) {
-                                    builder.append(values[index]).append(" ");
+                                 for (int index = 5; index < args.length; index++) {
+                                    builder.append(args[index]).append(" ");
                                  }
 
                                  this.displayname = builder.substring(0, builder.length() - 1);
                               }
 
-                              this.addItemToShopsConfig(value);
+                              this.addItemToShopsConfig(sender);
                            }
                         } else {
-                           SendMessage.sendMessage(value, this.getSyntax());
+                           SendMessage.sendMessage(sender, this.getSyntax());
                         }
                      }
                   } else {
-                     SendMessage.sendMessage(value, this.getSyntax());
+                     SendMessage.sendMessage(sender, this.getSyntax());
                   }
                }
             } else {
-               SendMessage.sendMessage(value, this.getSyntax());
+               SendMessage.sendMessage(sender, this.getSyntax());
             }
          }
       } else {
-         SendMessage.sendMessage(value, this.getSyntax());
+         SendMessage.sendMessage(sender, this.getSyntax());
       }
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
-      switch (values.length) {
+   public List<String> getTabCompletion(String[] args) {
+      switch (args.length) {
          case 2:
-            if (!values[1].isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[1], this.plugin.getShopSections(), values2);
-               Collections.sort(values2);
-               return values2;
+            if (!args[1].isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[1], this.plugin.getShopSections(), suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return this.plugin.getShopSections();
          case 3:
-            if (!values[2].isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[2], this.plugin.getSupportedMatNames(), values2);
-               Collections.sort(values2);
-               return values2;
+            if (!args[2].isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[2], this.plugin.getSupportedMatNames(), suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return this.plugin.getSupportedMatNames();
          case 4:
          case 5:
-            String text = values[values.length - 1];
-            if (!text.isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(text, this.plugin.getExamplePrices(), values2);
-               Collections.sort(values2);
-               return values2;
+            String lastArg = args[args.length - 1];
+            if (!lastArg.isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(lastArg, this.plugin.getExamplePrices(), suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return this.plugin.getExamplePrices();
          case 6:
-            if (!values[5].isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[0], this.methods.getExampleItemNames(), values2);
-               Collections.sort(values2);
-               return values2;
+            if (!args[5].isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[0], this.methods.getExampleItemNames(), suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return this.methods.getExampleItemNames();
@@ -142,8 +146,8 @@ public class AddItem extends SubCommad {
       }
    }
 
-   private void addItemToShopsConfig(Object value) {
-      SendMessage.sendMessage(value, Lang.EDITSHOP_ADDING_ITEM.get().replace("%shop%", this.section));
+   private void addItemToShopsConfig(Object sender) {
+      SendMessage.sendMessage(sender, Lang.EDITSHOP_ADDING_ITEM.get().replace("%shop%", this.section));
       String nextAvailablePosition = this.getNextAvailablePosition();
       ConfigManager.getShop(this.section).set(nextAvailablePosition + ".material", this.material);
       if (this.displayname != null) {
@@ -153,8 +157,8 @@ public class AddItem extends SubCommad {
       ConfigManager.getShop(this.section).set(nextAvailablePosition + ".buy", this.buyPrice);
       ConfigManager.getShop(this.section).set(nextAvailablePosition + ".sell", this.sellPrice);
       ConfigManager.saveShop(this.section);
-      SendMessage.sendMessage(value, Lang.EDITSHOP_ADD_ITEM_SUCCESSFUL.get().replace("%shop%", this.section).replace("%itemPath%", nextAvailablePosition));
-      SendMessage.sendMessage(value, Lang.EDITSHOP_RELOAD_SHOP_TO_SEE_CHANGES.get());
+      SendMessage.sendMessage(sender, Lang.EDITSHOP_ADD_ITEM_SUCCESSFUL.get().replace("%shop%", this.section).replace("%itemPath%", nextAvailablePosition));
+      SendMessage.sendMessage(sender, Lang.EDITSHOP_RELOAD_SHOP_TO_SEE_CHANGES.get());
    }
 
    private String getNextAvailablePosition() {
@@ -166,24 +170,24 @@ public class AddItem extends SubCommad {
          }
 
          LinkedList sectionIds = new LinkedList(pages.getKeys(false));
-         String text = (String)sectionIds.get(sectionIds.size() - 1);
-         int value = CalculateAmount.getPageContentSlots(config.getInt("pages." + text + ".gui-rows", 6), this.plugin.navBar.isEnabled(this.section));
-         ConfigurationSection pageItems = config.getConfigurationSection("pages." + text + ".items");
+         String lastShopId = (String)sectionIds.get(sectionIds.size() - 1);
+         int pageSlots = CalculateAmount.getPageContentSlots(config.getInt("pages." + lastShopId + ".gui-rows", 6), this.plugin.navBar.isEnabled(this.section));
+         ConfigurationSection pageItems = config.getConfigurationSection("pages." + lastShopId + ".items");
          if (pageItems == null) {
-            return "pages." + text + ".items.1";
+            return "pages." + lastShopId + ".items.1";
          }
 
-         if (pageItems.getKeys(false).size() >= value) {
+         if (pageItems.getKeys(false).size() >= pageSlots) {
             return "pages.page" + Methods.getNextPageNumber(pages) + ".items.1";
          } else {
             Set keys = pageItems.getKeys(false);
-            int value2 = keys.size() + 1;
+            int nextSlot = keys.size() + 1;
 
-            while (keys.contains(String.valueOf(value2))) {
-               value2++;
+            while (keys.contains(String.valueOf(nextSlot))) {
+               nextSlot++;
             }
 
-            return "pages." + text + ".items." + value2;
+            return "pages." + lastShopId + ".items." + nextSlot;
          }
       } else if (this.plugin.getShopType(this.section) != ShopType.ROTATING) {
          return null;
@@ -194,13 +198,13 @@ public class AddItem extends SubCommad {
          }
 
          Set keys = items.getKeys(false);
-         int value = keys.size() + 1;
+         int nextSlot = keys.size() + 1;
 
-         while (keys.contains(String.valueOf(value))) {
-            value++;
+         while (keys.contains(String.valueOf(nextSlot))) {
+            nextSlot++;
          }
 
-         return "items." + value;
+         return "items." + nextSlot;
       }
    }
 }

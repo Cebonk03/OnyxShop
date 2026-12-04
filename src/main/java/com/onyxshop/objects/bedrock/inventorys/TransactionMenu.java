@@ -25,6 +25,10 @@ import org.geysermc.cumulus.form.SimpleForm;
 import org.geysermc.cumulus.form.CustomForm.Builder;
 import org.geysermc.floodgate.api.player.FloodgatePlayer;
 
+/**
+* Bedrock form version of the buy/sell confirmation screen, including the amount slider
+* and currency toggle.
+*/
 public class TransactionMenu extends BedrockInventory {
    private final com.onyxshop.objects.TransactionMenu menu;
    private final ShopItem shopItem;
@@ -34,8 +38,8 @@ public class TransactionMenu extends BedrockInventory {
    private final boolean showCurrencyDropdown;
    private Integer currencySlot;
 
-   public TransactionMenu(boolean flag, com.onyxshop.objects.TransactionMenu transactionMenu) {
-      super(flag ? TransactionMenus.getSize(transactionMenu.getTransactionType()) : 0);
+   public TransactionMenu(boolean gridForm, com.onyxshop.objects.TransactionMenu transactionMenu) {
+      super(gridForm ? TransactionMenus.getSize(transactionMenu.getTransactionType()) : 0);
       this.menu = transactionMenu;
       this.shopItem = transactionMenu.getShopItem();
       this.buy = transactionMenu.getTransactionMode() == Transaction.Mode.BUY;
@@ -48,54 +52,54 @@ public class TransactionMenu extends BedrockInventory {
    public void openForm(OnyxShop plugin, Player player, FloodgatePlayer floodgatePlayer) {
       this.p = player;
       int size = plugin.allowIllegalStacks ? 64 : this.shopItem.getItemToGive().getMaxStackSize();
-      int value = this.buy
+      int maxAmount = this.buy
          ? (this.shopItem.getMaxBuy() > 0 ? this.shopItem.getMaxBuy() : size)
          : (this.shopItem.getMaxSell() > 0 ? this.shopItem.getMaxSell() : size);
-      int value2 = this.buy ? Math.max(1, this.shopItem.getMinBuy()) : Math.max(1, this.shopItem.getMinSell());
-      if (value2 > value) {
-         value2 = value;
+      int minAmount = this.buy ? Math.max(1, this.shopItem.getMinBuy()) : Math.max(1, this.shopItem.getMinSell());
+      if (minAmount > maxAmount) {
+         minAmount = maxAmount;
       }
 
-      int value3 = 1;
+      int stepAmount = 1;
       if (this.shopItem.isFixedStackSize()) {
-         value2 = this.shopItem.getSmallestStackSize(value2);
-         value = this.shopItem.getLargestStackSize(value);
-         if (value2 > value) {
-            value2 = value;
+         minAmount = this.shopItem.getSmallestStackSize(minAmount);
+         maxAmount = this.shopItem.getLargestStackSize(maxAmount);
+         if (minAmount > maxAmount) {
+            minAmount = maxAmount;
          }
 
-         value3 = this.shopItem.getFixedStackSize();
+         stepAmount = this.shopItem.getFixedStackSize();
       }
 
-      int value4 = value2;
-      int value5 = value;
-      int value6 = Math.max(
-         value2, Math.min(value, this.shopItem.isFixedStackSize() ? this.shopItem.getClosestStackSize(this.menu.getAmount()) : this.menu.getAmount())
+      int sliderMinAmount = minAmount;
+      int sliderMaxAmount = maxAmount;
+      int initialAmount = Math.max(
+         minAmount, Math.min(maxAmount, this.shopItem.isFixedStackSize() ? this.shopItem.getClosestStackSize(this.menu.getAmount()) : this.menu.getAmount())
       );
       Builder builder = (Builder)CustomForm.builder().title(this.menu.getInvTitle().getBedrockLegacy());
-      builder.label(this.getFormattedPrice(player, value6));
-      builder.slider(Lang.SELECTED_AMOUNT.get(player).getBedrockLegacy(), value2, value, value3, value6);
-      byte value7 = -1;
+      builder.label(this.getFormattedPrice(player, initialAmount));
+      builder.slider(Lang.SELECTED_AMOUNT.get(player).getBedrockLegacy(), minAmount, maxAmount, stepAmount, initialAmount);
+      byte dropdownIndex = -1;
       if (this.showCurrencyDropdown) {
-         ArrayList values = new ArrayList();
+         ArrayList currencyNames = new ArrayList();
 
          for (EcoType ecoType : this.currencyTypes) {
-            values.add(plugin.getEcoHandler().getEcon(ecoType).getFriendly());
+            currencyNames.add(plugin.getEcoHandler().getEcon(ecoType).getFriendly());
          }
 
          int index = Math.max(0, this.currencyTypes.indexOf(this.menu.getCurrentEcoType()));
-         builder.dropdown(Lang.CHANGE_CURRENCY.get(player).getBedrockLegacy(), values, index);
-         value7 = 2;
+         builder.dropdown(Lang.CHANGE_CURRENCY.get(player).getBedrockLegacy(), currencyNames, index);
+         dropdownIndex = 2;
       }
 
-      byte value8 = value7;
+      byte finalDropdownIndex = dropdownIndex;
       builder.validResultHandler(element -> {
-         if (value8 != -1) {
-            this.menu.setEcoType(this.currencyTypes.get(element.asDropdown(value8)));
+         if (finalDropdownIndex != -1) {
+            this.menu.setEcoType(this.currencyTypes.get(element.asDropdown(finalDropdownIndex)));
          }
 
-         int value9 = Math.max(value4, Math.min(value5, Math.round(element.asSlider(1))));
-         this.menu.setAmount(value9);
+         int selectedAmount = Math.max(sliderMinAmount, Math.min(sliderMaxAmount, Math.round(element.asSlider(1))));
+         this.menu.setAmount(selectedAmount);
          this.complete(plugin, player);
       });
       floodgatePlayer.sendForm(builder);
@@ -117,46 +121,46 @@ public class TransactionMenu extends BedrockInventory {
    }
 
    @Override
-   public void openGridForm(OnyxShop plugin, Player player, FloodgatePlayer floodgatePlayer, boolean flag) {
+   public void openGridForm(OnyxShop plugin, Player player, FloodgatePlayer floodgatePlayer, boolean doubleClick) {
       this.p = player;
-      this.buildGridForm(plugin, player, floodgatePlayer, flag);
+      this.buildGridForm(plugin, player, floodgatePlayer, doubleClick);
    }
 
-   private void buildGridForm(OnyxShop plugin, Player player, FloodgatePlayer floodgatePlayer, boolean flag) {
+   private void buildGridForm(OnyxShop plugin, Player player, FloodgatePlayer floodgatePlayer, boolean doubleClick) {
       HashMap map = new HashMap();
-      HashMap map2 = new HashMap();
-      HashSet<Integer> values = new HashSet<>();
-      HashSet values2 = new HashSet();
+      HashMap texturesBySlot = new HashMap();
+      HashSet<Integer> fillSlots = new HashSet<>();
+      HashSet selectedSlots = new HashSet();
 
       for (TransactionItem transactionItem : TransactionMenus.getItems(this.type)) {
          ItemStack itemStack = transactionItem.getItem(this.shopItem, player, this.type, this.menu.getCurrentEcoType(), this.menu.getTotalAmount());
-         boolean flag2 = transactionItem.getType() == CreateItem.TransactionItemType.FILLITEM;
-         boolean flag3 = transactionItem.getType() == CreateItem.TransactionItemType.SELECTED_ITEM;
+         boolean isFillItem = transactionItem.getType() == CreateItem.TransactionItemType.FILLITEM;
+         boolean isSelectedItem = transactionItem.getType() == CreateItem.TransactionItemType.SELECTED_ITEM;
 
-         for (int value : transactionItem.getSlots()) {
-            if (value >= 0 && value < this.items.length) {
-               map.put(value, itemStack);
-               map2.put(value, transactionItem.getBedrockTexture());
-               if (flag2) {
-                  values.add(value);
+         for (int slot : transactionItem.getSlots()) {
+            if (slot >= 0 && slot < this.items.length) {
+               map.put(slot, itemStack);
+               texturesBySlot.put(slot, transactionItem.getBedrockTexture());
+               if (isFillItem) {
+                  fillSlots.add(slot);
                }
 
-               if (flag3) {
-                  values2.add(value);
+               if (isSelectedItem) {
+                  selectedSlots.add(slot);
                }
             }
          }
       }
 
       this.currencySlot = null;
-      if (this.showCurrencyDropdown && !values.isEmpty()) {
-         this.currencySlot = Collections.min(values);
-         values.remove(this.currencySlot);
+      if (this.showCurrencyDropdown && !fillSlots.isEmpty()) {
+         this.currencySlot = Collections.min(fillSlots);
+         fillSlots.remove(this.currencySlot);
          map.put(this.currencySlot, this.getCurrencyToggleItem(plugin));
       }
 
       org.geysermc.cumulus.form.SimpleForm.Builder builder = (org.geysermc.cumulus.form.SimpleForm.Builder)SimpleForm.builder()
-         .title(this.getTitle(this.menu.getInvTitle(), this.items.length, 99, flag));
+         .title(this.getTitle(this.menu.getInvTitle(), this.items.length, 99, doubleClick));
 
       for (int index = 0; index < this.items.length; index++) {
          ItemStack itemStack = (ItemStack)map.get(index);
@@ -164,7 +168,7 @@ public class TransactionMenu extends BedrockInventory {
             builder.button("null");
          } else {
             this.addGridItem(
-               builder, itemStack, values.contains(index), index, false, values2.contains(index) ? this.shopItem.getBedrockTexture() : (String)map2.get(index)
+               builder, itemStack, fillSlots.contains(index), index, false, selectedSlots.contains(index) ? this.shopItem.getBedrockTexture() : (String)texturesBySlot.get(index)
             );
          }
       }
@@ -172,54 +176,54 @@ public class TransactionMenu extends BedrockInventory {
       builder.validResultHandler(element -> {
          int id = element.clickedButtonId();
          if (this.items[id] != null) {
-            this.handleClick(builder, plugin, player, floodgatePlayer, id, -1, flag);
+            this.handleClick(builder, plugin, player, floodgatePlayer, id, -1, doubleClick);
          }
       });
       floodgatePlayer.sendForm(builder);
    }
 
    private void reopenGridForm(
-      org.geysermc.cumulus.form.SimpleForm.Builder builder, OnyxShop plugin, Player player, FloodgatePlayer floodgatePlayer, boolean flag, int value, int value2
+      org.geysermc.cumulus.form.SimpleForm.Builder builder, OnyxShop plugin, Player player, FloodgatePlayer floodgatePlayer, boolean doubleClick, int selectedSlot, int lastClickedSlot
    ) {
-      if (flag && value != value2) {
-         builder = (org.geysermc.cumulus.form.SimpleForm.Builder)SimpleForm.builder().title(this.getTitle(this.menu.getInvTitle(), this.items.length, value, flag));
+      if (doubleClick && selectedSlot != lastClickedSlot) {
+         builder = (org.geysermc.cumulus.form.SimpleForm.Builder)SimpleForm.builder().title(this.getTitle(this.menu.getInvTitle(), this.items.length, selectedSlot, doubleClick));
 
          for (int index = 0; index < this.items.length; index++) {
             if (this.items[index] != null) {
-               this.readdGridItem(builder, index, value == index);
+               this.readdGridItem(builder, index, selectedSlot == index);
             } else {
                builder.button("null");
             }
          }
 
-         value2 = value;
+         lastClickedSlot = selectedSlot;
       }
 
-      int value3 = value2;
-      org.geysermc.cumulus.form.SimpleForm.Builder builder2 = builder;
+      int handlerLastClickedSlot = lastClickedSlot;
+      org.geysermc.cumulus.form.SimpleForm.Builder clickableBuilder = builder;
       builder.validResultHandler(element -> {
          int id = element.clickedButtonId();
          if (this.items[id] != null) {
-            this.handleClick(builder2, plugin, player, floodgatePlayer, id, value3, flag);
+            this.handleClick(clickableBuilder, plugin, player, floodgatePlayer, id, handlerLastClickedSlot, doubleClick);
          }
       });
       floodgatePlayer.sendForm(builder);
    }
 
    private void handleClick(
-      org.geysermc.cumulus.form.SimpleForm.Builder builder, OnyxShop plugin, Player player, FloodgatePlayer floodgatePlayer, int value, int value2, boolean flag
+      org.geysermc.cumulus.form.SimpleForm.Builder builder, OnyxShop plugin, Player player, FloodgatePlayer floodgatePlayer, int clickedSlot, int lastClickedSlot, boolean doubleClick
    ) {
-      if (flag && value2 != value) {
-         this.reopenGridForm(builder, plugin, player, floodgatePlayer, flag, value, value2);
-      } else if (this.items[value].isFillItem()) {
-         this.reopenGridForm(builder, plugin, player, floodgatePlayer, flag, 99, value2);
-      } else if (this.currencySlot != null && value == this.currencySlot) {
+      if (doubleClick && lastClickedSlot != clickedSlot) {
+         this.reopenGridForm(builder, plugin, player, floodgatePlayer, doubleClick, clickedSlot, lastClickedSlot);
+      } else if (this.items[clickedSlot].isFillItem()) {
+         this.reopenGridForm(builder, plugin, player, floodgatePlayer, doubleClick, 99, lastClickedSlot);
+      } else if (this.currencySlot != null && clickedSlot == this.currencySlot) {
          this.toggleCurrency();
-         this.buildGridForm(plugin, player, floodgatePlayer, flag);
+         this.buildGridForm(plugin, player, floodgatePlayer, doubleClick);
       } else {
-         TransactionItem transactionItem = TransactionMenus.getItemFromSlot(this.type, value);
+         TransactionItem transactionItem = TransactionMenus.getItemFromSlot(this.type, clickedSlot);
          if (!this.handleAction(plugin, player, transactionItem)) {
-            this.buildGridForm(plugin, player, floodgatePlayer, flag);
+            this.buildGridForm(plugin, player, floodgatePlayer, doubleClick);
          }
       }
    }

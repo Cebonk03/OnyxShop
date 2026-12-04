@@ -10,6 +10,10 @@ import com.onyxshop.util.XMaterial;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 
+/**
+ * Final screen of an item edit: reports the outcome and applies the queued item change
+ * asynchronously.
+ */
 public class ConclusionScreen extends ItemEditor {
    private final ShopItem item;
    private final String newItem;
@@ -21,10 +25,10 @@ public class ConclusionScreen extends ItemEditor {
       ShopItem shopItem,
       com.onyxshop.methodes.ItemEditor.Option option,
       com.onyxshop.methodes.ItemEditor.Action action,
-      String text
+      String itemValue
    ) {
       this.item = shopItem;
-      this.newItem = text;
+      this.newItem = itemValue;
       this.option = option;
       this.action = action;
       this.initInventory(player);
@@ -34,30 +38,30 @@ public class ConclusionScreen extends ItemEditor {
          .runTaskAsync(
             () -> this.itemEditor
                .loadItemChanges(
-                  this.action, this.option, this.action == com.onyxshop.methodes.ItemEditor.Action.ADD_ITEM ? text : this.item.getItemPath()
+                  this.action, this.option, this.action == com.onyxshop.methodes.ItemEditor.Action.ADD_ITEM ? itemValue : this.item.getItemPath()
                )
          );
    }
 
    private void initInventory(Player player) {
       this.inv = OnyxShop.getInstance().getMetaUtils().createInventory(this, 18, TitleManager.get(TitleManager.Menu.ITEM_EDITOR_CONCLUSION, player));
-      String text = null;
+      String statusText = null;
       switch (this.action) {
          case REMOVE_ITEM:
-            text = Lang.ITEM_DELETED_FROM_SHOP.get().getLegacy();
+            statusText = Lang.ITEM_DELETED_FROM_SHOP.get().getLegacy();
             break;
          case REMOVE:
          case EDIT:
          case ADD:
-            text = Lang.ITEM_EDITED.get().getLegacy();
+            statusText = Lang.ITEM_EDITED.get().getLegacy();
             break;
          case ADD_ITEM:
-            text = Lang.ITEM_CREATED.get().getLegacy();
+            statusText = Lang.ITEM_CREATED.get().getLegacy();
       }
 
       this.inv.setItem(9, OnyxShop.getInstance().createItem.getPlayerReminder(player, false));
       this.inv.setItem(17, new ItemBuilder(Material.BARRIER).withDisplayName(Lang.BACK.get()).build());
-      this.inv.setItem(4, new ItemBuilder(XMaterial.GREEN_TERRACOTTA.parseItem()).withDisplayName(Lang.STATUS.get()).withLore(text).build());
+      this.inv.setItem(4, new ItemBuilder(XMaterial.GREEN_TERRACOTTA.parseItem()).withDisplayName(Lang.STATUS.get()).withLore(statusText).build());
    }
 
    public ShopItem getItem() {

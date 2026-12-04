@@ -37,6 +37,11 @@ import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * Startup and {@code /sreload} orchestration: reloads titles, items, pricing/store providers and
+ * menus in the order the plugin expects, and resolves the version-specific {@link VersionHandler}
+ * reflectively. Runs on the server thread during enable/reload; not safe to call concurrently.
+ */
 public class StartupReload {
    private OnyxShop plugin;
 
@@ -44,37 +49,43 @@ public class StartupReload {
       this.plugin = plugin;
    }
 
+/**
+    * Resolves and caches every shop section's inventory title (and its Bedrock variant).
+    */
    public void loadInventoryTitles() {
       this.plugin.getSectionTitles().clear();
       this.plugin.getBedrockSectionTitles().clear();
-      HashMap map = new HashMap();
-      HashMap map2 = new HashMap();
+      HashMap sectionTitles = new HashMap();
+      HashMap bedrockSectionTitles = new HashMap();
 
       for (String shopId : this.plugin.getShopSections()) {
-         String text = ConfigManager.getSection(shopId).getString("title");
-         if (text == null || text.isEmpty()) {
-            text = ConfigManager.getSection(shopId).getString("item.name");
+         String title = ConfigManager.getSection(shopId).getString("title");
+         if (title == null || title.isEmpty()) {
+            title = ConfigManager.getSection(shopId).getString("item.name");
          }
 
-         if (text != null && !text.isEmpty()) {
-            map.put(shopId, SendMessage.fromConfig(this.plugin.getInvTitle(text)));
+         if (title != null && !title.isEmpty()) {
+            sectionTitles.put(shopId, SendMessage.fromConfig(this.plugin.getInvTitle(title)));
          } else {
-            map.put(shopId, Lang.DISPLAYNAME_NULL.get());
+            sectionTitles.put(shopId, Lang.DISPLAYNAME_NULL.get());
          }
 
-         String text2 = ConfigManager.getSection(shopId).getString("bedrock-title");
-         if (text2 != null && !text2.isEmpty()) {
-            map2.put(shopId, SendMessage.fromConfig(this.plugin.getInvTitle(text2)));
+         String bedrockTitle = ConfigManager.getSection(shopId).getString("bedrock-title");
+         if (bedrockTitle != null && !bedrockTitle.isEmpty()) {
+            bedrockSectionTitles.put(shopId, SendMessage.fromConfig(this.plugin.getInvTitle(bedrockTitle)));
          }
       }
 
-      this.plugin.setSectionTitles(map);
-      this.plugin.setBedrockSectionTitles(map2);
+      this.plugin.setSectionTitles(sectionTitles);
+      this.plugin.setBedrockSectionTitles(bedrockSectionTitles);
       this.plugin.getTitleManager().load();
    }
 
+/**
+    * Copies any bundled language file that is missing from the data folder.
+    */
    public void checkIfLanguageFilesExist() {
-      String[] values = new String[]{
+      String[] languageFiles = new String[]{
          "lang-cs.yml",
          "lang-de.yml",
          "lang-en.yml",
@@ -98,14 +109,19 @@ public class StartupReload {
          "lang-zh_tw.yml"
       };
 
-      for (String text : values) {
-         if (!new File(this.plugin.getDataFolder() + File.separator + "LanguageFiles", text).exists()) {
-            this.plugin.saveResource("LanguageFiles" + File.separator + text, false);
+      for (String fileName : languageFiles) {
+         if (!new File(this.plugin.getDataFolder() + File.separator + "LanguageFiles", fileName).exists()) {
+            this.plugin.saveResource("LanguageFiles" + File.separator + fileName, false);
          }
       }
    }
 
-   public void loadItems(boolean flag) {
+   /**
+    * Reloads every shop item and menu resource from disk.
+    *
+    * @param skipVersionCheck true on a plugin reload, where the startup version check already ran
+    */
+   public void loadItems(boolean skipVersionCheck) {
       this.plugin.allowEnchanted = ConfigManager.getConfig().getBoolean("enchanted-variants", true);
       if (this.usesEnchantmentVariations()) {
          this.plugin.getEnchantCostManager().reload();
@@ -174,7 +190,7 @@ public class StartupReload {
             return false;
          }
       }).<GameMode>map(GameMode::valueOf).collect(Collectors.toList());
-      this.plugin.createItem.isLatestVersion(flag);
+      this.plugin.createItem.isLatestVersion(skipVersionCheck);
       if (this.plugin.getServer().getPluginManager().isPluginEnabled("Vault")) {
          this.plugin.loadChat();
       }
@@ -195,12 +211,12 @@ public class StartupReload {
       BackButton.init();
       this.plugin.sellShulkers = ConfigManager.getConfig().getBoolean("sell-shulker-boxes", true);
       this.plugin.setLoreFormatter(new LoreFormatter(this.plugin));
-      String text = ConfigManager.getConfig().getString("shop-search.default-mode", "BY_NAME");
+      String defaultSearchMode = ConfigManager.getConfig().getString("shop-search.default-mode", "BY_NAME");
 
       try {
-         this.plugin.defaultSearchMode = ShopSearch.QueryMethod.valueOf(text);
+         this.plugin.defaultSearchMode = ShopSearch.QueryMethod.valueOf(defaultSearchMode);
       } catch (IllegalArgumentException exception) {
-         SendMessage.warnMessage("Invalid default search mode for '" + text + "'");
+         SendMessage.warnMessage("Invalid default search mode for '" + defaultSearchMode + "'");
          this.plugin.defaultSearchMode = ShopSearch.QueryMethod.BY_NAME;
       }
 
@@ -220,7 +236,7 @@ public class StartupReload {
 
       this.plugin.setSectionItems(map);
       this.plugin.stopRotatingShops();
-      HashSet values = new HashSet();
+      HashSet invalidSections = new HashSet();
 
       for (String shopId : this.plugin.getShopSections()) {
          ShopType shopType = ShopType.valueOf(ConfigManager.getSection(shopId).getString("shop-type", "CATEGORY"));
@@ -231,16 +247,16 @@ public class StartupReload {
                   shopId, (ShopSection)(shopType == ShopType.ROTATING ? new RotatingShopProvider(this.plugin, shopId) : new ShopCategory(this.plugin, shopId))
                );
          } catch (NullPointerException exception) {
-            values.add(shopId);
+            invalidSections.add(shopId);
             SendMessage.errorMessage("Failed to create section " + shopId + ": ");
             exception.printStackTrace();
          } catch (ShopLoadException exception) {
-            values.add(shopId);
+            invalidSections.add(shopId);
             SendMessage.errorMessage("Failed to create section " + shopId + ": " + exception.getMessage());
          }
       }
 
-      this.plugin.getShopSections().removeAll(values);
+      this.plugin.getShopSections().removeAll(invalidSections);
       if (ConfigManager.getConfig().getBoolean("main-menu.fill-item.enable", true)) {
          LocalizedItemStack localizedItemStack = this.plugin.createItem.createFillItem(ConfigManager.getConfig().getConfigurationSection("main-menu.fill-item"), null);
          if (localizedItemStack != null) {
@@ -270,14 +286,14 @@ public class StartupReload {
       Bukkit.getPluginManager().callEvent(new ShopItemsLoadEvent());
    }
 
-   private double validatedPercentage(double amount, String text, double amount2, double amount3, String text2) {
-      if (amount > amount2 && amount <= amount3) {
-         return amount;
+   private double validatedPercentage(double percentage, String configLabel, double minValue, double maxValue, String optionName) {
+      if (percentage > minValue && percentage <= maxValue) {
+         return percentage;
       }
 
-      if (amount != 0.0) {
+      if (percentage != 0.0) {
          SendMessage.warnMessage(
-            "Ignoring out-of-range " + text2 + " value " + amount + " for '" + text + "' (expected " + amount2 + " to " + amount3 + ")"
+            "Ignoring out-of-range " + optionName + " value " + percentage + " for '" + configLabel + "' (expected " + minValue + " to " + maxValue + ")"
          );
       }
 
@@ -285,78 +301,78 @@ public class StartupReload {
    }
 
    private void setupDiscounts() {
-      HashMap<String, HashMap<String, Double>> map = new HashMap<>();
+      HashMap<String, HashMap<String, Double>> discountsBySection = new HashMap<>();
 
       for (String sectionId : ConfigManager.getConfig().getConfigurationSection("discounts").getKeys(false)) {
          if (sectionId.equals("*") || sectionId.equals("all")) {
             for (String shopId : this.plugin.getShopSections()) {
-               HashMap<String, Double> orDefault = map.getOrDefault(shopId, new HashMap<>());
+               HashMap<String, Double> sectionDiscounts = discountsBySection.getOrDefault(shopId, new HashMap<>());
 
-               for (String text : ConfigManager.getConfig().getConfigurationSection("discounts." + sectionId).getKeys(false)) {
-                  double amount = this.validatedPercentage(ConfigManager.getConfig().getDouble("discounts." + sectionId + "." + text), text, 0.0, 100.0, "discount");
-                  if (amount != 0.0) {
-                     orDefault.put(text, amount);
+               for (String discountKey : ConfigManager.getConfig().getConfigurationSection("discounts." + sectionId).getKeys(false)) {
+                  double discount = this.validatedPercentage(ConfigManager.getConfig().getDouble("discounts." + sectionId + "." + discountKey), discountKey, 0.0, 100.0, "discount");
+                  if (discount != 0.0) {
+                     sectionDiscounts.put(discountKey, discount);
                   }
                }
 
-               if (!orDefault.isEmpty()) {
-                  map.put(shopId, orDefault);
+               if (!sectionDiscounts.isEmpty()) {
+                  discountsBySection.put(shopId, sectionDiscounts);
                }
             }
          } else if (this.plugin.getShopSections().contains(sectionId)) {
-            HashMap<String, Double> orDefault = map.getOrDefault(sectionId, new HashMap<>());
+            HashMap<String, Double> sectionDiscounts = discountsBySection.getOrDefault(sectionId, new HashMap<>());
 
-            for (String text : ConfigManager.getConfig().getConfigurationSection("discounts." + sectionId).getKeys(false)) {
-               double amount = this.validatedPercentage(ConfigManager.getConfig().getDouble("discounts." + sectionId + "." + text), text, 0.0, 100.0, "discount");
-               if (amount != 0.0) {
-                  orDefault.put(text, amount);
+            for (String discountKey : ConfigManager.getConfig().getConfigurationSection("discounts." + sectionId).getKeys(false)) {
+               double discount = this.validatedPercentage(ConfigManager.getConfig().getDouble("discounts." + sectionId + "." + discountKey), discountKey, 0.0, 100.0, "discount");
+               if (discount != 0.0) {
+                  sectionDiscounts.put(discountKey, discount);
                }
             }
 
-            if (!orDefault.isEmpty()) {
-               map.put(sectionId, orDefault);
+            if (!sectionDiscounts.isEmpty()) {
+               discountsBySection.put(sectionId, sectionDiscounts);
             }
          } else {
             SendMessage.warnMessage(Lang.CANNOT_FIND_DISCOUNTED_SECTION.get().replace("%section%", sectionId));
          }
       }
 
-      if (!map.isEmpty()) {
-         this.plugin.setDiscounts(map);
+      if (!discountsBySection.isEmpty()) {
+         this.plugin.setDiscounts(discountsBySection);
       }
    }
 
    private void loadSellMultipliers() {
-      HashMap<String, HashMap<String, Double>> map = new HashMap<>();
+      HashMap<String, HashMap<String, Double>> multipliersBySection = new HashMap<>();
 
       for (String sectionId : ConfigManager.getConfig().getConfigurationSection("sell-multipliers").getKeys(false)) {
          if (sectionId.equals("*") || sectionId.equals("all")) {
             for (String shopId : this.plugin.getShopSections()) {
-               HashMap<String, Double> orDefault = map.getOrDefault(shopId, new HashMap<>());
+               HashMap<String, Double> sectionMultipliers = multipliersBySection.getOrDefault(shopId, new HashMap<>());
 
-               for (String text : ConfigManager.getConfig().getConfigurationSection("sell-multipliers." + sectionId).getKeys(false)) {
-                  double amount = this.validatedPercentage(ConfigManager.getConfig().getDouble("sell-multipliers." + sectionId + "." + text), text, -100.0, 1000.0, "sell multiplier");
-                  if (amount != 0.0) {
-                     orDefault.put(text, amount);
+               for (String multiplierKey : ConfigManager.getConfig().getConfigurationSection("sell-multipliers." + sectionId).getKeys(false)) {
+                  double multiplier = this.validatedPercentage(ConfigManager.getConfig().getDouble("sell-multipliers." + sectionId + "." + multiplierKey), multiplierKey, -100.0, 1000.0, "sell multiplier");
+                  if (multiplier != 0.0) {
+                     sectionMultipliers.put(multiplierKey, multiplier);
                   }
                }
 
-               if (!orDefault.isEmpty()) {
-                  map.put(shopId, orDefault);
+               if (!sectionMultipliers.isEmpty()) {
+                  multipliersBySection.put(shopId, sectionMultipliers);
                }
             }
          } else if (this.plugin.getShopSections().contains(sectionId)) {
-            HashMap<String, Double> orDefault = map.getOrDefault(sectionId, new HashMap<>());
+            HashMap<String, Double> sectionMultipliers = multipliersBySection.getOrDefault(sectionId, new HashMap<>());
 
-            for (String text : ConfigManager.getConfig().getConfigurationSection("sell-multipliers." + sectionId).getKeys(false)) {
-               double amount = this.validatedPercentage(ConfigManager.getConfig().getDouble("sell-multipliers." + sectionId + "." + text), text, -100.0, 1000.0, "sell multiplier");
-               if (amount != 0.0) {
-                  orDefault.put(text, amount);
+            for (String multiplierKey : ConfigManager.getConfig().getConfigurationSection("sell-multipliers." + sectionId).getKeys(false)) {
+               double multiplier = this.validatedPercentage(ConfigManager.getConfig().getDouble("sell-multipliers." + sectionId + "." + multiplierKey), multiplierKey, -100.0, 1000.0, "sell multiplier");
+               if (multiplier != 0.0) {
+                  sectionMultipliers.put(multiplierKey, multiplier);
                }
             }
 
-            if (!orDefault.isEmpty()) {
-               map.put(sectionId, orDefault);
+            if (!sectionMultipliers.isEmpty()) {
+               multipliersBySection.put(sectionId, sectionMultipliers);
             }
          } else {
             SendMessage.warnMessage(
@@ -365,8 +381,8 @@ public class StartupReload {
          }
       }
 
-      if (!map.isEmpty()) {
-         this.plugin.setSellMultipliers(map);
+      if (!multipliersBySection.isEmpty()) {
+         this.plugin.setSellMultipliers(multipliersBySection);
       }
    }
 
@@ -374,14 +390,14 @@ public class StartupReload {
       if (this.plugin.allowEnchanted) {
          return true;
       } else {
-         for (String text : ConfigManager.getShops()) {
-            if (ConfigManager.getSection(text).getBoolean("enchanted-variants")) {
+         for (String shopId : ConfigManager.getShops()) {
+            if (ConfigManager.getSection(shopId).getBoolean("enchanted-variants")) {
                return true;
             }
 
-            for (String text2 : this.plugin.getConfigManager().getItemsRaw(text)) {
-               String shopId = (this.plugin.getShopType(text) == ShopType.CATEGORY ? "pages." : "") + text2;
-               if (ConfigManager.getShop(text).getBoolean(shopId + ".enchanted-variants")) {
+            for (String itemLoc : this.plugin.getConfigManager().getItemsRaw(shopId)) {
+               String itemSectionKey = (this.plugin.getShopType(shopId) == ShopType.CATEGORY ? "pages." : "") + itemLoc;
+               if (ConfigManager.getShop(shopId).getBoolean(itemSectionKey + ".enchanted-variants")) {
                   return true;
                }
             }
@@ -391,6 +407,9 @@ public class StartupReload {
       }
    }
 
+/**
+    * Rebuilds the material-name index of sellable shop items and registers custom item providers.
+    */
    public void getShopItemsByMaterialName() {
       this.plugin.getItemManager().clearShopItemIds();
 
@@ -405,9 +424,9 @@ public class StartupReload {
                   }
 
                   String materialName = itemStack.getType().name();
-                  List orDefault = this.plugin.shopItemsByMaterialName.getOrDefault(materialName, new ArrayList<>());
-                  orDefault.add(shopItem);
-                  this.plugin.shopItemsByMaterialName.put(materialName, orDefault);
+                  List shopItemsForMaterial = this.plugin.shopItemsByMaterialName.getOrDefault(materialName, new ArrayList<>());
+                  shopItemsForMaterial.add(shopItem);
+                  this.plugin.shopItemsByMaterialName.put(materialName, shopItemsForMaterial);
                   String item = this.plugin.getItemManager().getItem(shopItem.getShopItem());
                   if (item != null) {
                      String[] names = item.split(":", 2);
@@ -422,30 +441,40 @@ public class StartupReload {
       }
    }
 
+/**
+    * Sorts each material bucket according to the configured sell-order preference.
+    */
    public void putShopItemsByOrder() {
       SortOrder sortOrder = SortOrder.fromConfig();
       if (sortOrder != SortOrder.SHOP_LOAD_ORDER) {
          for (String shopId : this.plugin.shopItemsByMaterialName.keySet()) {
-            List<ShopItem> values = this.plugin.shopItemsByMaterialName.get(shopId);
-            if (values.size() >= 2) {
+            List<ShopItem> sortedItems = this.plugin.shopItemsByMaterialName.get(shopId);
+            if (sortedItems.size() >= 2) {
                switch (sortOrder) {
                   case DESCENDING_SELL_PRICE:
-                     values.sort((element, arg2) -> Double.compare(arg2.getSellPrice(), element.getSellPrice()));
+                     sortedItems.sort((firstItem, secondItem) -> Double.compare(secondItem.getSellPrice(), firstItem.getSellPrice()));
                      break;
                   case ASCENDING_SELL_PRICE:
-                     values.sort((element, arg2) -> Double.compare(element.getSellPrice(), arg2.getSellPrice()));
+                     sortedItems.sort((firstItem, secondItem) -> Double.compare(firstItem.getSellPrice(), secondItem.getSellPrice()));
                }
             }
          }
       }
    }
 
+/**
+    * Re-runs the update check when an update checker is configured.
+    */
    public void updateAvailable() {
       if (this.plugin.updateChecker != null) {
          this.plugin.updateChecker.checkForUpdates();
       }
    }
 
+/**
+    * Resolves the NMS version handler for the running server; disables the plugin on unsupported
+    * versions.
+    */
    public void setupPluginVersion() {
       ServerInfo.Version version = ServerInfo.getVersion();
       if (version == ServerInfo.Version.UNKOWN_VERSION) {
@@ -512,6 +541,9 @@ public class StartupReload {
       }
    }
 
+/**
+    * Logs a reminder when debug mode is enabled.
+    */
    public void checkDebugMode() {
       if (ConfigManager.getConfig().getBoolean("debug", true)) {
          SendMessage.infoMessage(Lang.DEBUG_MODE_ENABLED.get());

@@ -16,6 +16,12 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Spawner provider for plain vanilla spawners.
+ *
+ * Reads and writes the spawner entity type via the version handler and leaves
+ * stack-size metadata untouched. All item access happens on the server thread.
+ */
 public class DefaultSpawnerProvider implements SpawnerProvider {
    private final OnyxShop plugin;
    private final boolean interact;
@@ -62,10 +68,10 @@ public class DefaultSpawnerProvider implements SpawnerProvider {
    }
 
    @Override
-   public boolean isShopSpawner(ItemStack itemStack, ItemStack itemStack2, List<String> shopIds) {
-      List tags = NBTMaps.getTags(false, "display::Name");
-      tags.addAll(shopIds);
-      return this.plugin.isSimilar(itemStack, itemStack2, tags);
+   public boolean isShopSpawner(ItemStack candidateItem, ItemStack shopSpawnerItem, List<String> ignoredTags) {
+      List tagsToIgnore = NBTMaps.getTags(false, "display::Name");
+      tagsToIgnore.addAll(ignoredTags);
+      return this.plugin.isSimilar(candidateItem, shopSpawnerItem, tagsToIgnore);
    }
 
    @Override

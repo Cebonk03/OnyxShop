@@ -49,6 +49,11 @@ import org.quartz.SchedulerException;
 import org.quartz.Trigger;
 import org.quartz.TriggerBuilder;
 
+/**
+ * Tracks per-player and global sell limits, including per-item restock schedules. The in-memory
+ * limit maps are authoritative and persisted through the async {@link SQLBatch}; reads for menu
+ * rendering can use a page snapshot instead of hitting the database per item.
+ */
 public class LimitedSellProvider {
    private final Map<String, Integer> itemModes = new HashMap<>();
    private volatile ConcurrentHashMap<String, Integer> CASHED_GLOBAL_LIMITS = new ConcurrentHashMap<>();
@@ -117,8 +122,8 @@ public class LimitedSellProvider {
       AtomicInteger counter = new AtomicInteger(0);
       this.itemModes
          .forEach(
-            (key, value) -> {
-               ScheduleManager.Item item = new ScheduleManager.Item(key, value);
+            (itemId, mode) -> {
+               ScheduleManager.Item item = new ScheduleManager.Item(itemId, mode);
 
                try {
                   Date date = this.scheduleJob(item);
@@ -128,12 +133,12 @@ public class LimitedSellProvider {
 
                   if (restockTimes.containsKey(item)) {
                      if ((Long)restockTimes.get(item) <= 0L && !this.restockSchedulers.containsKey(item)) {
-                        this.restockItem(key, value, date.getTime());
+                        this.restockItem(itemId, mode, date.getTime());
                         SendMessage.infoMessage(
                            "Successfully restocked item '"
-                              + key
+                              + itemId
                               + "' for "
-                              + (value == 1 ? "global" : "player")
+                              + (mode == 1 ? "global" : "player")
                               + " sell limit while cron schedule ended at "
                               + TimeUtils.getReadableTime((Long)restockTimes.get(item))
                               + " when server was offline"
@@ -141,7 +146,7 @@ public class LimitedSellProvider {
                      }
 
                      if ((Long)restockTimes.get(item) != date.getTime()) {
-                        SendMessage.infoMessage("Detected cron schedule change for item " + key + ", updating schedule with next fire time at " + date);
+                        SendMessage.infoMessage("Detected cron schedule change for item " + itemId + ", updating schedule with next fire time at " + date);
                         restockTimes.put(item, date.getTime());
                      }
                   } else {
@@ -150,9 +155,9 @@ public class LimitedSellProvider {
 
                   SendMessage.logDebugMessage(
                      "Successfully loaded cron restock schedule for item '"
-                        + key
+                        + itemId
                         + "' for "
-                        + (value == 1 ? "global" : "player")
+                        + (mode == 1 ? "global" : "player")
                         + " sell limit with next schedule date at "
                         + date
                   );
@@ -160,7 +165,7 @@ public class LimitedSellProvider {
                } catch (RuntimeException exception) {
                   Throwable cause = exception.getCause() != null ? exception.getCause() : exception;
                   SendMessage.warnMessage("Invalid cron expression format with reason: '" + cause.getMessage() + "'");
-                  SendMessage.errorItemShops(key);
+                  SendMessage.errorItemShops(itemId);
                } catch (SchedulerException exception) {
                   SendMessage.warnMessage("A unknown error occurred while creating a new cron schedule");
                   SendMessage.errorShops(item.section, item.path);
@@ -175,10 +180,10 @@ public class LimitedSellProvider {
    }
 
    private Date scheduleJob(ScheduleManager.Item item) throws SchedulerException {
-      String text = null;
+      String frequencySpec = null;
       if (item.mode == 2) {
-         text = ConfigManager.getShop(item.section).getString(this.getItemLoc(item.getItemPath()) + ".auto-restock-player-sell-frequency");
-         if (text == null) {
+         frequencySpec = ConfigManager.getShop(item.section).getString(this.getItemLoc(item.getItemPath()) + ".auto-restock-player-sell-frequency");
+         if (frequencySpec == null) {
             return null;
          }
 
@@ -187,8 +192,8 @@ public class LimitedSellProvider {
             SendMessage.errorShops(item.section, item.path);
          }
       } else if (item.mode == 1) {
-         text = ConfigManager.getShop(item.section).getString(this.getItemLoc(item.getItemPath()) + ".auto-restock-global-sell-frequency");
-         if (text == null) {
+         frequencySpec = ConfigManager.getShop(item.section).getString(this.getItemLoc(item.getItemPath()) + ".auto-restock-global-sell-frequency");
+         if (frequencySpec == null) {
             return null;
          }
 
@@ -204,7 +209,7 @@ public class LimitedSellProvider {
          .build();
       Trigger trigger = TriggerBuilder.newTrigger()
          .withIdentity(item.getItemPath() + "_TRIGGER", "ONYX_RESTOCK_ITEM_LIMIT")
-         .withSchedule(CronScheduleBuilder.cronSchedule(text).inTimeZone(TimeZone.getTimeZone(ConfigManager.getConfig().getString("scheduler.timezone", "UTC"))))
+         .withSchedule(CronScheduleBuilder.cronSchedule(frequencySpec).inTimeZone(TimeZone.getTimeZone(ConfigManager.getConfig().getString("scheduler.timezone", "UTC"))))
          .build();
       Date next;
       if (!this.restockSchedulers.containsKey(item)) {
@@ -228,7 +233,7 @@ public class LimitedSellProvider {
       }
 
       if (next == null) {
-         SendMessage.warnMessage("Failed to schedule cron expression as it will never fire again, for item " + item + " and schedule " + text);
+         SendMessage.warnMessage("Failed to schedule cron expression as it will never fire again, for item " + item + " and schedule " + frequencySpec);
          SendMessage.errorShops(item.section, item.path);
          return null;
       }
@@ -237,32 +242,32 @@ public class LimitedSellProvider {
    }
 
    private Map<ScheduleManager.Item, Long> getCachedSchedulers() {
-      Object value = new HashMap();
+      Object schedulerData = new HashMap();
 
       try {
-         value = this.database.getSellLimitSchedulers();
+         schedulerData = this.database.getSellLimitSchedulers();
       } catch (SQLException exception) {
          SendMessage.errorMessage("Error occurred while getting item sell limit schedules from database");
          exception.printStackTrace();
       }
 
-      return (Map<ScheduleManager.Item, Long>)value;
+      return (Map<ScheduleManager.Item, Long>)schedulerData;
    }
 
-   public int getSellLimitMode(String text) {
-      return this.itemModes.get(text) != null ? this.itemModes.get(text) : 0;
+   public int getSellLimitMode(String itemId) {
+      return this.itemModes.get(itemId) != null ? this.itemModes.get(itemId) : 0;
    }
 
    private void loadLimitedSellModes() {
-      for (String text : ConfigManager.getShops()) {
-         for (String text2 : this.plugin.getConfigManager().getItemsRaw(text)) {
-            if (!ConfigManager.getShop(text)
-               .contains((this.plugin.getConfigManager().getShopType(text) == ShopType.ROTATING ? "pages." : "") + text2 + ".action")) {
-               String text3 = text + "." + text2;
-               if (ConfigManager.getShop(text).contains(this.getItemLoc(text3) + ".sell-limit-player")) {
-                  this.itemModes.put(text3, 2);
-               } else if (ConfigManager.getShop(text).contains(this.getItemLoc(text3) + ".sell-limit-global")) {
-                  this.itemModes.put(text3, 1);
+      for (String shopId : ConfigManager.getShops()) {
+         for (String itemId : this.plugin.getConfigManager().getItemsRaw(shopId)) {
+            if (!ConfigManager.getShop(shopId)
+               .contains((this.plugin.getConfigManager().getShopType(shopId) == ShopType.ROTATING ? "pages." : "") + itemId + ".action")) {
+               String itemPath = shopId + "." + itemId;
+               if (ConfigManager.getShop(shopId).contains(this.getItemLoc(itemPath) + ".sell-limit-player")) {
+                  this.itemModes.put(itemPath, 2);
+               } else if (ConfigManager.getShop(shopId).contains(this.getItemLoc(itemPath) + ".sell-limit-global")) {
+                  this.itemModes.put(itemPath, 1);
                }
             }
          }
@@ -295,23 +300,23 @@ public class LimitedSellProvider {
          return;
       }
 
-      this.itemModes.forEach((key, value) -> {
-         if (value == 2) {
-            Map<UUID, Integer> map2 = new ConcurrentHashMap<>();
+      this.itemModes.forEach((itemPath, mode) -> {
+         if (mode == 2) {
+            Map<UUID, Integer> playerLimitMap = new ConcurrentHashMap<>();
 
-            for (Entry entry : map.getOrDefault(key, Collections.emptyMap()).entrySet()) {
-               map2.put((UUID)entry.getKey(), this.getPlayerLimit((UUID)entry.getKey(), key, (Integer)entry.getValue()));
+            for (Entry entry : map.getOrDefault(itemPath, Collections.emptyMap()).entrySet()) {
+               playerLimitMap.put((UUID)entry.getKey(), this.getPlayerLimit((UUID)entry.getKey(), itemPath, (Integer)entry.getValue()));
             }
 
-            this.CASHED_PLAYER_LIMITS.put(key, map2);
-         } else if (value == 1) {
-            Integer value2 = (Integer)limits.get(key);
-            if (value2 == null) {
-               value2 = this.getGlobalSellLimit(key);
-               this.setItemLimit(key, value2);
+            this.CASHED_PLAYER_LIMITS.put(itemPath, playerLimitMap);
+         } else if (mode == 1) {
+            Integer globalLimit = (Integer)limits.get(itemPath);
+            if (globalLimit == null) {
+               globalLimit = this.getGlobalSellLimit(itemPath);
+               this.setItemLimit(itemPath, globalLimit);
             }
 
-            this.CASHED_GLOBAL_LIMITS.put(key, this.getGlobalSellLimit(key, value2));
+            this.CASHED_GLOBAL_LIMITS.put(itemPath, this.getGlobalSellLimit(itemPath, globalLimit));
          }
       });
    }
@@ -319,33 +324,33 @@ public class LimitedSellProvider {
    private void reloadOriginals() {
       try {
          Map originalLimits = this.database.getOriginalLimits();
-         this.itemModes.forEach((key, value) -> {
-            Integer value2 = (Integer)originalLimits.get(key);
-            if (value2 != null && value2 != 0) {
-               if (value == 2) {
-                  int playerSellLimit = this.getPlayerSellLimit(key);
-                  if (value2 != playerSellLimit) {
-                     SendMessage.logDebugMessage(Lang.PLAYER_SELL_LIMIT_CHANGE.get().replace("%path%", key));
-                     this.database.setOriginalLimit(key, playerSellLimit);
-                     this.database.setPlayerSellLimit(key, playerSellLimit);
-                     Map<UUID, Integer> cached = this.CASHED_PLAYER_LIMITS.get(key);
+         this.itemModes.forEach((itemPath, mode) -> {
+            Integer storedSellLimit = (Integer)originalLimits.get(itemPath);
+            if (storedSellLimit != null && storedSellLimit != 0) {
+               if (mode == 2) {
+                  int playerSellLimit = this.getPlayerSellLimit(itemPath);
+                  if (storedSellLimit != playerSellLimit) {
+                     SendMessage.logDebugMessage(Lang.PLAYER_SELL_LIMIT_CHANGE.get().replace("%path%", itemPath));
+                     this.database.setOriginalLimit(itemPath, playerSellLimit);
+                     this.database.setPlayerSellLimit(itemPath, playerSellLimit);
+                     Map<UUID, Integer> cached = this.CASHED_PLAYER_LIMITS.get(itemPath);
                      if ((this.cache || this.plugin.displayCache) && cached != null) {
-                        Map<UUID, Integer> map = new ConcurrentHashMap<>();
-                        cached.keySet().forEach(entry -> map.put(entry, playerSellLimit));
-                        this.CASHED_PLAYER_LIMITS.put(key, map);
+                        Map<UUID, Integer> updatedLimits = new ConcurrentHashMap<>();
+                        cached.keySet().forEach(playerId -> updatedLimits.put(playerId, playerSellLimit));
+                        this.CASHED_PLAYER_LIMITS.put(itemPath, updatedLimits);
                      }
                   }
-               } else if (value == 1) {
-                  int globalSellLimit = this.getGlobalSellLimit(key);
-                  if (value2 != globalSellLimit) {
-                     SendMessage.logDebugMessage(Lang.GLOBAL_SELL_LIMIT_CHANGE.get().replace("%path%", key));
-                     this.database.setOriginalLimit(key, globalSellLimit);
-                     this.database.setSellLimit(key, globalSellLimit);
-                     this.CASHED_GLOBAL_LIMITS.put(key, globalSellLimit);
+               } else if (mode == 1) {
+                  int globalSellLimit = this.getGlobalSellLimit(itemPath);
+                  if (storedSellLimit != globalSellLimit) {
+                     SendMessage.logDebugMessage(Lang.GLOBAL_SELL_LIMIT_CHANGE.get().replace("%path%", itemPath));
+                     this.database.setOriginalLimit(itemPath, globalSellLimit);
+                     this.database.setSellLimit(itemPath, globalSellLimit);
+                     this.CASHED_GLOBAL_LIMITS.put(itemPath, globalSellLimit);
                   }
                }
             } else {
-               this.database.setOriginalLimit(key, value == 2 ? this.getPlayerSellLimit(key) : this.getGlobalSellLimit(key));
+               this.database.setOriginalLimit(itemPath, mode == 2 ? this.getPlayerSellLimit(itemPath) : this.getGlobalSellLimit(itemPath));
             }
          });
       } catch (Exception exception) {
@@ -444,30 +449,30 @@ public class LimitedSellProvider {
    }
 
    private LimitedSellProvider.Snapshot loadPageLimit(LoreFormatter.PageIndex pageIndex, UUID uniqueId) {
-      ArrayList values = new ArrayList();
-      ArrayList values2 = new ArrayList();
+      ArrayList globalItemIds = new ArrayList();
+      ArrayList playerItemIds = new ArrayList();
 
       for (ShopItem shopItem : pageIndex.getItems()) {
          int limitedSellMode = shopItem.getLimitedSellMode();
          if (limitedSellMode == 1) {
-            values.add(shopItem.getItemPath());
+            globalItemIds.add(shopItem.getItemPath());
          } else if (limitedSellMode == 2) {
-            values2.add(shopItem.getItemPath());
+            playerItemIds.add(shopItem.getItemPath());
          }
       }
 
-      if (!values.isEmpty() || !values2.isEmpty()) {
+      if (!globalItemIds.isEmpty() || !playerItemIds.isEmpty()) {
          try {
-            HashMap map = new HashMap();
-            if (!values.isEmpty()) {
-               map.putAll(this.database.getSellLimits(values));
+            HashMap limitsByItem = new HashMap();
+            if (!globalItemIds.isEmpty()) {
+               limitsByItem.putAll(this.database.getSellLimits(globalItemIds));
             }
 
-            if (!values2.isEmpty()) {
-               map.putAll(this.database.getPlayerSellLimitAmounts(values2, uniqueId));
+            if (!playerItemIds.isEmpty()) {
+               limitsByItem.putAll(this.database.getPlayerSellLimitAmounts(playerItemIds, uniqueId));
             }
 
-            LimitedSellProvider.Snapshot snapshot = new LimitedSellProvider.Snapshot(pageIndex, map);
+            LimitedSellProvider.Snapshot snapshot = new LimitedSellProvider.Snapshot(pageIndex, limitsByItem);
             this.PAGE_LIMIT_SNAPSHOT.set(snapshot);
             return snapshot;
          } catch (SQLException exception) {
@@ -479,22 +484,22 @@ public class LimitedSellProvider {
       return new LimitedSellProvider.Snapshot(pageIndex, Collections.EMPTY_MAP);
    }
 
-   private long getLongLeftToRestock(String text) {
-      return this.restockSchedulers.getOrDefault(new ScheduleManager.Item(text, 1), this.GLOBAL_RESTOCK_TIMER.get(text)) - System.currentTimeMillis();
+   private long getLongLeftToRestock(String itemId) {
+      return this.restockSchedulers.getOrDefault(new ScheduleManager.Item(itemId, 1), this.GLOBAL_RESTOCK_TIMER.get(itemId)) - System.currentTimeMillis();
    }
 
-   public String getTimeLeftToRestock(String text) {
-      return TimeUtils.getReadableTime(this.getLongLeftToRestock(text));
+   public String getTimeLeftToRestock(String itemId) {
+      return TimeUtils.getReadableTime(this.getLongLeftToRestock(itemId));
    }
 
-   private long getLongLeftToRestock(UUID uniqueId, String text) {
-      return this.PLAYER_RESTOCK_TIMER.containsKey(text)
-         ? this.PLAYER_RESTOCK_TIMER.get(text).get(uniqueId) - System.currentTimeMillis()
-         : this.restockSchedulers.get(new ScheduleManager.Item(text, 2)) - System.currentTimeMillis();
+   private long getLongLeftToRestock(UUID uniqueId, String itemId) {
+      return this.PLAYER_RESTOCK_TIMER.containsKey(itemId)
+         ? this.PLAYER_RESTOCK_TIMER.get(itemId).get(uniqueId) - System.currentTimeMillis()
+         : this.restockSchedulers.get(new ScheduleManager.Item(itemId, 2)) - System.currentTimeMillis();
    }
 
-   public String getTimeLeftToRestock(UUID uniqueId, String text) {
-      return TimeUtils.getReadableTime(this.getLongLeftToRestock(uniqueId, text));
+   public String getTimeLeftToRestock(UUID uniqueId, String itemId) {
+      return TimeUtils.getReadableTime(this.getLongLeftToRestock(uniqueId, itemId));
    }
 
    public long getTimeLeftToRestock(ShopItem shopItem, UUID uniqueId) {
@@ -505,8 +510,8 @@ public class LimitedSellProvider {
       }
    }
 
-   private int getGlobalSellLimit(String text) {
-      return ConfigManager.getShop(text.split("\\.")[0]).getInt(this.getItemLoc(text) + ".sell-limit-global", 0);
+   private int getGlobalSellLimit(String itemId) {
+      return ConfigManager.getShop(itemId.split("\\.")[0]).getInt(this.getItemLoc(itemId) + ".sell-limit-global", 0);
    }
 
    public int getPlayerSellLimit(String itemId) {
@@ -525,41 +530,41 @@ public class LimitedSellProvider {
       }
    }
 
-   public int getSellLimit(String text) {
-      return this.getSellLimit(text, false, null, null);
+   public int getSellLimit(String itemId) {
+      return this.getSellLimit(itemId, false, null, null);
    }
 
-   public int getSellLimit(String text, boolean flag) {
-      return this.getSellLimit(text, flag, null, null);
+   public int getSellLimit(String itemId, boolean useDisplayCache) {
+      return this.getSellLimit(itemId, useDisplayCache, null, null);
    }
 
-   public int getSellLimit(String lore, boolean flag, LoreFormatter.PageIndex pageIndex, UUID uniqueId) {
-      return this.getGlobalSellLimit(lore, this.getCashedGlobalLimit(lore, flag, pageIndex, uniqueId));
+   public int getSellLimit(String itemId, boolean useDisplayCache, LoreFormatter.PageIndex pageIndex, UUID uniqueId) {
+      return this.getGlobalSellLimit(itemId, this.getCashedGlobalLimit(itemId, useDisplayCache, pageIndex, uniqueId));
    }
 
-   private int getGlobalSellLimit(String text, int limit) {
+   private int getGlobalSellLimit(String itemId, int limit) {
       if (limit <= 0) {
          try {
-            if (this.getLongLeftToRestock(text) <= 0L) {
-               this.GLOBAL_RESTOCK_TIMER.remove(text);
-               int globalSellLimit = this.getGlobalSellLimit(text);
-               this.setItemLimit(text, globalSellLimit);
-               SendMessage.logDebugMessage(Lang.RESTOCKED_GLOBAL_SELL_LIMIT.get().replace("%path%", text));
+            if (this.getLongLeftToRestock(itemId) <= 0L) {
+               this.GLOBAL_RESTOCK_TIMER.remove(itemId);
+               int globalSellLimit = this.getGlobalSellLimit(itemId);
+               this.setItemLimit(itemId, globalSellLimit);
+               SendMessage.logDebugMessage(Lang.RESTOCKED_GLOBAL_SELL_LIMIT.get().replace("%path%", itemId));
                return globalSellLimit;
             } else {
                return -1;
             }
          } catch (NullPointerException exception) {
             try {
-               this.restockGlobalItem(text);
-               SendMessage.logDebugMessage(Lang.RESTOCKING_GLOBAL_SELL_LIMIT.get().replace("%path%", text));
+               this.restockGlobalItem(itemId);
+               SendMessage.logDebugMessage(Lang.RESTOCKING_GLOBAL_SELL_LIMIT.get().replace("%path%", itemId));
                return -1;
-            } catch (ParseException exception2) {
+            } catch (ParseException restockTimeException) {
                SendMessage.errorMessage(
-                  "Invalid time format for global sell restock time of item '" + text + "', you need to specify a format like '00:05:00'(HH:mm:ss)"
+                  "Invalid time format for global sell restock time of item '" + itemId + "', you need to specify a format like '00:05:00'(HH:mm:ss)"
                );
                return -3;
-            } catch (NullPointerException exception2) {
+            } catch (NullPointerException restockLookupException) {
                return -4;
             }
          }
@@ -580,15 +585,15 @@ public class LimitedSellProvider {
       }
    }
 
-   public void restockItem(String itemId, int restockTime, long value) {
+   public void restockItem(String itemId, int restockTime, long nextRunTime) {
       if (ConfigManager.getShop(itemId.split("\\.")[0]) == null) {
          return;
       }
 
       ScheduleManager.Item item = new ScheduleManager.Item(itemId, restockTime);
-      this.restockSchedulers.put(item, value);
+      this.restockSchedulers.put(item, nextRunTime);
       if (this.cache) {
-         this.sqlBatch.addQuery(new RestockScheduleQuery(item, value));
+         this.sqlBatch.addQuery(new RestockScheduleQuery(item, nextRunTime));
       }
 
       if (restockTime == 2) {
@@ -604,8 +609,8 @@ public class LimitedSellProvider {
       try {
          if (shopItem.getLimitedSellMode() == 2) {
             if (uniqueId == null) {
-               for (UUID uniqueId2 : this.CASHED_PLAYER_LIMITS.get(shopItem.getItemPath()).keySet()) {
-                  this.restockPlayerItem(uniqueId2, shopItem.getItemPath());
+               for (UUID playerId : this.CASHED_PLAYER_LIMITS.get(shopItem.getItemPath()).keySet()) {
+                  this.restockPlayerItem(playerId, shopItem.getItemPath());
                }
             } else {
                this.restockPlayerItem(uniqueId, shopItem.getItemPath());
@@ -623,71 +628,76 @@ public class LimitedSellProvider {
       return this.LIMIT_LOCK;
    }
 
-   public void sellItems(ShopItem shopItem, UUID uniqueId, int value, boolean flag) {
-      if (value < 0) {
+   /**
+    * Deducts {@code value} from the player's (or global) sell limit.
+    *
+    * @param refreshLimit re-read the limit after deducting so an expired restock is applied
+    */
+   public void sellItems(ShopItem shopItem, UUID uniqueId, int quantity, boolean refreshLimit) {
+      if (quantity < 0) {
          return;
       }
 
       synchronized (this.LIMIT_LOCK) {
          if (shopItem.getLimitedSellMode() == 2) {
-            this.setPlayerLimit(uniqueId, shopItem.getItemPath(), Math.max(0, this.getCashedPlayerLimit(shopItem.getItemPath(), uniqueId, false) - value));
-            if (flag) {
+            this.setPlayerLimit(uniqueId, shopItem.getItemPath(), Math.max(0, this.getCashedPlayerLimit(shopItem.getItemPath(), uniqueId, false) - quantity));
+            if (refreshLimit) {
                this.getPlayerLimit(uniqueId, shopItem.getItemPath());
             }
          } else if (shopItem.getLimitedSellMode() == 1) {
-            this.setItemLimit(shopItem.getItemPath(), Math.max(0, this.getCashedGlobalLimit(shopItem.getItemPath(), false) - value));
-            if (flag) {
+            this.setItemLimit(shopItem.getItemPath(), Math.max(0, this.getCashedGlobalLimit(shopItem.getItemPath(), false) - quantity));
+            if (refreshLimit) {
                this.getSellLimit(shopItem.getItemPath());
             }
          }
       }
    }
 
-   public int sellItemsSafe(ShopItem shopItem, UUID uniqueId, int value, boolean flag) {
-      if (value < 0) {
+   public int sellItemsSafe(ShopItem shopItem, UUID uniqueId, int quantity, boolean refreshLimit) {
+      if (quantity < 0) {
          return 0;
       }
 
       synchronized (this.LIMIT_LOCK) {
          if (shopItem.getLimitedSellMode() == 2) {
             int remaining = this.getCashedPlayerLimit(shopItem.getItemPath(), uniqueId, false);
-            value = Math.min(value, remaining);
-            this.setPlayerLimit(uniqueId, shopItem.getItemPath(), remaining - value);
-            if (flag) {
+            quantity = Math.min(quantity, remaining);
+            this.setPlayerLimit(uniqueId, shopItem.getItemPath(), remaining - quantity);
+            if (refreshLimit) {
                this.getPlayerLimit(uniqueId, shopItem.getItemPath());
             }
          } else if (shopItem.getLimitedSellMode() == 1) {
             int remaining = this.getCashedGlobalLimit(shopItem.getItemPath(), false);
-            value = Math.min(value, remaining);
-            this.setItemLimit(shopItem.getItemPath(), remaining - value);
-            if (flag) {
+            quantity = Math.min(quantity, remaining);
+            this.setItemLimit(shopItem.getItemPath(), remaining - quantity);
+            if (refreshLimit) {
                this.getSellLimit(shopItem.getItemPath());
             }
          }
       }
 
       // Return the amount actually charged to the limit. Unlimited mode (0) returns the request.
-      return value;
+      return quantity;
    }
 
-   public void resetItemLinit(String itemId, String text, UUID uniqueId, int value) {
-      if (itemId != null && text != null) {
-         if (value == 2) {
-            this.setPlayerLimit(uniqueId, itemId + "." + text, this.getPlayerSellLimit(itemId + "." + text));
-            if (this.PLAYER_RESTOCK_TIMER.containsKey(itemId + "." + text)) {
+   public void resetItemLinit(String sectionId, String itemPath, UUID uniqueId, int mode) {
+      if (sectionId != null && itemPath != null) {
+         if (mode == 2) {
+            this.setPlayerLimit(uniqueId, sectionId + "." + itemPath, this.getPlayerSellLimit(sectionId + "." + itemPath));
+            if (this.PLAYER_RESTOCK_TIMER.containsKey(sectionId + "." + itemPath)) {
                if (uniqueId == null) {
-                  this.PLAYER_RESTOCK_TIMER.remove(itemId + "." + text);
+                  this.PLAYER_RESTOCK_TIMER.remove(sectionId + "." + itemPath);
                } else {
-                  this.PLAYER_RESTOCK_TIMER.get(itemId + "." + text).remove(uniqueId);
+                  this.PLAYER_RESTOCK_TIMER.get(sectionId + "." + itemPath).remove(uniqueId);
                }
             }
-         } else if (value == 1) {
-            this.setItemLimit(itemId + "." + text, this.getGlobalSellLimit(itemId + "." + text));
-            this.GLOBAL_RESTOCK_TIMER.remove(itemId + "." + text);
+         } else if (mode == 1) {
+            this.setItemLimit(sectionId + "." + itemPath, this.getGlobalSellLimit(sectionId + "." + itemPath));
+            this.GLOBAL_RESTOCK_TIMER.remove(sectionId + "." + itemPath);
          }
       } else {
-         if (itemId == null) {
-            if (value == 2) {
+         if (sectionId == null) {
+            if (mode == 2) {
                if (uniqueId != null) {
                   RemovePlayerStockQuery removePlayerStockQuery = new RemovePlayerStockQuery(uniqueId.toString(), null);
                   if (this.cache) {
@@ -702,8 +712,8 @@ public class LimitedSellProvider {
                      }
                   }
 
-                  for (String text2 : this.PLAYER_RESTOCK_TIMER.keySet()) {
-                     this.PLAYER_RESTOCK_TIMER.get(text2).remove(uniqueId);
+                  for (String restockKey : this.PLAYER_RESTOCK_TIMER.keySet()) {
+                     this.PLAYER_RESTOCK_TIMER.get(restockKey).remove(uniqueId);
                   }
                } else {
                   ClearPlayerStockQuery clearPlayerStockQuery = new ClearPlayerStockQuery();
@@ -719,7 +729,7 @@ public class LimitedSellProvider {
 
                   this.PLAYER_RESTOCK_TIMER.clear();
                }
-            } else if (value == 1) {
+            } else if (mode == 1) {
                ClearStockQuery clearStockQuery = new ClearStockQuery();
                if (this.cache) {
                   this.sqlBatch.addQuery(clearStockQuery);
@@ -733,10 +743,10 @@ public class LimitedSellProvider {
 
                this.GLOBAL_RESTOCK_TIMER.clear();
             }
-         } else if (text == null) {
-            if (value == 2) {
+         } else if (itemPath == null) {
+            if (mode == 2) {
                if (uniqueId != null) {
-                  RemovePlayerStockQuery removePlayerStockQuery = new RemovePlayerStockQuery(uniqueId.toString(), itemId);
+                  RemovePlayerStockQuery removePlayerStockQuery = new RemovePlayerStockQuery(uniqueId.toString(), sectionId);
                   if (this.cache) {
                      this.sqlBatch.addQuery(removePlayerStockQuery);
                   } else {
@@ -744,20 +754,20 @@ public class LimitedSellProvider {
                   }
 
                   if (this.cache || this.plugin.displayCache) {
-                     for (String text2 : this.CASHED_PLAYER_LIMITS.keySet()) {
-                        if (text2.split("\\.")[0].equals(itemId)) {
-                           this.CASHED_PLAYER_LIMITS.get(text2).remove(uniqueId);
+                     for (String key : this.CASHED_PLAYER_LIMITS.keySet()) {
+                        if (key.split("\\.")[0].equals(sectionId)) {
+                           this.CASHED_PLAYER_LIMITS.get(key).remove(uniqueId);
                         }
                      }
                   }
 
-                  for (String text2 : this.PLAYER_RESTOCK_TIMER.keySet()) {
-                     if (text2.split("\\.")[0].equals(itemId)) {
-                        this.PLAYER_RESTOCK_TIMER.get(text2).remove(uniqueId);
+                  for (String restockKey : this.PLAYER_RESTOCK_TIMER.keySet()) {
+                     if (restockKey.split("\\.")[0].equals(sectionId)) {
+                        this.PLAYER_RESTOCK_TIMER.get(restockKey).remove(uniqueId);
                      }
                   }
                } else {
-                  RemovePlayerStocksQuery removePlayerStocksQuery = new RemovePlayerStocksQuery(itemId);
+                  RemovePlayerStocksQuery removePlayerStocksQuery = new RemovePlayerStocksQuery(sectionId);
                   if (this.cache) {
                      this.sqlBatch.addQuery(removePlayerStocksQuery);
                   } else {
@@ -765,21 +775,21 @@ public class LimitedSellProvider {
                   }
 
                   if (this.cache || this.plugin.displayCache) {
-                     for (String text2 : this.CASHED_PLAYER_LIMITS.keySet()) {
-                        if (text2.split("\\.")[0].equals(itemId)) {
-                           this.CASHED_PLAYER_LIMITS.get(text2).clear();
+                     for (String key : this.CASHED_PLAYER_LIMITS.keySet()) {
+                        if (key.split("\\.")[0].equals(sectionId)) {
+                           this.CASHED_PLAYER_LIMITS.get(key).clear();
                         }
                      }
                   }
 
-                  for (String text2 : this.PLAYER_RESTOCK_TIMER.keySet()) {
-                     if (text2.split("\\.")[0].equals(itemId)) {
-                        this.PLAYER_RESTOCK_TIMER.get(text2).clear();
+                  for (String restockKey : this.PLAYER_RESTOCK_TIMER.keySet()) {
+                     if (restockKey.split("\\.")[0].equals(sectionId)) {
+                        this.PLAYER_RESTOCK_TIMER.get(restockKey).clear();
                      }
                   }
                }
-            } else if (value == 1) {
-               RemoveStockQuery removeStockQuery = new RemoveStockQuery(itemId);
+            } else if (mode == 1) {
+               RemoveStockQuery removeStockQuery = new RemoveStockQuery(sectionId);
                if (this.cache) {
                   this.sqlBatch.addQuery(removeStockQuery);
                } else {
@@ -787,16 +797,16 @@ public class LimitedSellProvider {
                }
 
                if (this.cache || this.plugin.displayCache) {
-                  for (String text2 : new ArrayList<>(this.CASHED_GLOBAL_LIMITS.keySet())) {
-                     if (text2.split("\\.")[0].equals(itemId)) {
-                        this.CASHED_GLOBAL_LIMITS.remove(text2);
+                  for (String key : new ArrayList<>(this.CASHED_GLOBAL_LIMITS.keySet())) {
+                     if (key.split("\\.")[0].equals(sectionId)) {
+                        this.CASHED_GLOBAL_LIMITS.remove(key);
                      }
                   }
                }
 
-               for (String text2 : new ArrayList<>(this.GLOBAL_RESTOCK_TIMER.keySet())) {
-                  if (text2.split("\\.")[0].equals(itemId)) {
-                     this.GLOBAL_RESTOCK_TIMER.remove(text2);
+               for (String restockKey : new ArrayList<>(this.GLOBAL_RESTOCK_TIMER.keySet())) {
+                  if (restockKey.split("\\.")[0].equals(sectionId)) {
+                     this.GLOBAL_RESTOCK_TIMER.remove(restockKey);
                   }
                }
             }
@@ -815,7 +825,7 @@ public class LimitedSellProvider {
          }
 
          try {
-            this.CASHED_PLAYER_LIMITS.get(itemId).replaceAll((key, value) -> limit);
+            this.CASHED_PLAYER_LIMITS.get(itemId).replaceAll((key, ignoredValue) -> limit);
          } catch (NullPointerException exception) {
          }
       } else {
@@ -833,12 +843,12 @@ public class LimitedSellProvider {
       }
    }
 
-   private int getCashedPlayerLimit(String itemId, UUID uniqueId, boolean flag) {
-      return this.getCashedPlayerLimit(itemId, uniqueId, flag, null);
+   private int getCashedPlayerLimit(String itemId, UUID uniqueId, boolean useDisplayCache) {
+      return this.getCashedPlayerLimit(itemId, uniqueId, useDisplayCache, null);
    }
 
-   private int getCashedPlayerLimit(String itemId, UUID uniqueId, boolean flag, LoreFormatter.PageIndex pageIndex) {
-      if (this.cache || flag && this.plugin.displayCache) {
+   private int getCashedPlayerLimit(String itemId, UUID uniqueId, boolean useDisplayCache, LoreFormatter.PageIndex pageIndex) {
+      if (this.cache || useDisplayCache && this.plugin.displayCache) {
          try {
             if (this.CASHED_PLAYER_LIMITS.get(itemId).containsKey(uniqueId)) {
                return this.CASHED_PLAYER_LIMITS.get(itemId).get(uniqueId);
@@ -847,7 +857,7 @@ public class LimitedSellProvider {
          }
       }
 
-      if (flag && pageIndex != null) {
+      if (useDisplayCache && pageIndex != null) {
          LimitedSellProvider.Snapshot snapshot = this.PAGE_LIMIT_SNAPSHOT.get();
          if (snapshot == null || snapshot.pageIndex != pageIndex) {
             snapshot = this.loadPageLimit(pageIndex, uniqueId);
@@ -875,26 +885,26 @@ public class LimitedSellProvider {
       }
    }
 
-   private int getCashedGlobalLimit(String text, boolean flag) {
-      return this.getCashedGlobalLimit(text, flag, null, null);
+   private int getCashedGlobalLimit(String itemId, boolean useDisplayCache) {
+      return this.getCashedGlobalLimit(itemId, useDisplayCache, null, null);
    }
 
-   private int getCashedGlobalLimit(String lore, boolean flag, LoreFormatter.PageIndex pageIndex, UUID uniqueId) {
-      if (this.cache || flag && this.plugin.displayCache) {
-         Integer limit = this.CASHED_GLOBAL_LIMITS.get(lore);
+   private int getCashedGlobalLimit(String itemId, boolean useDisplayCache, LoreFormatter.PageIndex pageIndex, UUID uniqueId) {
+      if (this.cache || useDisplayCache && this.plugin.displayCache) {
+         Integer limit = this.CASHED_GLOBAL_LIMITS.get(itemId);
          if (limit != null) {
             return limit;
          }
       }
 
-      if (flag && pageIndex != null) {
+      if (useDisplayCache && pageIndex != null) {
          LimitedSellProvider.Snapshot snapshot = this.PAGE_LIMIT_SNAPSHOT.get();
          if (snapshot == null || snapshot.pageIndex != pageIndex) {
             snapshot = this.loadPageLimit(pageIndex, uniqueId);
          }
 
-         if (snapshot.snapshot.containsKey(lore)) {
-            return snapshot.snapshot.get(lore);
+         if (snapshot.snapshot.containsKey(itemId)) {
+            return snapshot.snapshot.get(itemId);
          }
       }
 
@@ -902,15 +912,15 @@ public class LimitedSellProvider {
          // A missing row means the global limit was never written (a newly added item or a
          // freshly cleared table), so the configured limit is the correct starting value.
          // A real read failure still fails closed below.
-         Integer stored = this.database.getSellLimit(lore);
-         return stored != null ? stored : this.getGlobalSellLimit(lore);
+         Integer stored = this.database.getSellLimit(itemId);
+         return stored != null ? stored : this.getGlobalSellLimit(itemId);
       } catch (SQLException exception) {
          if (exception.getMessage() != null) {
-            SendMessage.errorMessage("Failed to read stored global sell limit for " + lore + ": " + exception.getMessage());
+            SendMessage.errorMessage("Failed to read stored global sell limit for " + itemId + ": " + exception.getMessage());
          }
 
-         Integer value = this.CASHED_GLOBAL_LIMITS.get(lore);
-         return value != null ? value : 0;
+         Integer cachedLimit = this.CASHED_GLOBAL_LIMITS.get(itemId);
+         return cachedLimit != null ? cachedLimit : 0;
       }
    }
 
@@ -927,57 +937,77 @@ public class LimitedSellProvider {
       }
    }
 
-   public int getItemLimit(ShopItem shopItem, UUID uniqueId, boolean flag) {
-      return this.getItemLimit(shopItem, uniqueId, flag, false, null);
+   /**
+    * Resolves the remaining sell limit for one item.
+    *
+    * @param checkRestock run the restock check (may reset an expired limit) instead of reading
+    *                     the raw cached value
+    * @return the remaining limit, or one of the negative sentinels consumed by
+    *         {@link #getStockLore}: {@code -1}/{@code -2} restocking, {@code -3}/{@code -4}
+    *         configuration errors
+    */
+   public int getItemLimit(ShopItem shopItem, UUID uniqueId, boolean checkRestock) {
+      return this.getItemLimit(shopItem, uniqueId, checkRestock, false, null);
    }
 
-   public int getItemLimit(ShopItem shopItem, UUID uniqueId, boolean flag, boolean flag2, LoreFormatter.PageIndex pageIndex) {
+   /**
+    * Resolves the remaining sell limit, optionally through the page display-cache snapshot.
+    *
+    * @param useDisplayCache read through the page display-cache snapshot when the cache is on
+    * @param pageIndex the rendered page whose snapshot should be used, or {@code null} for a
+    *                  direct database read
+    */
+   public int getItemLimit(ShopItem shopItem, UUID uniqueId, boolean checkRestock, boolean useDisplayCache, LoreFormatter.PageIndex pageIndex) {
       if (shopItem.getLimitedSellMode() == 2) {
-         return flag ? this.getPlayerLimit(uniqueId, shopItem.getItemPath(), flag2, pageIndex) : this.getCashedPlayerLimit(shopItem.getItemPath(), uniqueId, flag2);
+         return checkRestock
+            ? this.getPlayerLimit(uniqueId, shopItem.getItemPath(), useDisplayCache, pageIndex)
+            : this.getCashedPlayerLimit(shopItem.getItemPath(), uniqueId, useDisplayCache);
       } else if (shopItem.getLimitedSellMode() == 1) {
-         return flag ? this.getSellLimit(shopItem.getItemPath(), flag2, pageIndex, uniqueId) : this.getCashedGlobalLimit(shopItem.getItemPath(), flag2);
+         return checkRestock
+            ? this.getSellLimit(shopItem.getItemPath(), useDisplayCache, pageIndex, uniqueId)
+            : this.getCashedGlobalLimit(shopItem.getItemPath(), useDisplayCache);
       } else {
          return 123456789;
       }
    }
 
-   private void setPlayerLimit(UUID playerId, String text, int limit) {
+   private void setPlayerLimit(UUID playerId, String itemPath, int limit) {
       // updateCachedPlayerLimit already enqueues the correct playerstock/sellLimits query in
       // cache mode; enqueueing again here would overwrite the row and clear its restock timer.
-      this.updateCachedPlayerLimit(text, playerId, limit);
+      this.updateCachedPlayerLimit(itemPath, playerId, limit);
    }
 
-   public int getPlayerLimit(UUID playerId, String text) {
-      return this.getPlayerLimit(playerId, text, false, null);
+   public int getPlayerLimit(UUID playerId, String itemPath) {
+      return this.getPlayerLimit(playerId, itemPath, false, null);
    }
 
-   public int getPlayerLimit(UUID playerId, String lore, boolean flag, LoreFormatter.PageIndex pageIndex) {
-      return this.getPlayerLimit(playerId, lore, this.getCashedPlayerLimit(lore, playerId, flag, pageIndex));
+   public int getPlayerLimit(UUID playerId, String itemPath, boolean useDisplayCache, LoreFormatter.PageIndex pageIndex) {
+      return this.getPlayerLimit(playerId, itemPath, this.getCashedPlayerLimit(itemPath, playerId, useDisplayCache, pageIndex));
    }
 
-   private int getPlayerLimit(UUID playerId, String text, int limit) {
+   private int getPlayerLimit(UUID playerId, String itemPath, int limit) {
       if (limit <= 0) {
          try {
-            if (this.getLongLeftToRestock(playerId, text) <= 0L) {
-               this.PLAYER_RESTOCK_TIMER.get(text).remove(playerId);
-               int playerSellLimit = this.getPlayerSellLimit(text);
-               this.setPlayerLimit(playerId, text, playerSellLimit);
-               SendMessage.logDebugMessage(Lang.RESTOCKED_PLAYER_SELL_LIMIT.get().replace("%path%", text).replace("%playerUUID%", String.valueOf(playerId)));
+            if (this.getLongLeftToRestock(playerId, itemPath) <= 0L) {
+               this.PLAYER_RESTOCK_TIMER.get(itemPath).remove(playerId);
+               int playerSellLimit = this.getPlayerSellLimit(itemPath);
+               this.setPlayerLimit(playerId, itemPath, playerSellLimit);
+               SendMessage.logDebugMessage(Lang.RESTOCKED_PLAYER_SELL_LIMIT.get().replace("%path%", itemPath).replace("%playerUUID%", String.valueOf(playerId)));
                return playerSellLimit;
             } else {
                return -2;
             }
          } catch (NullPointerException exception) {
             try {
-               this.restockPlayerItem(playerId, text);
-               SendMessage.logDebugMessage(Lang.RESTOCKING_PLAYER_SELL_LIMIT.get().replace("%path%", text).replace("%playerUUID%", String.valueOf(playerId)));
+               this.restockPlayerItem(playerId, itemPath);
+               SendMessage.logDebugMessage(Lang.RESTOCKING_PLAYER_SELL_LIMIT.get().replace("%path%", itemPath).replace("%playerUUID%", String.valueOf(playerId)));
                return -2;
-            } catch (ParseException exception2) {
+            } catch (ParseException restockTimeException) {
                SendMessage.errorMessage(
-                  "Invalid time format for player sell restock time of item '" + text + "', you need to specify a format like '00:05:00'(HH:mm:ss)"
+                  "Invalid time format for player sell restock time of item '" + itemPath + "', you need to specify a format like '00:05:00'(HH:mm:ss)"
                );
                return -3;
-            } catch (NullPointerException exception2) {
+            } catch (NullPointerException restockLookupException) {
                return -4;
             }
          }
@@ -987,10 +1017,13 @@ public class LimitedSellProvider {
    }
 
    private String getItemLoc(String itemId) {
-      String[] values = itemId.split("\\.", 2);
-      return (this.plugin.getShopType(values[0]) == ShopType.CATEGORY ? "pages." : "") + values[1];
+      String[] pathParts = itemId.split("\\.", 2);
+      return (this.plugin.getShopType(pathParts[0]) == ShopType.CATEGORY ? "pages." : "") + pathParts[1];
    }
 
+   /**
+    * Per-page sell-limit snapshot, cached in a {@link ThreadLocal} for the duration of one render.
+    */
    private static final class Snapshot {
       public final LoreFormatter.PageIndex pageIndex;
       public final Map<String, Integer> snapshot;

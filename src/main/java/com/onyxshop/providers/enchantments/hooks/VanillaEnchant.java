@@ -18,18 +18,24 @@ import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Enchantment provider for plain Bukkit enchantments.
+ *
+ * Resolves enchantments through {@link XEnchantment}, which maps legacy material
+ * names across server versions. All operations touch Bukkit item stacks.
+ */
 public class VanillaEnchant extends BukkitEnch implements EnchantProvider {
    public VanillaEnchant() {
    }
 
    @Override
-   public SimpleEnchantment getEnchant(String itemId, int value) throws ItemLoadException {
+   public SimpleEnchantment getEnchant(String itemId, int level) throws ItemLoadException {
       Optional optional = XEnchantment.matchXEnchantment(itemId);
       if (optional.isPresent()) {
          if (XEnchantment.matchXEnchantment(itemId).get().isSupported()) {
             Enchantment enchantment = XEnchantment.matchXEnchantment(itemId).get().parseEnchantment();
-            value = OnyxShop.getInstance().allowUnsafeEnchants ? value : (value > enchantment.getMaxLevel() ? enchantment.getMaxLevel() : value);
-            return new SimpleEnchantment(EnchantsProvider.Provider.VANILLA, enchantment, itemId, value);
+            level = OnyxShop.getInstance().allowUnsafeEnchants ? level : (level > enchantment.getMaxLevel() ? enchantment.getMaxLevel() : level);
+            return new SimpleEnchantment(EnchantsProvider.Provider.VANILLA, enchantment, itemId, level);
          } else {
             throw new ItemLoadException(Lang.ITEM_ENCHANTMENT_NOT_SUPPORTED.get());
          }

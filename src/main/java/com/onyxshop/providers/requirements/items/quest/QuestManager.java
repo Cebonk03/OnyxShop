@@ -11,6 +11,10 @@ import com.onyxshop.providers.requirements.items.quest.hooks.QuestsIntegration;
 import com.onyxshop.util.exceptions.ItemRequirementLoadException;
 import org.bukkit.plugin.PluginManager;
 
+/**
+ * Owns quest requirement instances until the backing quest plugin is ready; once loaded it
+ * validates each requirement's quest id and forwards load notifications to the hook.
+ */
 public class QuestManager {
    private final QuestProvider provider;
    private final Map<QuestRequirement, String> requirements = new HashMap<>();
@@ -38,8 +42,8 @@ public class QuestManager {
       }
    }
 
-   public QuestRequirement addRequirement(QuestRequirement questRequirement, String text) {
-      this.requirements.put(questRequirement, text);
+   public QuestRequirement addRequirement(QuestRequirement questRequirement, String itemPath) {
+      this.requirements.put(questRequirement, itemPath);
       return questRequirement;
    }
 
@@ -57,15 +61,15 @@ public class QuestManager {
       }
 
       for (QuestRequirement questRequirement : this.requirements.keySet()) {
-         String text = this.requirements.get(questRequirement);
+         String itemPath = this.requirements.get(questRequirement);
          if (!this.provider.isReady()) {
             SendMessage.warnMessage("Failed to load quest item requirement: Quest integration failed to load");
-            SendMessage.errorShops(text.split("\\.")[0], text.split("\\.", 2)[1]);
+            SendMessage.errorShops(itemPath.split("\\.")[0], itemPath.split("\\.", 2)[1]);
          } else if (!this.provider.isLoaded(questRequirement.getQuestID())) {
             SendMessage.warnMessage(
                "Failed to load quest item requirement: Quest using ID '" + questRequirement.getQuestID() + "' does not exist in " + this.provider.getName()
             );
-            SendMessage.errorShops(text.split("\\.")[0], text.split("\\.", 2)[1]);
+            SendMessage.errorShops(itemPath.split("\\.")[0], itemPath.split("\\.", 2)[1]);
          } else {
             questRequirement.onLoad();
          }

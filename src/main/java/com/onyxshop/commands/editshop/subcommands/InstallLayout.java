@@ -11,6 +11,10 @@ import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+/**
+ * {@code /editshop installLayout <layoutId> [-unsafe]} — downloads and installs a premade
+ * shop layout from the marketplace into this server.
+ */
 public class InstallLayout extends SubCommad {
    public InstallLayout() {
    }
@@ -36,26 +40,26 @@ public class InstallLayout extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
-      if (value instanceof Player) {
-         if (values.length > 1) {
+   public void perform(Object sender, String[] args) {
+      if (sender instanceof Player) {
+         if (args.length > 1) {
             UUID uniqueId;
             try {
-               uniqueId = UUID.fromString(values[1]);
+               uniqueId = UUID.fromString(args[1]);
             } catch (IllegalArgumentException exception) {
-               SendMessage.sendMessage(value, ChatColor.RED + "Invalid layout ID for " + values[1]);
+               SendMessage.sendMessage(sender, ChatColor.RED + "Invalid layout ID for " + args[1]);
                return;
             }
 
-            new MarketplaceIntegration().downloadLayout((Player)value, uniqueId.toString(), Arrays.asList(values).contains("-unsafe"));
+            new MarketplaceIntegration().downloadLayout((Player)sender, uniqueId.toString(), Arrays.asList(args).contains("-unsafe"));
          } else {
-            SendMessage.sendMessage(value, this.getSyntax());
+            SendMessage.sendMessage(sender, this.getSyntax());
          }
       }
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
+   public List<String> getTabCompletion(String[] args) {
       return null;
    }
 }

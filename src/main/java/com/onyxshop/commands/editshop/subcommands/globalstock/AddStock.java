@@ -13,6 +13,10 @@ import com.onyxshop.util.PermissionsCache;
 import org.bukkit.command.CommandSender;
 import org.bukkit.util.StringUtil;
 
+/**
+ * {@code /editshop globalstock add <section> <item> <amount>} — adds to the server-wide
+ * stock counter of a shop item.
+ */
 public class AddStock extends SubCommad {
    private final Methods methods;
    private final OnyxShop plugin;
@@ -46,61 +50,61 @@ public class AddStock extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
-      if (values.length > 2) {
-         this.section = this.methods.getSection(value, values[2]);
+   public void perform(Object sender, String[] args) {
+      if (args.length > 2) {
+         this.section = this.methods.getSection(sender, args[2]);
          if (this.section != null) {
-            if (values.length > 3) {
-               this.itemLoc = this.methods.getShopItemLoc(value, this.section, values[3]);
+            if (args.length > 3) {
+               this.itemLoc = this.methods.getShopItemLoc(sender, this.section, args[3]);
                if (this.itemLoc != null) {
-                  if (values.length > 4) {
+                  if (args.length > 4) {
                      try {
-                        this.amount = Integer.parseInt(values[4]);
+                        this.amount = Integer.parseInt(args[4]);
                      } catch (NumberFormatException exception) {
-                        SendMessage.sendMessage(value, Lang.NO_VALID_AMOUNT.get());
+                        SendMessage.sendMessage(sender, Lang.NO_VALID_AMOUNT.get());
                         return;
                      }
 
                      String sectionId = this.section + "." + this.itemLoc;
                      this.plugin.getLimitedStockProvider().addItemStock(sectionId, this.amount);
-                     SendMessage.sendMessage(value, Lang.GLOBALSTOCK_SET_SUCCESSFUL.get().replace("%itemPath%", sectionId));
+                     SendMessage.sendMessage(sender, Lang.GLOBALSTOCK_SET_SUCCESSFUL.get().replace("%itemPath%", sectionId));
                   } else {
-                     SendMessage.sendMessage(value, this.getSyntax());
+                     SendMessage.sendMessage(sender, this.getSyntax());
                   }
                }
             } else {
-               SendMessage.sendMessage(value, this.getSyntax());
+               SendMessage.sendMessage(sender, this.getSyntax());
             }
          }
       } else {
-         SendMessage.sendMessage(value, this.getSyntax());
+         SendMessage.sendMessage(sender, this.getSyntax());
       }
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
-      switch (values.length) {
+   public List<String> getTabCompletion(String[] args) {
+      switch (args.length) {
          case 3:
-            if (!values[2].isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[2], this.plugin.getShopSections(), values2);
-               Collections.sort(values2);
-               return values2;
+            if (!args[2].isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[2], this.plugin.getShopSections(), suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return this.plugin.getShopSections();
          case 4:
-            if (!this.plugin.getShopSections().contains(values[2])) {
+            if (!this.plugin.getShopSections().contains(args[2])) {
                return null;
             } else {
-               if (!values[3].isEmpty()) {
-                  ArrayList values2 = new ArrayList();
-                  StringUtil.copyPartialMatches(values[3], this.plugin.getSection(values[2]).getShopItemLocs(), values2);
-                  Collections.sort(values2);
-                  return values2;
+               if (!args[3].isEmpty()) {
+                  ArrayList suggestions = new ArrayList();
+                  StringUtil.copyPartialMatches(args[3], this.plugin.getSection(args[2]).getShopItemLocs(), suggestions);
+                  Collections.sort(suggestions);
+                  return suggestions;
                }
 
-               return new ArrayList<>(this.plugin.getSection(values[2]).getShopItemLocs());
+               return new ArrayList<>(this.plugin.getSection(args[2]).getShopItemLocs());
             }
          case 5:
             return Arrays.asList("1", "5", "10", "25");

@@ -23,6 +23,9 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
+/**
+* GUI listing the shop stands available to the player, with paging and a search entry.
+*/
 public class StandBrowser extends ShopInventory {
    private final Inventory inv;
    private final StandBrowser.Listen listener = new StandBrowser.Listen();
@@ -66,9 +69,9 @@ public class StandBrowser extends ShopInventory {
    }
 
    private void openPage(Player player, int page) {
-      int value = page * 45 - 45;
+      int startIndex = page * 45 - 45;
 
-      for (int size = value; size < value + Math.min(this.stands.size() - value, 45); size++) {
+      for (int size = startIndex; size < startIndex + Math.min(this.stands.size() - startIndex, 45); size++) {
          Stand stand = this.stands.get(size);
          this.inv
             .addItem(

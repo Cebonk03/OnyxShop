@@ -15,6 +15,12 @@ import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
+/**
+ * Item provider bridging the EcoItems plugin registry.
+ *
+ * Reads the plugin's registry reflectively so it tolerates API changes. Item ids
+ * are namespaced keys; reverse lookups decode the EcoItems persistent-data key.
+ */
 public class EcoItemsHook implements ItemProvider, Listener {
    private static final ItemType TYPE = new ItemType(ItemProviderType.ECOITEMS);
    private static final NamespacedKey key = new NamespacedKey("ecoitems", "item");

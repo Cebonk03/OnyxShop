@@ -16,48 +16,51 @@ import org.geysermc.cumulus.form.SimpleForm;
 import org.geysermc.cumulus.form.SimpleForm.Builder;
 import org.geysermc.floodgate.api.player.FloodgatePlayer;
 
+/**
+* Bedrock form version of the main shop menu, listing the configured sections as buttons.
+*/
 public class MainMenu extends BedrockInventory {
    private static final Set<String> SECTIONS = getSections();
 
-   public MainMenu(OnyxShop plugin, boolean flag) {
-      super(flag ? plugin.mainMenuSize : SECTIONS.size() + (plugin.navBar.isEnableMainNav() ? 9 : 0));
+   public MainMenu(OnyxShop plugin, boolean doubleClick) {
+      super(doubleClick ? plugin.mainMenuSize : SECTIONS.size() + (plugin.navBar.isEnableMainNav() ? 9 : 0));
    }
 
    @Override
    public void openForm(OnyxShop plugin, Player player, FloodgatePlayer floodgatePlayer) {
       this.p = player;
       Builder builder = (Builder)SimpleForm.builder().title(TitleManager.get(TitleManager.Menu.MAIN_MENU, player).getBedrockLegacy());
-      String[] text = new String[this.items.length];
-      int value = 0;
+      String[] sectionNames = new String[this.items.length];
+      int sectionCount = 0;
 
-      for (String text2 : SECTIONS) {
-         SectionItem sectionItem = plugin.getSectionItem(text2);
-         if (sectionItem != null && (!sectionItem.isHideIfNoPerms() || PermissionsCache.hasPermission(player, "OnyxShop.shop." + text2.toLowerCase()))) {
-            text[value] = text2;
-            this.addItem(builder, sectionItem.getItem(player), value++, sectionItem.getBedrockTexture());
+      for (String sectionId : SECTIONS) {
+         SectionItem sectionItem = plugin.getSectionItem(sectionId);
+         if (sectionItem != null && (!sectionItem.isHideIfNoPerms() || PermissionsCache.hasPermission(player, "OnyxShop.shop." + sectionId.toLowerCase()))) {
+            sectionNames[sectionCount] = sectionId;
+            this.addItem(builder, sectionItem.getItem(player), sectionCount++, sectionItem.getBedrockTexture());
          }
       }
 
-      int value2 = value;
+      int navBarStart = sectionCount;
       if (plugin.navBar.isEnableMainNav()) {
          ItemStack[] mainMenuNavBar = plugin.navBar.getMainMenuNavBar(player);
          String[] mainMenuNavTextures = plugin.navBar.getMainMenuNavTextures();
 
-         for (int index = 0; index < mainMenuNavBar.length; index++) {
-            if (mainMenuNavBar[index] != null) {
-               this.addItem(builder, mainMenuNavBar[index], value++, mainMenuNavTextures[index]);
+         for (int navBarIndex = 0; navBarIndex < mainMenuNavBar.length; navBarIndex++) {
+            if (mainMenuNavBar[navBarIndex] != null) {
+               this.addItem(builder, mainMenuNavBar[navBarIndex], sectionCount++, mainMenuNavTextures[navBarIndex]);
             }
          }
       }
 
       builder.validResultHandler(element -> {
-         int id = element.clickedButtonId();
-         if (this.items[id] != null) {
-            if (!plugin.navBar.isEnableMainNav() || id < value2) {
-               String text2 = text[id];
-               if (text2 != null && plugin.getSections().containsKey(text2)) {
-                  if (PermissionsCache.hasPermission(player, "OnyxShop.shop." + text2.toLowerCase())) {
-                     com.onyxshop.objects.shops.ShopSection section = plugin.getSection(text2);
+         int buttonId = element.clickedButtonId();
+         if (this.items[buttonId] != null) {
+            if (!plugin.navBar.isEnableMainNav() || buttonId < navBarStart) {
+               String sectionId = sectionNames[buttonId];
+               if (sectionId != null && plugin.getSections().containsKey(sectionId)) {
+                  if (PermissionsCache.hasPermission(player, "OnyxShop.shop." + sectionId.toLowerCase())) {
+                     com.onyxshop.objects.shops.ShopSection section = plugin.getSection(sectionId);
                      if (!section.isCommandItem()) {
                         section.openShopSection(player, false);
                      } else {
@@ -68,11 +71,11 @@ public class MainMenu extends BedrockInventory {
                      }
 
                      plugin.getSoundEffects().openShop(player);
-                  } else if (!plugin.getSectionItem(text2).isHideIfNoPerms()) {
+                  } else if (!plugin.getSectionItem(sectionId).isHideIfNoPerms()) {
                      SendMessage.chatToPlayer(player, Lang.NO_PERMISSIONS_TO_OPEN_SHOP.get(player));
                   }
                }
-            } else if (!plugin.navBar.execute(this, player, id - value2)) {
+            } else if (!plugin.navBar.execute(this, player, buttonId - navBarStart)) {
                this.openForm(plugin, player, floodgatePlayer);
             }
          }
@@ -81,13 +84,13 @@ public class MainMenu extends BedrockInventory {
    }
 
    @Override
-   public void openGridForm(OnyxShop plugin, Player player, FloodgatePlayer floodgatePlayer, boolean flag) {
+   public void openGridForm(OnyxShop plugin, Player player, FloodgatePlayer floodgatePlayer, boolean doubleClick) {
       this.p = player;
-      this.buildGridForm(plugin, player, floodgatePlayer, flag);
+      this.buildGridForm(plugin, player, floodgatePlayer, doubleClick);
    }
 
-   private void buildGridForm(OnyxShop plugin, Player player, FloodgatePlayer floodgatePlayer, boolean flag) {
-      Builder builder = (Builder)SimpleForm.builder().title(this.getTitle(TitleManager.get(TitleManager.Menu.MAIN_MENU, player), this.items.length, 99, flag));
+   private void buildGridForm(OnyxShop plugin, Player player, FloodgatePlayer floodgatePlayer, boolean doubleClick) {
+      Builder builder = (Builder)SimpleForm.builder().title(this.getTitle(TitleManager.get(TitleManager.Menu.MAIN_MENU, player), this.items.length, 99, doubleClick));
 
       for (int index = 0; index < (plugin.navBar.isEnableMainNav() ? this.items.length - 9 : this.items.length); index++) {
          String mainMenuSectionForSlot = plugin.getMainMenuSectionForSlot(index);
@@ -104,66 +107,66 @@ public class MainMenu extends BedrockInventory {
       }
 
       if (plugin.navBar.isEnableMainNav()) {
-         int value = this.items.length - 9;
+         int navBarStart = this.items.length - 9;
          ItemStack[] mainMenuNavBar = plugin.navBar.getMainMenuNavBar(player);
          String[] mainMenuNavTextures = plugin.navBar.getMainMenuNavTextures();
 
          for (int index = 0; index < mainMenuNavBar.length; index++) {
             if (mainMenuNavBar[index] != null) {
-               this.addGridItem(builder, mainMenuNavBar[index], false, value, false, mainMenuNavTextures[index]);
+               this.addGridItem(builder, mainMenuNavBar[index], false, navBarStart, false, mainMenuNavTextures[index]);
             } else {
                builder.button("null");
             }
 
-            value++;
+            navBarStart++;
          }
       }
 
       builder.validResultHandler(element -> {
          int id = element.clickedButtonId();
          if (this.items[id] != null) {
-            this.handleClick(builder, plugin, player, floodgatePlayer, id, -1, flag);
+            this.handleClick(builder, plugin, player, floodgatePlayer, id, -1, doubleClick);
          }
       });
       floodgatePlayer.sendForm(builder);
    }
 
-   private void reopenGridForm(Builder builder, OnyxShop plugin, Player player, FloodgatePlayer floodgatePlayer, boolean flag, int value, int value2) {
-      if (flag && value != value2) {
-         builder = (Builder)SimpleForm.builder().title(this.getTitle(TitleManager.get(TitleManager.Menu.MAIN_MENU, player), this.items.length, value, flag));
+   private void reopenGridForm(Builder builder, OnyxShop plugin, Player player, FloodgatePlayer floodgatePlayer, boolean doubleClick, int page, int lastSlot) {
+      if (doubleClick && page != lastSlot) {
+         builder = (Builder)SimpleForm.builder().title(this.getTitle(TitleManager.get(TitleManager.Menu.MAIN_MENU, player), this.items.length, page, doubleClick));
 
          for (int index = 0; index < this.items.length; index++) {
             if (this.items[index] != null) {
-               this.readdGridItem(builder, index, value == index);
+               this.readdGridItem(builder, index, page == index);
             } else {
                builder.button("null");
             }
          }
 
-         value2 = value;
+         lastSlot = page;
       }
 
-      int value3 = value2;
-      Builder builder2 = builder;
+      int handlerLastClickedSlot = lastSlot;
+      Builder clickableBuilder = builder;
       builder.validResultHandler(element -> {
-         int id = element.clickedButtonId();
-         if (this.items[id] != null) {
-            this.handleClick(builder2, plugin, player, floodgatePlayer, id, value3, flag);
+         int buttonId = element.clickedButtonId();
+         if (this.items[buttonId] != null) {
+            this.handleClick(clickableBuilder, plugin, player, floodgatePlayer, buttonId, handlerLastClickedSlot, doubleClick);
          }
       });
       floodgatePlayer.sendForm(builder);
    }
 
-   private void handleClick(Builder builder, OnyxShop plugin, Player player, FloodgatePlayer floodgatePlayer, int value, int value2, boolean flag) {
-      if (flag && value2 != value) {
-         this.reopenGridForm(builder, plugin, player, floodgatePlayer, flag, value, value2);
+   private void handleClick(Builder builder, OnyxShop plugin, Player player, FloodgatePlayer floodgatePlayer, int slotIndex, int lastSlot, boolean doubleClick) {
+      if (doubleClick && lastSlot != slotIndex) {
+         this.reopenGridForm(builder, plugin, player, floodgatePlayer, doubleClick, slotIndex, lastSlot);
       } else {
-         if (this.items[value].isFillItem()) {
-            this.reopenGridForm(builder, plugin, player, floodgatePlayer, flag, 99, value2);
+         if (this.items[slotIndex].isFillItem()) {
+            this.reopenGridForm(builder, plugin, player, floodgatePlayer, doubleClick, 99, lastSlot);
          }
 
-         if (!plugin.navBar.isEnableMainNav() || value < this.items.length - 9 || value > this.items.length - 1) {
-            String mainMenuSectionForSlot = plugin.getMainMenuSectionForSlot(value);
+         if (!plugin.navBar.isEnableMainNav() || slotIndex < this.items.length - 9 || slotIndex > this.items.length - 1) {
+            String mainMenuSectionForSlot = plugin.getMainMenuSectionForSlot(slotIndex);
             if (mainMenuSectionForSlot != null && plugin.getSections().containsKey(mainMenuSectionForSlot)) {
                if (PermissionsCache.hasPermission(player, "OnyxShop.shop." + mainMenuSectionForSlot.toLowerCase())) {
                   com.onyxshop.objects.shops.ShopSection section = plugin.getSection(mainMenuSectionForSlot);
@@ -172,7 +175,7 @@ public class MainMenu extends BedrockInventory {
                   } else {
                      section.getClickCommands().forEach(entry -> CommandHelper.executeCommand(null, player, entry));
                      if (!section.isCloseMenu()) {
-                        this.reopenGridForm(builder, plugin, player, floodgatePlayer, flag, 99, value2);
+                        this.reopenGridForm(builder, plugin, player, floodgatePlayer, doubleClick, 99, lastSlot);
                      }
                   }
 
@@ -181,22 +184,22 @@ public class MainMenu extends BedrockInventory {
                   SendMessage.chatToPlayer(player, Lang.NO_PERMISSIONS_TO_OPEN_SHOP.get(player));
                }
             }
-         } else if (!plugin.navBar.execute(this, player, value - (this.items.length - 9))) {
-            this.reopenGridForm(builder, plugin, player, floodgatePlayer, flag, 99, value2);
+         } else if (!plugin.navBar.execute(this, player, slotIndex - (this.items.length - 9))) {
+            this.reopenGridForm(builder, plugin, player, floodgatePlayer, doubleClick, 99, lastSlot);
          }
       }
    }
 
    private static Set<String> getSections() {
-      LinkedHashSet values = new LinkedHashSet();
+      LinkedHashSet sectionIds = new LinkedHashSet();
 
       for (int size = 0; size < OnyxShop.getInstance().mainMenuSize; size++) {
          String mainMenuSectionForSlot = OnyxShop.getInstance().getMainMenuSectionForSlot(size);
          if (mainMenuSectionForSlot != null) {
-            values.add(mainMenuSectionForSlot);
+            sectionIds.add(mainMenuSectionForSlot);
          }
       }
 
-      return values;
+      return sectionIds;
    }
 }

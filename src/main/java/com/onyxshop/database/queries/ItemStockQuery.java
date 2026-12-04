@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import com.onyxshop.database.SQLQueries;
 
+/** Upserts the global stock amount for a single shop item. */
 public class ItemStockQuery implements Query {
    private final String itemPath;
    private final int amount;
@@ -15,13 +16,13 @@ public class ItemStockQuery implements Query {
    }
 
    @Override
-   public String format(String text) {
-      return SQLQueries.SAVE_ITEM_STOCK.init(text, SQLQueries.escape(this.itemPath), this.amount);
+   public String format(String table) {
+      return SQLQueries.SAVE_ITEM_STOCK.init(table, SQLQueries.escape(this.itemPath), this.amount);
    }
 
    @Override
-   public String formatPostgres(String text) {
-      return SQLQueries.SAVE_ITEM_STOCK_PG.init(text, SQLQueries.escape(this.itemPath), this.amount);
+   public String formatPostgres(String table) {
+      return SQLQueries.SAVE_ITEM_STOCK_PG.init(table, SQLQueries.escape(this.itemPath), this.amount);
    }
 
    @Override
@@ -30,11 +31,11 @@ public class ItemStockQuery implements Query {
    }
 
    @Override
-   public boolean equals(Object value) {
-      if (this == value) {
+   public boolean equals(Object other) {
+      if (this == other) {
          return true;
-      } else if (value != null && this.getClass() == value.getClass()) {
-         ItemStockQuery itemStockQuery = (ItemStockQuery)value;
+      } else if (other != null && this.getClass() == other.getClass()) {
+         ItemStockQuery itemStockQuery = (ItemStockQuery)other;
          return this.itemPath.equals(itemStockQuery.itemPath);
       } else {
          return false;

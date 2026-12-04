@@ -16,6 +16,12 @@ import com.onyxshop.providers.LimitedStockProvider;
 import com.onyxshop.util.ConfigUtil;
 import org.bukkit.entity.Player;
 
+/**
+ * Owns the optional storage and feature providers (database plus limited-stock, limited-sell,
+ * dynamic-pricing and display-cache providers) and reconfigures them on {@code /sreload}.
+ * Mutable provider fields are swapped on the server thread; async providers manage their own
+ * worker threads.
+ */
 public class ProviderManager {
    private final OnyxShop plugin;
    private Database db;
@@ -49,17 +55,17 @@ public class ProviderManager {
    }
 
    public void reloadProviders() {
-      boolean flag = this.usesLimitedStock();
-      boolean flag2 = this.usesLimitedSell();
+      boolean limitedStockEnabled = this.usesLimitedStock();
+      boolean limitedSellEnabled = this.usesLimitedSell();
       boolean enabled = ConfigManager.getConfig().getBoolean("dynamic-pricing.enabled");
       if (this.db == null) {
          if (this.setupDatabase()) {
             SendMessage.infoMessage(Lang.DATABASE_CONNECTED.get().replace("%database-type%", this.db.getClass().getSimpleName()));
-            if (flag) {
+            if (limitedStockEnabled) {
                this.limitedStockProvider = new LimitedStockProvider(this.plugin, this.db);
             }
 
-            if (flag2) {
+            if (limitedSellEnabled) {
                this.limitedSellProvider = new LimitedSellProvider(this.plugin, this.db);
             }
 
@@ -67,11 +73,11 @@ public class ProviderManager {
                this.dynamicPricingProvider = new DynamicPricingProvider(this.plugin, this.db);
             }
          } else {
-            if (flag) {
+            if (limitedStockEnabled) {
                SendMessage.warnMessage(Lang.COULD_NOT_ENABLE_LIMITEDSTOCK.get());
             }
 
-            if (flag2) {
+            if (limitedSellEnabled) {
                SendMessage.warnMessage(Lang.COULD_NOT_ENABLE_LIMITEDSELLSTOCK.get());
             }
 
@@ -80,7 +86,7 @@ public class ProviderManager {
             }
          }
       } else {
-         if (flag) {
+         if (limitedStockEnabled) {
             if (this.limitedStockProvider == null) {
                this.limitedStockProvider = new LimitedStockProvider(this.plugin, this.db);
             } else {
@@ -91,7 +97,7 @@ public class ProviderManager {
             this.limitedStockProvider = null;
          }
 
-         if (flag2) {
+         if (limitedSellEnabled) {
             if (this.limitedSellProvider == null) {
                this.limitedSellProvider = new LimitedSellProvider(this.plugin, this.db);
             } else {
@@ -119,8 +125,8 @@ public class ProviderManager {
       }
 
       if (this.db instanceof MySQL || this.db instanceof PostgreSQL) {
-         String text = ConfigManager.getConfig().getString((this.db instanceof PostgreSQL ? "postgresql" : "mysql") + ".display-cache", "AUTO");
-         if (text.equals("-1") || text.equals("DISABLED")) {
+         String displayCacheSetting = ConfigManager.getConfig().getString((this.db instanceof PostgreSQL ? "postgresql" : "mysql") + ".display-cache", "AUTO");
+         if (displayCacheSetting.equals("-1") || displayCacheSetting.equals("DISABLED")) {
             this.plugin.displayCache = false;
             if (this.displayCacheProvider != null) {
                this.displayCacheProvider.stop();
@@ -157,51 +163,56 @@ public class ProviderManager {
       }
    }
 
-   public void resetDynamicPricing(Object value) {
+   /**
+    * Resets stored dynamic prices and rebuilds the provider.
+    *
+    * @param sender console or player to send progress/errors to
+    */
+   public void resetDynamicPricing(Object sender) {
       if (this.db instanceof SQLite) {
          ConfigUtil.createBackup(Paths.get(OnyxShop.getInstance().getDataFolder() + "/database.db"));
       }
 
-      SendMessage.sendMessage(value, Lang.RESETTING_DYNAMICPRICING.get());
+      SendMessage.sendMessage(sender, Lang.RESETTING_DYNAMICPRICING.get());
       if (this.db.resetDynamicPricing()) {
          if (this.dynamicPricingProvider != null) {
             this.dynamicPricingProvider.stop();
          }
 
          this.dynamicPricingProvider = new DynamicPricingProvider(this.plugin, this.db);
-         SendMessage.sendMessage(value, Lang.DYNAMICPRICING_RESET.get());
-      } else if (value instanceof Player) {
-         SendMessage.errorMessage(value, "A error occurred while trying to reset the DynamicPricing from the database, see console for error logs");
+         SendMessage.sendMessage(sender, Lang.DYNAMICPRICING_RESET.get());
+      } else if (sender instanceof Player) {
+         SendMessage.errorMessage(sender, "A error occurred while trying to reset the DynamicPricing from the database, see console for error logs");
       }
    }
 
    private boolean setupDatabase() {
-      String text = ConfigManager.getConfig().getString("storage-type", "");
-      Object value;
-      switch (text) {
+      String storageType = ConfigManager.getConfig().getString("storage-type", "");
+      Object database;
+      switch (storageType) {
          case "MySQL":
-            value = new MySQL();
+            database = new MySQL();
             break;
          case "PostgreSQL":
-            value = new PostgreSQL();
+            database = new PostgreSQL();
             break;
          case "SQLite":
-            value = new SQLite();
+            database = new SQLite();
             break;
          default:
-            SendMessage.warnMessage(Lang.INVALID_STORAGE_TYPE.get().replace("%type%", text));
-            value = new SQLite();
+            SendMessage.warnMessage(Lang.INVALID_STORAGE_TYPE.get().replace("%type%", storageType));
+            database = new SQLite();
       }
 
-      this.db = (Database)value;
-      return ((Database)value).connect();
+      this.db = (Database)database;
+      return ((Database)database).connect();
    }
 
    private boolean usesLimitedStock() {
       for (String itemId : ConfigManager.getShops()) {
-         for (String text : this.plugin.getConfigManager().getItemsRaw(itemId)) {
-            String shopId = (this.plugin.getShopType(itemId) == ShopType.CATEGORY ? "pages." : "") + text;
-            if (ConfigManager.getShop(itemId).contains(shopId + ".stock-limit-player") || ConfigManager.getShop(itemId).contains(shopId + ".stock-limit-global")) {
+         for (String itemLoc : this.plugin.getConfigManager().getItemsRaw(itemId)) {
+            String itemPath = (this.plugin.getShopType(itemId) == ShopType.CATEGORY ? "pages." : "") + itemLoc;
+            if (ConfigManager.getShop(itemId).contains(itemPath + ".stock-limit-player") || ConfigManager.getShop(itemId).contains(itemPath + ".stock-limit-global")) {
                return true;
             }
          }
@@ -211,10 +222,10 @@ public class ProviderManager {
    }
 
    private boolean usesLimitedSell() {
-      for (String text : ConfigManager.getShops()) {
-         for (String text2 : this.plugin.getConfigManager().getItemsRaw(text)) {
-            String shopId = (this.plugin.getShopType(text) == ShopType.CATEGORY ? "pages." : "") + text2;
-            if (ConfigManager.getShop(text).contains(shopId + ".sell-limit-player") || ConfigManager.getShop(text).contains(shopId + ".sell-limit-global")) {
+      for (String shopSection : ConfigManager.getShops()) {
+         for (String itemLoc : this.plugin.getConfigManager().getItemsRaw(shopSection)) {
+            String itemPath = (this.plugin.getShopType(shopSection) == ShopType.CATEGORY ? "pages." : "") + itemLoc;
+            if (ConfigManager.getShop(shopSection).contains(itemPath + ".sell-limit-player") || ConfigManager.getShop(shopSection).contains(itemPath + ".sell-limit-global")) {
                return true;
             }
          }

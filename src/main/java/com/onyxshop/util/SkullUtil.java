@@ -37,6 +37,16 @@ import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
 import org.json.simple.parser.ParseException;
 
+/**
+ * Reads and writes player-head textures. Texture data is fetched from the Mojang
+ * session API, cached in {@link SkullCache}, and applied through NMS reflection so
+ * the same code works across the supported server versions and mappings.
+ *
+ * <p>The reflection handles are resolved once in the static initializer and only
+ * read afterwards. Network fetches are dispatched through the plugin scheduler
+ * and never block the calling thread; the public {@code setSkullTexture} methods
+ * therefore update the item later, possibly on a different tick.</p>
+ */
 public class SkullUtil {
    private static final String VALUE_PROPERTY = "{\"textures\":{\"SKIN\":";
    private static OnyxShop plugin;
@@ -62,9 +72,9 @@ public class SkullUtil {
       return nameMethod.apply(gameProfile);
    }
 
-   public SkullUtil(OnyxShop plugin2) {
-      SKULL_CACHE = new SkullCache(plugin2);
-      plugin = plugin2;
+   public SkullUtil(OnyxShop plugin) {
+      SKULL_CACHE = new SkullCache(plugin);
+      SkullUtil.plugin = plugin;
    }
 
    public void saveCache() {
@@ -79,34 +89,34 @@ public class SkullUtil {
       }
    }
 
-   private static String getPost(String text) throws IOException {
-      URL url = new URL(text);
+   private static String getPost(String urlString) throws IOException {
+      URL url = new URL(urlString);
       BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(url.openStream()));
       StringBuilder builder = new StringBuilder();
 
-      for (String text2 : bufferedReader.lines().collect(Collectors.toList())) {
-         builder.append(text2);
+      for (String line : bufferedReader.lines().collect(Collectors.toList())) {
+         builder.append(line);
       }
 
       bufferedReader.close();
       return builder.toString().replaceAll(" ", "");
    }
 
-   private static void cache(Consumer<String> task, ItemStack itemStack, String itemId) {
+   private static void cache(Consumer<String> textureCallback, ItemStack itemStack, String itemId) {
       if (!itemId.equals("CS-CoreLib")) {
          try {
-            String post = getPost("https://api.minecraftservices.com/minecraft/profile/lookup/name/" + itemId);
-            String text = (String)((JSONObject)new JSONParser().parse(post)).get("id");
-            String post2 = getPost("https://sessionserver.mojang.com/session/minecraft/profile/" + text + "?unsigned=false");
-            JSONObject jsonObject = (JSONObject)((JSONArray)((JSONObject)new JSONParser().parse(post2)).get("properties")).get(0);
-            task.accept(getTextureURL(JsonUtil.getString(jsonObject, "value")));
+            String profileJson = getPost("https://api.minecraftservices.com/minecraft/profile/lookup/name/" + itemId);
+            String profileId = (String)((JSONObject)new JSONParser().parse(profileJson)).get("id");
+            String sessionJson = getPost("https://sessionserver.mojang.com/session/minecraft/profile/" + profileId + "?unsigned=false");
+            JSONObject jsonObject = (JSONObject)((JSONArray)((JSONObject)new JSONParser().parse(sessionJson)).get("properties")).get(0);
+            textureCallback.accept(getTextureURL(JsonUtil.getString(jsonObject, "value")));
          } catch (FileNotFoundException exception) {
-            task.accept(" ");
+            textureCallback.accept(" ");
          } catch (SocketException exception) {
             SendMessage.logDebugMessage(
                "Socket exception occurred while trying to retrieve skull texture for player '" + itemId + "', trying again in 5 seconds..."
             );
-            plugin.runTaskLaterAsync(() -> cache(task, itemStack, itemId), 100L);
+            plugin.runTaskLaterAsync(() -> cache(textureCallback, itemStack, itemId), 100L);
          } catch (UnknownHostException exception) {
          } catch (IOException exception) {
             if (exception.getMessage().contains("429")) {
@@ -118,7 +128,7 @@ public class SkullUtil {
                }
 
                plugin.runTaskLaterAsync(() -> {
-                  cache(task, itemStack, itemId);
+                  cache(textureCallback, itemStack, itemId);
                   rateLimit = false;
                }, 1200L);
             } else {
@@ -132,10 +142,10 @@ public class SkullUtil {
       }
    }
 
-   public static String getPlayerSkullTexture(Object value) {
+   public static String getPlayerSkullTexture(Object profileObject) {
       try {
-         String playerName = new String(Base64.getDecoder().decode((String)VALUE.get(value)));
-         JsonObject jsonObject = ((JsonObject)new Gson().fromJson(playerName, JsonObject.class)).get("textures").getAsJsonObject();
+         String decodedTextures = new String(Base64.getDecoder().decode((String)VALUE.get(profileObject)));
+         JsonObject jsonObject = ((JsonObject)new Gson().fromJson(decodedTextures, JsonObject.class)).get("textures").getAsJsonObject();
          jsonObject.get("SKIN").getAsJsonObject().remove("metadata");
          return Base64.getEncoder().encodeToString(("{\"textures\":" + jsonObject + "}").getBytes());
       } catch (Exception exception) {
@@ -166,16 +176,16 @@ public class SkullUtil {
    }
 
    private static GameProfile getProfile(SkullMeta skullMeta) throws IllegalAccessException {
-      Object value = PROFILE.get(skullMeta);
-      return (GameProfile)(profileClass == GameProfile.class ? value : MODERN_PROFILE.get(value));
+      Object profileHolder = PROFILE.get(skullMeta);
+      return (GameProfile)(profileClass == GameProfile.class ? profileHolder : MODERN_PROFILE.get(profileHolder));
    }
 
    private static String getSkullTexture(GameProfile gameProfile) {
       if (gameProfile != null && !getProperties(gameProfile).get("textures").isEmpty()) {
          for (Property property : getProperties(gameProfile).get("textures")) {
-            String value = getValue(property);
-            if (!value.isEmpty()) {
-               return value;
+            String texture = getValue(property);
+            if (!texture.isEmpty()) {
+               return texture;
             }
          }
       }
@@ -183,24 +193,24 @@ public class SkullUtil {
       return null;
    }
 
-   public static String getTextureURL(String text) {
-      String text2 = new String(Base64.getDecoder().decode(text));
+   public static String getTextureURL(String base64Texture) {
+      String decodedJson = new String(Base64.getDecoder().decode(base64Texture));
 
       try {
-         JSONObject jsonObject = (JSONObject)new JSONParser().parse(text2);
-         String text3 = ((JSONObject)jsonObject.get("textures")).get("SKIN").toString().replace("\\", "").replace("https://", "http://");
-         return encodeTexture(text3);
+         JSONObject jsonObject = (JSONObject)new JSONParser().parse(decodedJson);
+         String skinUrl = ((JSONObject)jsonObject.get("textures")).get("SKIN").toString().replace("\\", "").replace("https://", "http://");
+         return encodeTexture(skinUrl);
       } catch (ParseException exception) {
          return "";
       } catch (Exception exception) {
-         SendMessage.errorMessage("Failed to get skull texture from item: " + text2);
+         SendMessage.errorMessage("Failed to get skull texture from item: " + decodedJson);
          exception.printStackTrace();
          return null;
       }
    }
 
-   private static String encodeTexture(String text) {
-      return Base64.getEncoder().encodeToString(("{\"textures\":{\"SKIN\":" + text + "}}").getBytes());
+   private static String encodeTexture(String textureJson) {
+      return Base64.getEncoder().encodeToString(("{\"textures\":{\"SKIN\":" + textureJson + "}}").getBytes());
    }
 
    public static boolean hasSkullOwner(SkullMeta skullMeta) {
@@ -222,13 +232,13 @@ public class SkullUtil {
       return false;
    }
 
-   public static boolean isSimilarSkull(ItemStack itemStack, ItemStack itemStack2) {
-      return getSkullTexture((SkullMeta)itemStack.getItemMeta()).equals(getSkullTexture((SkullMeta)itemStack2.getItemMeta()));
+   public static boolean isSimilarSkull(ItemStack first, ItemStack second) {
+      return getSkullTexture((SkullMeta)first.getItemMeta()).equals(getSkullTexture((SkullMeta)second.getItemMeta()));
    }
 
-   public static boolean isSimilarTexture(GameProfile gameProfile, GameProfile gameProfile2) {
+   public static boolean isSimilarTexture(GameProfile first, GameProfile second) {
       try {
-         return getSkullTexture(gameProfile).equals(getSkullTexture(gameProfile2));
+         return getSkullTexture(first).equals(getSkullTexture(second));
       } catch (Exception exception) {
          SendMessage.errorMessage("Failed to match skull texture from item");
          exception.printStackTrace();
@@ -236,45 +246,55 @@ public class SkullUtil {
       }
    }
 
-   public static void setSkullTextureFromHash(SkullMeta skullMeta, String text) {
-      GameProfile gameProfile = createNewProfile(UUID.nameUUIDFromBytes(text.getBytes(StandardCharsets.UTF_8)), skullMeta.hasOwner() ? getSkullProfile(skullMeta) : "");
-      getProperties(gameProfile).put("textures", new Property("textures", text));
+   public static void setSkullTextureFromHash(SkullMeta skullMeta, String textureHash) {
+      GameProfile gameProfile = createNewProfile(UUID.nameUUIDFromBytes(textureHash.getBytes(StandardCharsets.UTF_8)), skullMeta.hasOwner() ? getSkullProfile(skullMeta) : "");
+      getProperties(gameProfile).put("textures", new Property("textures", textureHash));
       applySkullProfile(gameProfile, skullMeta);
    }
 
-   public static void setSkullTexture(ItemStack itemStack, SkullMeta skullMeta, String itemId, boolean flag) {
-      String skull = SKULL_CACHE.getSkull(itemId);
-      if (skull == null) {
-         Consumer<String> task = element -> {
-            SKULL_CACHE.cacheSkull(itemId, element);
+   /**
+    * Applies the cached texture for {@code itemId}, fetching it when absent.
+    *
+    * @param async when true the Mojang lookup is dispatched asynchronously; the
+    *     item may be updated on a later tick
+    */
+   public static void setSkullTexture(ItemStack itemStack, SkullMeta skullMeta, String itemId, boolean async) {
+      String cachedTexture = SKULL_CACHE.getSkull(itemId);
+      if (cachedTexture == null) {
+         Consumer<String> textureCallback = texture -> {
+            SKULL_CACHE.cacheSkull(itemId, texture);
             plugin.runTaskLater(() -> {
-               SkullMeta skullMeta2 = (SkullMeta)itemStack.getItemMeta();
-               setSkullTexture(skullMeta2, itemId, element);
-               itemStack.setItemMeta(skullMeta2);
+               SkullMeta appliedMeta = (SkullMeta)itemStack.getItemMeta();
+               setSkullTexture(appliedMeta, itemId, texture);
+               itemStack.setItemMeta(appliedMeta);
             }, 1L);
          };
-         if (flag) {
-            plugin.runTaskLaterAsync(() -> cache(task, itemStack, itemId), 1L);
+         if (async) {
+            plugin.runTaskLaterAsync(() -> cache(textureCallback, itemStack, itemId), 1L);
          } else {
-            cache(task, itemStack, itemId);
+            cache(textureCallback, itemStack, itemId);
          }
       } else if (skullMeta == null) {
-         SkullMeta skullMeta2 = (SkullMeta)itemStack.getItemMeta();
-         setSkullTexture(skullMeta2, itemId, skull);
-         itemStack.setItemMeta(skullMeta2);
+         SkullMeta appliedMeta = (SkullMeta)itemStack.getItemMeta();
+         setSkullTexture(appliedMeta, itemId, cachedTexture);
+         itemStack.setItemMeta(appliedMeta);
       } else {
-         setSkullTexture(skullMeta, itemId, skull);
+         setSkullTexture(skullMeta, itemId, cachedTexture);
       }
    }
 
-   public static void setSkullTexture(Consumer<Object> task, ItemStack itemStack, SkullMeta skullMeta, String itemId, String text) {
-      String text2 = text == null ? SKULL_CACHE.getSkull(itemId) : text;
-      if (text2 == null) {
-         plugin.runTaskLaterAsync(() -> cache(element -> {
-            SKULL_CACHE.cacheSkull(itemId, element);
+   /**
+    * Resolves the texture (using {@code texture} when provided, otherwise the
+    * cache) and hands the resulting profile to {@code profileCallback}.
+    */
+   public static void setSkullTexture(Consumer<Object> profileCallback, ItemStack itemStack, SkullMeta skullMeta, String itemId, String texture) {
+      String resolvedTexture = texture == null ? SKULL_CACHE.getSkull(itemId) : texture;
+      if (resolvedTexture == null) {
+         plugin.runTaskLaterAsync(() -> cache(fetchedTexture -> {
+            SKULL_CACHE.cacheSkull(itemId, fetchedTexture);
             plugin.runTask(() -> {
                try {
-                  task.accept(getProfile(itemId, element));
+                  profileCallback.accept(getProfile(itemId, fetchedTexture));
                } catch (Exception exception) {
                   SendMessage.warnMessage("Failed to retrieve skull texture for player '" + itemId + "'");
                   exception.printStackTrace();
@@ -282,30 +302,35 @@ public class SkullUtil {
             });
          }, itemStack, itemId), 1L);
       } else if (skullMeta == null) {
-         SkullMeta skullMeta2 = (SkullMeta)itemStack.getItemMeta();
-         setSkullTexture(skullMeta2, itemId, text2);
-         itemStack.setItemMeta(skullMeta2);
+         SkullMeta appliedMeta = (SkullMeta)itemStack.getItemMeta();
+         setSkullTexture(appliedMeta, itemId, resolvedTexture);
+         itemStack.setItemMeta(appliedMeta);
       } else {
-         setSkullTexture(skullMeta, itemId, text2);
+         setSkullTexture(skullMeta, itemId, resolvedTexture);
       }
    }
 
-   private static void setSkullTexture(SkullMeta skullMeta, String text, String text2) {
-      applySkullProfile(getProfile(text, text2), skullMeta);
+   private static void setSkullTexture(SkullMeta skullMeta, String itemId, String texture) {
+      applySkullProfile(getProfile(itemId, texture), skullMeta);
    }
 
-   private static Object getProfile(String text, String text2) {
-      GameProfile gameProfile = createNewProfile(UUID.nameUUIDFromBytes(text2.getBytes(StandardCharsets.UTF_8)), text);
-      getProperties(gameProfile).put("textures", new Property("textures", text2));
+   private static Object getProfile(String itemId, String texture) {
+      GameProfile gameProfile = createNewProfile(UUID.nameUUIDFromBytes(texture.getBytes(StandardCharsets.UTF_8)), itemId);
+      getProperties(gameProfile).put("textures", new Property("textures", texture));
       return gameProfile;
    }
 
-   public static void applySkullProfile(Object value, SkullMeta skullMeta) {
+   /**
+    * Installs a {@link GameProfile} (or its modern resolved form) onto a skull
+    * meta through the cached reflection handles. Failures are logged and leave
+    * the meta untouched.
+    */
+   public static void applySkullProfile(Object profileObject, SkullMeta skullMeta) {
       try {
          if (PROFILE_SETTER != null) {
-            PROFILE_SETTER.invoke(skullMeta, profileClass == GameProfile.class ? value : getModernProfile((GameProfile)value));
+            PROFILE_SETTER.invoke(skullMeta, profileClass == GameProfile.class ? profileObject : getModernProfile((GameProfile)profileObject));
          } else {
-            PROFILE.set(skullMeta, value);
+            PROFILE.set(skullMeta, profileObject);
          }
       } catch (IllegalAccessException | IllegalArgumentException | ExceptionInInitializerError | InvocationTargetException exception) {
          SendMessage.logDebugMessage("Failed to create skull texture");
@@ -313,39 +338,43 @@ public class SkullUtil {
       }
    }
 
+   /**
+    * Reads the player's current skin and refreshes the cache entry when it
+    * changed. Failures are swallowed because skins are cosmetic.
+    */
    public static void updateTexture(Player player) {
-      String text = null;
+      String texture = null;
 
       try {
          Method method = player.getClass().getDeclaredMethod(plugin.version > 117 ? "getPlayerProfile" : "getProfile");
          method.setAccessible(true);
          if (plugin.version > 117) {
-            String playerName = ((PlayerProfile)method.invoke(player)).getTextures().getSkin().toString();
-            if (playerName == null) {
+            String skinUrl = ((PlayerProfile)method.invoke(player)).getTextures().getSkin().toString();
+            if (skinUrl == null) {
                return;
             }
 
-            text = encodeTexture("{\"url\":\"" + playerName + "\"}");
+            texture = encodeTexture("{\"url\":\"" + skinUrl + "\"}");
          } else {
-            text = getSkullTexture((GameProfile)method.invoke(player));
-            if (text == null) {
+            texture = getSkullTexture((GameProfile)method.invoke(player));
+            if (texture == null) {
                return;
             }
 
-            text = getTextureURL(text);
+            texture = getTextureURL(texture);
          }
       } catch (Exception exception) {
       }
 
-      if (text != null) {
+      if (texture != null) {
          SkullCache.PlayerTexture playerTexture = SKULL_CACHE.getTexture(player.getName());
          if (playerTexture == null) {
-            SKULL_CACHE.cacheSkull(player.getName(), text);
+            SKULL_CACHE.cacheSkull(player.getName(), texture);
          } else {
             try {
-               if (!text.equalsIgnoreCase(playerTexture.getTexture())) {
+               if (!texture.equalsIgnoreCase(playerTexture.getTexture())) {
                   SendMessage.logDebugMessage("Detected skin change of " + player.getName() + ", updating cached skin...");
-                  SKULL_CACHE.cacheSkull(player.getName(), text);
+                  SKULL_CACHE.cacheSkull(player.getName(), texture);
                }
             } catch (ArrayIndexOutOfBoundsException exception) {
             }
@@ -373,18 +402,18 @@ public class SkullUtil {
       }
    }
 
-   private static GameProfile createNewProfile(UUID uniqueId, String text) {
+   private static GameProfile createNewProfile(UUID uniqueId, String playerName) {
       if (ServerInfo.getVersion().newerOrEqualAs(ServerInfo.Version.v1_21_R6)) {
          try {
-            PropertyMap propertyMap2 = new PropertyMap(LinkedHashMultimap.create());
-            propertyMap.set(propertyMap2, LinkedHashMultimap.create());
-            return new GameProfile(uniqueId, text, propertyMap2);
+            PropertyMap newProperties = new PropertyMap(LinkedHashMultimap.create());
+            propertyMap.set(newProperties, LinkedHashMultimap.create());
+            return new GameProfile(uniqueId, playerName, newProperties);
          } catch (IllegalAccessException exception) {
             SendMessage.errorMessage("Failed to create modern player profile properties map");
             throw new RuntimeException(exception);
          }
       } else {
-         return new GameProfile(uniqueId, text);
+         return new GameProfile(uniqueId, playerName);
       }
    }
 
@@ -402,9 +431,9 @@ public class SkullUtil {
    private static Function<GameProfile, PropertyMap> getPropertiesMethod() {
       try {
          Method method = GameProfile.class.getMethod("getProperties");
-         return element -> {
+         return profile -> {
             try {
-               return (PropertyMap)method.invoke(element);
+               return (PropertyMap)method.invoke(profile);
             } catch (Exception exception) {
                throw new RuntimeException(exception);
             }
@@ -417,9 +446,9 @@ public class SkullUtil {
    private static Function<GameProfile, String> getNameMethod() {
       try {
          Method method = GameProfile.class.getMethod("getName");
-         return element -> {
+         return profile -> {
             try {
-               return (String)method.invoke(element);
+               return (String)method.invoke(profile);
             } catch (Exception exception) {
                throw new RuntimeException(exception);
             }
@@ -483,11 +512,11 @@ public class SkullUtil {
       }
 
       try {
-         Class type = Class.forName("com.mojang.authlib.properties.PropertyMap");
-         propertyMap = type.getDeclaredField("properties");
+         Class propertyMapClass = Class.forName("com.mojang.authlib.properties.PropertyMap");
+         propertyMap = propertyMapClass.getDeclaredField("properties");
          propertyMap.setAccessible(true);
-         Class type2 = Class.forName("org.geysermc.floodgate.skin.SkinDataImpl");
-         VALUE = type2.getDeclaredField("value");
+         Class skinDataClass = Class.forName("org.geysermc.floodgate.skin.SkinDataImpl");
+         VALUE = skinDataClass.getDeclaredField("value");
          VALUE.setAccessible(true);
       } catch (SecurityException | NoSuchFieldException exception) {
          exception.printStackTrace();

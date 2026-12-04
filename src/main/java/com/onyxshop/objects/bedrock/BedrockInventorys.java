@@ -18,6 +18,10 @@ import org.geysermc.floodgate.api.player.FloodgatePlayer;
 import org.geysermc.floodgate.util.DeviceOs;
 import org.geysermc.floodgate.util.InputMode;
 
+/**
+* Manages the Bedrock form screens and the settings that decide whether a player gets a
+* form instead of a chest inventory. Configured on startup and shared on the server thread.
+*/
 public class BedrockInventorys {
    private final Set<String> TOUCH_DEVICES = new HashSet<>(Arrays.asList("GOOGLE", "IOS", "AMAZON", "WINDOWS_PHONE"));
    private final OnyxShop plugin;
@@ -62,23 +66,23 @@ public class BedrockInventorys {
    public void openShopSection(
       Player player,
       ShopSection section,
-      int value,
-      boolean flag,
+      int page,
+      boolean backButtonDisabled,
       String shopId,
       Map<Integer, ItemStack> map,
       List<String> sectionIds,
       ItemStack itemStack,
-      Translatable text,
-      int value2,
-      boolean flag2
+      Translatable title,
+      int size,
+      boolean navBarEnabled
    ) {
       FloodgatePlayer floodgatePlayer = this.api.getPlayer(player.getUniqueId());
       if (floodgatePlayer != null) {
          if (this.gridForms) {
-            new com.onyxshop.objects.bedrock.inventorys.ShopSection(true, section, value, flag, shopId, map, sectionIds, itemStack, text, value2, flag2)
+            new com.onyxshop.objects.bedrock.inventorys.ShopSection(true, section, page, backButtonDisabled, shopId, map, sectionIds, itemStack, title, size, navBarEnabled)
                .openGridForm(this.plugin, player, floodgatePlayer, this.usesDoubleClick(floodgatePlayer));
          } else {
-            new com.onyxshop.objects.bedrock.inventorys.ShopSection(false, section, value, flag, shopId, map, sectionIds, itemStack, text, value2, flag2)
+            new com.onyxshop.objects.bedrock.inventorys.ShopSection(false, section, page, backButtonDisabled, shopId, map, sectionIds, itemStack, title, size, navBarEnabled)
                .openForm(this.plugin, player, floodgatePlayer);
          }
       }

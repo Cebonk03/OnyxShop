@@ -11,6 +11,12 @@ import org.json.simple.JSONObject;
 import org.json.simple.parser.ParseException;
 import org.json.simple.parser.JSONParser;
 
+/**
+ * Thin wrappers over {@code org.json.simple} parsing that return the concrete
+ * JSON types the plugin expects, plus unchecked getters for known-value maps.
+ * The shared parser instance is not thread-safe; callers should parse on one
+ * thread at a time.
+ */
 public final class JsonUtil {
    private static final JSONParser parser = new JSONParser();
 
@@ -25,35 +31,35 @@ public final class JsonUtil {
       return (JSONObject)parser.parse(fileReader);
    }
 
-   public static JSONObject parseJson(String text) throws ParseException {
-      return (JSONObject)parser.parse(text);
+   public static JSONObject parseJson(String json) throws ParseException {
+      return (JSONObject)parser.parse(json);
    }
 
-   public static JSONArray parseArray(List<String> values) throws ParseException {
-      return (JSONArray)parser.parse(values.toString());
+   public static JSONArray parseArray(List<String> elements) throws ParseException {
+      return (JSONArray)parser.parse(elements.toString());
    }
 
-   public static JSONArray parseArray(String text) throws ParseException {
-      return (JSONArray)parser.parse(text);
+   public static JSONArray parseArray(String json) throws ParseException {
+      return (JSONArray)parser.parse(json);
    }
 
    public static JSONArray parseArray(InputStreamReader inputStreamReader) throws ParseException, IOException {
       return (JSONArray)parser.parse(inputStreamReader);
    }
 
-   public static String getString(JSONObject jsonObject, String text) {
-      return (String)jsonObject.get(text);
+   public static String getString(JSONObject jsonObject, String key) {
+      return (String)jsonObject.get(key);
    }
 
-   public static Long getLong(JSONObject jsonObject, String text) {
-      return (Long)jsonObject.get(text);
+   public static Long getLong(JSONObject jsonObject, String key) {
+      return (Long)jsonObject.get(key);
    }
 
-   public static ArrayList<String> getArray(JSONObject jsonObject, String text) {
-      return (ArrayList<String>)jsonObject.get(text);
+   public static ArrayList<String> getArray(JSONObject jsonObject, String key) {
+      return (ArrayList<String>)jsonObject.get(key);
    }
 
-   public static Map<String, String> getMap(JSONObject jsonObject, String text) {
-      return (Map<String, String>)jsonObject.get(text);
+   public static Map<String, String> getMap(JSONObject jsonObject, String key) {
+      return (Map<String, String>)jsonObject.get(key);
    }
 }

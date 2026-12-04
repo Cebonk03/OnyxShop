@@ -17,6 +17,12 @@ import com.onyxshop.util.EconomyType;
 import com.onyxshop.util.exceptions.EconomyLoadException;
 import org.bukkit.OfflinePlayer;
 
+/**
+ * Economy provider bridging the EcoBits plugin API.
+ *
+ * Wraps EcoBits currencies resolved by id or the first registered currency.
+ * Currency strings come from {@code currency-formats.ecobits[:currency]}.
+ */
 public class EcoBitsEconomy implements EconomyProvider {
    private String currency;
    private Currency cur;
@@ -27,8 +33,8 @@ public class EcoBitsEconomy implements EconomyProvider {
    private boolean wait = false;
    private PriceFormatter.Format priceFormat;
 
-   public EcoBitsEconomy(String text) {
-      this.currency = text;
+   public EcoBitsEconomy(String currencyId) {
+      this.currency = currencyId;
    }
 
    @Override
@@ -65,14 +71,14 @@ public class EcoBitsEconomy implements EconomyProvider {
    }
 
    private void registerCurrency() throws EconomyLoadException {
-      String text;
+      String currencyKey;
       if (this.currency != null && !this.currency.isEmpty()) {
          this.cur = Currencies.getByID(this.currency);
          if (this.cur == null) {
             throw new EconomyLoadException("Failed to register a EcoBits currency named as '" + this.currency + "'");
          }
 
-         text = this.currency;
+         currencyKey = this.currency;
          SendMessage.infoMessage("Successfully registered currency '" + this.cur.getName() + "' from EcoBits");
       } else {
          this.cur = (Currency)Currencies.values().stream().findFirst().orElse(null);
@@ -80,11 +86,11 @@ public class EcoBitsEconomy implements EconomyProvider {
             throw new EconomyLoadException("Failed to find default currency from EcoBits");
          }
 
-         text = this.cur.getId();
-         SendMessage.infoMessage("Successfully hooked into EcoBits and using default currency: " + text + "(" + this.cur.getName() + ")");
+         currencyKey = this.cur.getId();
+         SendMessage.infoMessage("Successfully hooked into EcoBits and using default currency: " + currencyKey + "(" + this.cur.getName() + ")");
       }
 
-      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.ecobits:" + text);
+      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.ecobits:" + currencyKey);
       if (!ConfigManager.getConfig().contains(pathIgnoreCase)) {
          pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.ecobits");
       }
@@ -159,37 +165,37 @@ public class EcoBitsEconomy implements EconomyProvider {
       this.friendly = PlaceholderAPIHook.translate(null, this.friendly);
    }
 
-   private void formatSingular(String text) {
-      String name = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".singular", this.cur.getName()));
-      if (!name.isEmpty()) {
-         if (this.isSymbol(name)) {
-            this.singular = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", name).getLegacy();
+   private void formatSingular(String configPath) {
+      String currencyName = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".singular", this.cur.getName()));
+      if (!currencyName.isEmpty()) {
+         if (this.isSymbol(currencyName)) {
+            this.singular = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", currencyName).getLegacy();
          } else {
-            this.singular = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", name).getLegacy();
+            this.singular = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", currencyName).getLegacy();
          }
       } else {
          this.singular = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", Lang.CURRENCYSYMBOL.get()).getLegacy();
       }
    }
 
-   private void formatPlural(String text) {
-      String name = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".plural", this.cur.getName()));
-      if (!name.isEmpty()) {
-         if (this.isSymbol(name)) {
-            this.plural = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", name).getLegacy();
+   private void formatPlural(String configPath) {
+      String currencyName = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".plural", this.cur.getName()));
+      if (!currencyName.isEmpty()) {
+         if (this.isSymbol(currencyName)) {
+            this.plural = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", currencyName).getLegacy();
          } else {
-            this.plural = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", name).getLegacy();
+            this.plural = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", currencyName).getLegacy();
          }
       } else {
          this.plural = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", Lang.CURRENCYSYMBOL.get()).getLegacy();
       }
    }
 
-   private void formatFriendly(String text) {
-      this.friendly = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".friendly", this.cur.getName()));
+   private void formatFriendly(String configPath) {
+      this.friendly = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".friendly", this.cur.getName()));
    }
 
-   private boolean isSymbol(String text) {
-      return text.chars().count() == 1L;
+   private boolean isSymbol(String currencyName) {
+      return currencyName.chars().count() == 1L;
    }
 }

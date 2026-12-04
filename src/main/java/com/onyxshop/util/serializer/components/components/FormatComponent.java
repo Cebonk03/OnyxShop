@@ -4,6 +4,15 @@ import java.util.HashMap;
 import com.onyxshop.util.serializer.components.Component;
 import org.json.simple.JSONObject;
 
+/**
+ * A single formatted text run: color (legacy name or {@code #rrggbb} hex) plus
+ * optional bold/italic/underline/obfuscated/strikethrough styling.
+ *
+ * <p>Serialization is deliberately sparse: only styling that was actually
+ * requested is emitted. The one asymmetry is italic, which is written whenever
+ * {@link #useItalic()} has been called, even though its emitted value is the
+ * current {@code italic} flag.</p>
+ */
 public class FormatComponent implements Component {
    boolean useItalic;
    boolean reset;
@@ -15,30 +24,30 @@ public class FormatComponent implements Component {
    boolean obfuscated;
    boolean strikethrough;
 
-   public FormatComponent(int value) {
-      this.useItalic = value > 1;
+   public FormatComponent(int codeIndex) {
+      this.useItalic = codeIndex > 1;
    }
 
-   public FormatComponent(String text, String text2, boolean flag, boolean flag2, boolean flag3, boolean flag4, boolean flag5) {
-      this.text = text;
-      this.color = text2;
-      this.bold = flag;
-      this.italic = flag2;
-      this.underlined = flag3;
-      this.obfuscated = flag4;
-      this.strikethrough = flag5;
+   public FormatComponent(String content, String color, boolean bold, boolean italic, boolean underlined, boolean obfuscated, boolean strikethrough) {
+      this.text = content;
+      this.color = color;
+      this.bold = bold;
+      this.italic = italic;
+      this.underlined = underlined;
+      this.obfuscated = obfuscated;
+      this.strikethrough = strikethrough;
    }
 
-   public void setText(String text) {
-      this.text = text;
+   public void setText(String content) {
+      this.text = content;
    }
 
-   public void setColor(String text) {
-      this.color = text;
+   public void setColor(String color) {
+      this.color = color;
    }
 
-   public void setHex(String text) {
-      this.color = "#" + text;
+   public void setHex(String hex) {
+      this.color = "#" + hex;
    }
 
    public void setBold() {
@@ -75,32 +84,32 @@ public class FormatComponent implements Component {
 
    @Override
    public Object serialize() {
-      HashMap map = new HashMap();
-      map.put("text", this.text);
+      HashMap jsonFields = new HashMap();
+      jsonFields.put("text", this.text);
       if (!this.color.isEmpty()) {
-         map.put("color", this.color);
+         jsonFields.put("color", this.color);
       }
 
       if (this.bold) {
-         map.put("bold", true);
+         jsonFields.put("bold", true);
       }
 
       if (this.useItalic) {
-         map.put("italic", this.italic);
+         jsonFields.put("italic", this.italic);
       }
 
       if (this.underlined) {
-         map.put("underlined", true);
+         jsonFields.put("underlined", true);
       }
 
       if (this.obfuscated) {
-         map.put("obfuscated", true);
+         jsonFields.put("obfuscated", true);
       }
 
       if (this.strikethrough) {
-         map.put("strikethrough", true);
+         jsonFields.put("strikethrough", true);
       }
 
-      return new JSONObject(map);
+      return new JSONObject(jsonFields);
    }
 }

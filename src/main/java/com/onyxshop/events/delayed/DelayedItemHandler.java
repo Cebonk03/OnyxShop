@@ -11,6 +11,9 @@ import com.onyxshop.util.exceptions.ItemRequirementLoadException;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 
+/**
+ * Dispatches provider-load events to registered delayed item providers.
+ */
 public class DelayedItemHandler implements Listener {
    private final Collection<DelayedItemProvider> PROVIDERS = new ArrayList<>();
    private final OnyxShop plugin;

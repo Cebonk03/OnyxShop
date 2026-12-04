@@ -24,6 +24,12 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Enchantment provider bridging the CrazyEnchantments plugin API.
+ *
+ * Uses the plugin's starter/registry objects to resolve and apply enchantments to
+ * item stacks; call on the server thread.
+ */
 public class CrazyEnchantmentsHook implements EnchantProvider {
    private final Starter ce = ((CrazyEnchantments)Bukkit.getPluginManager().getPlugin("CrazyEnchantments")).getStarter();
 
@@ -36,11 +42,11 @@ public class CrazyEnchantmentsHook implements EnchantProvider {
    }
 
    @Override
-   public SimpleEnchantment getEnchant(String itemId, int value) throws ItemLoadException {
+   public SimpleEnchantment getEnchant(String itemId, int level) throws ItemLoadException {
       CEnchantment cEnchantment = this.ce.getCrazyManager().getEnchantmentFromName(itemId);
       if (cEnchantment != null) {
-         value = OnyxShop.getInstance().allowUnsafeEnchants ? value : (value > cEnchantment.getMaxLevel() ? cEnchantment.getMaxLevel() : value);
-         return new SimpleEnchantment(EnchantsProvider.Provider.CRAZY_ENCHANTS, cEnchantment, itemId, value);
+         level = OnyxShop.getInstance().allowUnsafeEnchants ? level : (level > cEnchantment.getMaxLevel() ? cEnchantment.getMaxLevel() : level);
+         return new SimpleEnchantment(EnchantsProvider.Provider.CRAZY_ENCHANTS, cEnchantment, itemId, level);
       } else {
          throw new ItemLoadException("CrazyEnchantments could not find a enchantment with name '" + itemId + "'");
       }

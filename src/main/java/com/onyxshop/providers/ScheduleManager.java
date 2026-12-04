@@ -21,6 +21,10 @@ import org.quartz.TriggerBuilder;
 import org.quartz.TriggerKey;
 import org.quartz.impl.StdSchedulerFactory;
 
+/**
+ * Wraps the Quartz scheduler used for restock and rotation cron jobs. Only the three supported job
+ * classes are accepted by {@link #schedule}; the scheduler is created lazily on first use.
+ */
 public class ScheduleManager {
    private Scheduler scheduler;
    private final OnyxShop plugin;
@@ -97,14 +101,18 @@ public class ScheduleManager {
       }
    }
 
-   public LinkedList<Date> validate(String text) {
-      CronTrigger cronTrigger = TriggerBuilder.newTrigger().withSchedule(CronScheduleBuilder.cronSchedule(text).inTimeZone(TimeZone.getTimeZone(ConfigManager.getConfig().getString("scheduler.timezone", "UTC")))).build();
-      LinkedList values = new LinkedList();
+   /**
+    * Parses a cron expression and returns its next (up to) five fire times; an empty list means
+    * the expression never fires again.
+    */
+   public LinkedList<Date> validate(String cronExpression) {
+      CronTrigger cronTrigger = TriggerBuilder.newTrigger().withSchedule(CronScheduleBuilder.cronSchedule(cronExpression).inTimeZone(TimeZone.getTimeZone(ConfigManager.getConfig().getString("scheduler.timezone", "UTC")))).build();
+      LinkedList fireTimes = new LinkedList();
       Date date = cronTrigger.getFireTimeAfter(new Date());
       if (date == null) {
-         return values;
+         return fireTimes;
       } else {
-         values.add(date);
+         fireTimes.add(date);
 
          for (int index = 0; index < 5; index++) {
             date = cronTrigger.getFireTimeAfter(date);
@@ -112,10 +120,10 @@ public class ScheduleManager {
                break;
             }
 
-            values.add(date);
+            fireTimes.add(date);
          }
 
-         return values;
+         return fireTimes;
       }
    }
 
@@ -131,16 +139,20 @@ public class ScheduleManager {
       }
    }
 
+   /**
+    * Identity of a scheduled restock target: the section/item path plus the limit mode
+    * (1 = global, 2 = per-player).
+    */
    public static class Item {
       public final String section;
       public final String path;
       public final int mode;
 
-      public Item(String itemId, int value) {
-         String[] values = itemId.split("\\.", 2);
-         this.section = values[0];
-         this.path = values[1];
-         this.mode = value;
+      public Item(String itemId, int mode) {
+         String[] pathParts = itemId.split("\\.", 2);
+         this.section = pathParts[0];
+         this.path = pathParts[1];
+         this.mode = mode;
       }
 
       public String getItemPath() {
@@ -148,11 +160,11 @@ public class ScheduleManager {
       }
 
       @Override
-      public boolean equals(Object value) {
-         if (this == value) {
+      public boolean equals(Object other) {
+         if (this == other) {
             return true;
-         } else if (value != null && this.getClass() == value.getClass()) {
-            ScheduleManager.Item item = (ScheduleManager.Item)value;
+         } else if (other != null && this.getClass() == other.getClass()) {
+            ScheduleManager.Item item = (ScheduleManager.Item)other;
             return this.section.equals(item.section) && this.path.equals(item.path) && this.mode == item.mode;
          } else {
             return false;

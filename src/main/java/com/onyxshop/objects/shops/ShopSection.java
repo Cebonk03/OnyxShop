@@ -11,12 +11,16 @@ import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+/**
+* A configured shop section: its identity, page navigation, and item lookup/rendering
+* entry points. Implementations are created from config during startup.
+*/
 public interface ShopSection {
    Collection<DisplayItem> getDisplayItems();
 
    DisplayItem getDisplayItem(String itemId);
 
-   boolean isActionItem(String itemId, String text);
+   boolean isActionItem(String itemId, String subKey);
 
    Collection<ShopItem> getShopItems();
 
@@ -52,13 +56,13 @@ public interface ShopSection {
 
    List<ShopItem> getPageItems(int page);
 
-   void openShopSection(Player player, boolean flag);
+   void openShopSection(Player player, boolean backButtonDisabled);
 
-   void openShopSection(Player player, boolean flag, String shopId);
+   void openShopSection(Player player, boolean backButtonDisabled, String shopId);
 
-   void openShopSection(Player player, int value, boolean flag);
+   void openShopSection(Player player, int page, boolean backButtonDisabled);
 
-   void openShopSection(Player player, int value, boolean flag, @Nullable String shopId);
+   void openShopSection(Player player, int page, boolean backButtonDisabled, @Nullable String shopId);
 
    ItemStack updateItem(Player player, ShopItem shopItem);
 

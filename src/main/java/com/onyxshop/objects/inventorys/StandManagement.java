@@ -19,6 +19,9 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.inventory.Inventory;
 
+/**
+* GUI for managing one shop stand: opening it, editing it, or breaking it.
+*/
 public class StandManagement extends ShopInventory {
    private final Inventory inv;
    private final StandManagement.Listen listener = new StandManagement.Listen();

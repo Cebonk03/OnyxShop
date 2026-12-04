@@ -19,6 +19,15 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.inventory.meta.SkullMeta;
 
+/**
+ * Fluent builder over a cloned {@link ItemStack}. Every mutator updates the
+ * clone's meta in place and returns {@code this} for chaining; the source stack
+ * is never modified.
+ *
+ * <p>Display-name/lore setters route through {@link MetaUtils}, so colors are
+ * whatever the server's active serializer produces. Builders are mutable and
+ * not thread-safe.</p>
+ */
 public class ItemBuilder {
    private ItemStack item;
    private ItemMeta meta;
@@ -65,20 +74,20 @@ public class ItemBuilder {
       OnyxShop.getInstance().getMetaUtils().setRawDisplayName(this.meta, name);
    }
 
-   public void setDisplayName(Translatable text) {
-      OnyxShop.getInstance().getMetaUtils().setDisplayName(this.meta, text);
+   public void setDisplayName(Translatable displayName) {
+      OnyxShop.getInstance().getMetaUtils().setDisplayName(this.meta, displayName);
    }
 
    public void setDisplayName(String name) {
       this.meta.setDisplayName(name);
    }
 
-   public void setCDisplayName(Translatable text) {
-      OnyxShop.getInstance().getMetaUtils().setDisplayName(this.meta, text);
+   public void setCDisplayName(Translatable displayName) {
+      OnyxShop.getInstance().getMetaUtils().setDisplayName(this.meta, displayName);
    }
 
-   public ItemBuilder withDisplayName(Translatable text) {
-      OnyxShop.getInstance().getMetaUtils().setDisplayName(this.meta, text);
+   public ItemBuilder withDisplayName(Translatable displayName) {
+      OnyxShop.getInstance().getMetaUtils().setDisplayName(this.meta, displayName);
       return this;
    }
 
@@ -138,8 +147,8 @@ public class ItemBuilder {
       return this;
    }
 
-   public ItemBuilder addLore(Translatable text) {
-      OnyxShop.getInstance().getMetaUtils().addLore(this.meta, text);
+   public ItemBuilder addLore(Translatable loreLine) {
+      OnyxShop.getInstance().getMetaUtils().addLore(this.meta, loreLine);
       return this;
    }
 
@@ -159,18 +168,18 @@ public class ItemBuilder {
    }
 
    public ItemBuilder withItemFlags(List<String> itemIds) throws ItemLoadException {
-      for (String text : itemIds) {
-         if (text.equals("*") || text.equalsIgnoreCase("ALL")) {
+      for (String itemId : itemIds) {
+         if (itemId.equals("*") || itemId.equalsIgnoreCase("ALL")) {
             this.hideFlags();
             return this;
          }
 
          try {
-            ItemFlag itemFlag = ItemFlag.valueOf(text.toUpperCase(Locale.ROOT));
+            ItemFlag itemFlag = ItemFlag.valueOf(itemId.toUpperCase(Locale.ROOT));
             this.meta.addItemFlags(new ItemFlag[]{itemFlag});
          } catch (IllegalArgumentException exception) {
             throw new ItemLoadException(
-               "Invalid item flag for " + text + ", valid values are: " + Arrays.toString(Arrays.stream(ItemFlag.values()).map(Enum::name).toArray())
+               "Invalid item flag for " + itemId + ", valid values are: " + Arrays.toString(Arrays.stream(ItemFlag.values()).map(Enum::name).toArray())
             );
          }
       }
@@ -215,13 +224,13 @@ public class ItemBuilder {
       return this;
    }
 
-   public ItemBuilder replaceText(String itemId, String text) {
+   public ItemBuilder replaceText(String placeholder, String replacement) {
       if (this.meta.hasDisplayName()) {
-         this.meta.setDisplayName(this.meta.getDisplayName().replace(itemId, text));
+         this.meta.setDisplayName(this.meta.getDisplayName().replace(placeholder, replacement));
       }
 
       if (this.meta.hasLore()) {
-         this.meta.setLore(this.meta.getLore().stream().map(element -> element.replace(itemId, text)).collect(Collectors.toList()));
+         this.meta.setLore(this.meta.getLore().stream().map(element -> element.replace(placeholder, replacement)).collect(Collectors.toList()));
       }
 
       return this;
@@ -236,8 +245,8 @@ public class ItemBuilder {
       }
    }
 
-   public ItemBuilder withCustomModelData(int value) {
-      this.meta.setCustomModelData(value);
+   public ItemBuilder withCustomModelData(int customModelData) {
+      this.meta.setCustomModelData(customModelData);
       return this;
    }
 

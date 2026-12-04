@@ -29,6 +29,11 @@ import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 
+/**
+ * Manages shop stands (holographic armour-stand displays) attached to blocks: loading/unloading
+ * them with their chunks and persisting them through {@link StandStorage}. The {@code loaded} map
+ * is keyed by the entity UUID returned when a stand loads.
+ */
 public class StandProvider {
    private final OnyxShop plugin;
    private final StandStorage storage;
@@ -53,8 +58,8 @@ public class StandProvider {
       return this.stands.stream().filter(element -> element.getLoc().equals(standLoc)).findFirst().orElse(null);
    }
 
-   public Stand getStand(int value) {
-      return this.stands.stream().filter(element -> element.getId() == value).findFirst().orElse(null);
+   public Stand getStand(int standId) {
+      return this.stands.stream().filter(element -> element.getId() == standId).findFirst().orElse(null);
    }
 
    public Set<Stand> getStands() {
@@ -70,8 +75,8 @@ public class StandProvider {
    }
 
    public void loadStands(SimpleChunk simpleChunk) {
-      Set values = this.stands.stream().filter(element -> simpleChunk.contains(element.getLoc())).collect(Collectors.toSet());
-      this.loadStands(values);
+      Set chunkStands = this.stands.stream().filter(element -> simpleChunk.contains(element.getLoc())).collect(Collectors.toSet());
+      this.loadStands(chunkStands);
    }
 
    public boolean reloadStand(Stand stand) {
@@ -94,8 +99,8 @@ public class StandProvider {
       return true;
    }
 
-   private void loadStands(Set<Stand> values) {
-      for (Stand stand : values) {
+   private void loadStands(Set<Stand> standsToLoad) {
+      for (Stand stand : standsToLoad) {
          try {
             UUID uniqueId = stand.load();
             this.loaded.put(uniqueId, stand);
@@ -106,12 +111,12 @@ public class StandProvider {
    }
 
    public void checkAndUnload(SimpleChunk simpleChunk) {
-      Set values = this.loaded.values().stream().filter(element -> simpleChunk.contains(element.getLoc())).collect(Collectors.toSet());
-      this.unloadStands(values);
+      Set chunkStands = this.loaded.values().stream().filter(element -> simpleChunk.contains(element.getLoc())).collect(Collectors.toSet());
+      this.unloadStands(chunkStands);
    }
 
-   private void unloadStands(Set<Stand> values) {
-      for (Stand stand : values) {
+   private void unloadStands(Set<Stand> standsToUnload) {
+      for (Stand stand : standsToUnload) {
          try {
             stand.unload();
          } catch (StandUnloadException exception) {
@@ -165,8 +170,8 @@ public class StandProvider {
       this.loaded.remove(stand.getStand());
    }
 
-   private boolean matchesLoc(Location location, Location location2) {
-      return location.getX() == location2.getX() && location.getY() == location2.getY() && location.getZ() == location2.getZ();
+   private boolean matchesLoc(Location location, Location other) {
+      return location.getX() == other.getX() && location.getY() == other.getY() && location.getZ() == other.getZ();
    }
 
    public void reload() {

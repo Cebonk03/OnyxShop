@@ -7,6 +7,10 @@ import com.onyxshop.objects.inventorys.AuthRequest;
 import org.bukkit.Bukkit;
 import org.json.simple.JSONObject;
 
+/**
+* Mutable data for a layout card: title, description, tags, and the auth method used when
+* the card is uploaded.
+*/
 public class SimpleCard {
    private AuthRequest.AuthMethod authMethod;
    private boolean prem = true;
@@ -22,20 +26,20 @@ public class SimpleCard {
       this.authMethod = authMethod;
    }
 
-   public void setToken(long value) {
-      this.token = value;
+   public void setToken(long token) {
+      this.token = token;
    }
 
    public void setTitle(String title) {
       this.title = title;
    }
 
-   public void setDescription(String text) {
-      this.description = text;
+   public void setDescription(String description) {
+      this.description = description;
    }
 
-   public void setTags(List<String> values) {
-      this.tags = values;
+   public void setTags(List<String> tags) {
+      this.tags = tags;
    }
 
    public String getTitle() {
@@ -56,14 +60,14 @@ public class SimpleCard {
 
    @Override
    public String toString() {
-      HashMap map = new HashMap();
-      map.put("authMethod", this.authMethod.name());
-      map.put("token", this.token);
-      map.put("title", this.title);
-      map.put("description", this.description);
-      map.put("tags", this.tags);
-      map.put("plVer", OnyxShop.getInstance().getDescription().getVersion());
-      map.put("mcVer", Bukkit.getBukkitVersion().split("-")[0]);
-      return new JSONObject(map).toString();
+      HashMap data = new HashMap();
+      data.put("authMethod", this.authMethod.name());
+      data.put("token", this.token);
+      data.put("title", this.title);
+      data.put("description", this.description);
+      data.put("tags", this.tags);
+      data.put("plVer", OnyxShop.getInstance().getDescription().getVersion());
+      data.put("mcVer", Bukkit.getBukkitVersion().split("-")[0]);
+      return new JSONObject(data).toString();
    }
 }

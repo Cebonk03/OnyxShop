@@ -11,6 +11,9 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * Screen listing the available actions (set/add/remove) for a chosen item option.
+ */
 public class AvailableActions extends ItemEditor {
    private final ShopItem item;
    private final com.onyxshop.methodes.ItemEditor.Option option;

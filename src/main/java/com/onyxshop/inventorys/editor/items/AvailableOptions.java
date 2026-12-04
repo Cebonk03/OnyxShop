@@ -10,6 +10,9 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * Screen listing all configurable options of a shop item.
+ */
 public class AvailableOptions extends ItemEditor {
    private final ShopItem item;
 

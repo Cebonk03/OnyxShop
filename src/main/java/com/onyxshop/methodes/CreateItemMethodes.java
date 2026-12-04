@@ -55,6 +55,11 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Applies the configuration-driven item options (enchantments, NBT/components, potions, trims,
+ * skulls, flags and model data) onto ItemStacks. Stateless helpers; callers pass the owning
+ * plugin through {@link OnyxShop#getInstance()}, so they must run on the server thread.
+ */
 public class CreateItemMethodes {
    public static ItemStack createItemMaterialFromString(ShopItem shopItem, String itemId) throws ItemLoadException {
       if (itemId != null && !itemId.isEmpty()) {
@@ -88,10 +93,15 @@ public class CreateItemMethodes {
       }
    }
 
-   public static ItemStack setNBTData(ItemStack itemStack, String itemId, boolean flag) throws ItemLoadException {
+   /**
+    * Applies an SNBT literal to the item.
+    *
+    * @param stripDisplayTag true to drop the legacy {@code display} subtree before merging
+    */
+   public static ItemStack setNBTData(ItemStack itemStack, String itemId, boolean stripDisplayTag) throws ItemLoadException {
       if (itemId != null && !itemId.isEmpty()) {
          if (itemId.charAt(0) == '{' && itemId.charAt(itemId.length() - 1) == '}') {
-            return OnyxShop.getInstance().versionHandler.addNBTtag(itemStack, itemId, flag);
+            return OnyxShop.getInstance().versionHandler.addNBTtag(itemStack, itemId, stripDisplayTag);
          } else {
             throw new ItemLoadException(Lang.NBTDATA_NEEDS_CURLY_BRACKETS.get());
          }
@@ -100,9 +110,14 @@ public class CreateItemMethodes {
       }
    }
 
-   public ItemStack setOption(ItemStack itemStack, ConfigurationSection section, DisplayItem displayItem, String itemId, boolean flag) throws ItemLoadException {
+   /**
+    * Applies every supported option from one shop-item configuration section.
+    *
+    * @param forDisplayItem true when building the GUI representation instead of the item handed to the player
+    */
+   public ItemStack setOption(ItemStack itemStack, ConfigurationSection section, DisplayItem displayItem, String itemId, boolean forDisplayItem) throws ItemLoadException {
       if (section.contains("enchantments")) {
-         itemStack = setEnchantments(itemStack, section.getStringList(".enchantments"), itemId, "pages." + section.getCurrentPath(), flag ? displayItem : null);
+         itemStack = setEnchantments(itemStack, section.getStringList(".enchantments"), itemId, "pages." + section.getCurrentPath(), forDisplayItem ? displayItem : null);
       }
 
       if (section.contains("spawnertype")) {
@@ -110,18 +125,20 @@ public class CreateItemMethodes {
             throw new ItemLoadException(Lang.MATERIAL_NEEDS_TO_BE_SPAWNER.get());
          }
 
-         itemStack = this.addSpawnerType(flag && displayItem instanceof ShopItem ? (ShopItem)displayItem : null, itemStack, section.getString("spawnertype"), section.getString("name"));
+         itemStack = this.addSpawnerType(
+            forDisplayItem && displayItem instanceof ShopItem ? (ShopItem)displayItem : null, itemStack, section.getString("spawnertype"), section.getString("name")
+         );
       } else if (section.contains("potiontypes")) {
-         boolean flag2 = section.getString("material").equalsIgnoreCase("SPLASH_POTION");
-         itemStack = setPotionTypes(itemStack, section.getStringList("potiontypes"), itemId, "pages." + section.getCurrentPath(), flag2);
+         boolean isSplashPotion = section.getString("material").equalsIgnoreCase("SPLASH_POTION");
+         itemStack = setPotionTypes(itemStack, section.getStringList("potiontypes"), itemId, "pages." + section.getCurrentPath(), isSplashPotion);
       } else if (section.contains("recipes")) {
          if (itemStack.getType() != XMaterial.KNOWLEDGE_BOOK.parseMaterial()) {
             throw new ItemLoadException(Lang.MATERIAL_NEEDS_TO_BE_BOOK.get());
          }
 
-         for (String text : section.getStringList("recipes")) {
-            if (!text.isEmpty()) {
-               itemStack = this.addRecipe(itemStack, new NamespacedKey("minecraft", this.getRecipeMaterial(text).toString().toLowerCase(Locale.ENGLISH)));
+         for (String recipeMaterial : section.getStringList("recipes")) {
+            if (!recipeMaterial.isEmpty()) {
+               itemStack = this.addRecipe(itemStack, new NamespacedKey("minecraft", this.getRecipeMaterial(recipeMaterial).toString().toLowerCase(Locale.ENGLISH)));
             }
          }
       } else if (!section.contains("skullowner") && !section.contains("skull-texture")) {
@@ -157,7 +174,9 @@ public class CreateItemMethodes {
                );
             }
 
-            itemStack = this.addSpawnPotentials(flag && displayItem instanceof ShopItem ? (ShopItem)displayItem : null, section, itemStack, itemId, "pages." + section.getCurrentPath());
+            itemStack = this.addSpawnPotentials(
+               forDisplayItem && displayItem instanceof ShopItem ? (ShopItem)displayItem : null, section, itemStack, itemId, "pages." + section.getCurrentPath()
+            );
          } else if (section.contains("ominous-strength")) {
             itemStack = this.setOminousStrength(itemStack, section.getInt("ominous-strength"));
          }
@@ -168,19 +187,21 @@ public class CreateItemMethodes {
 
          SkullMeta skullMeta = (SkullMeta)itemStack.getItemMeta();
          if (section.contains("skullowner")) {
-            String text = section.getString("skullowner");
-            if (text == null || text.isEmpty()) {
+            String skullOwner = section.getString("skullowner");
+            if (skullOwner == null || skullOwner.isEmpty()) {
                throw new ItemLoadException(Lang.NEED_SKULLOWNER.get());
             }
 
-            SkullUtil.setSkullTexture(element -> displayItem.updateSkullTexture(element, !flag), itemStack, skullMeta, text, section.getString("skull-texture"));
+            SkullUtil.setSkullTexture(
+               texture -> displayItem.updateSkullTexture(texture, !forDisplayItem), itemStack, skullMeta, skullOwner, section.getString("skull-texture")
+            );
          } else if (section.contains("skull-texture")) {
-            String text = section.getString("skull-texture");
-            if (text == null || text.isEmpty()) {
+            String skullTexture = section.getString("skull-texture");
+            if (skullTexture == null || skullTexture.isEmpty()) {
                throw new ItemLoadException(Lang.NEED_SKULLOWNER.get());
             }
 
-            SkullUtil.setSkullTextureFromHash(skullMeta, text);
+            SkullUtil.setSkullTextureFromHash(skullMeta, skullTexture);
          }
 
          itemStack.setItemMeta(skullMeta);
@@ -221,32 +242,34 @@ public class CreateItemMethodes {
       }
 
       if (section.contains("stack-size")) {
-         int size = section.getInt("stack-size");
-         if (size < 1 || size > 64) {
+         int stackSize = section.getInt("stack-size");
+         if (stackSize < 1 || stackSize > 64) {
             throw new ItemLoadException(
-               "Cannot set the stack size to %stack-size%, it needs to be a number between 1 and 64.".replace("%stack-size%", String.valueOf(size))
+               "Cannot set the stack size to %stack-size%, it needs to be a number between 1 and 64.".replace("%stack-size%", String.valueOf(stackSize))
             );
          }
 
-         if (!OnyxShop.getInstance().allowIllegalStacks && size > itemStack.getMaxStackSize()) {
+         if (!OnyxShop.getInstance().allowIllegalStacks && stackSize > itemStack.getMaxStackSize()) {
             throw new ItemLoadException(
                "Cannot set the stack size of item %material% to %stack-size% because it would exceed the vanilla max stack size."
                   .replace("%material%", itemStack.getType().toString())
-                  .replace("%stack-size%", String.valueOf(size))
+                  .replace("%stack-size%", String.valueOf(stackSize))
             );
          }
 
-         itemStack.setAmount(size);
+         itemStack.setAmount(stackSize);
       } else if (displayItem instanceof ShopItem && ((ShopItem)displayItem).getStackSize() > 1) {
          itemStack.setAmount(Math.max(Math.min(((ShopItem)displayItem).getStackSize(), 64), 1));
       }
 
-      String nbt = NBTUtils.getNBT(itemStack, section, new ConfigManager.CFile(ConfigManager.CFile.Type.SHOP, displayItem.section()), displayItem.itemLoc(), flag);
+      String nbt = NBTUtils.getNBT(
+         itemStack, section, new ConfigManager.CFile(ConfigManager.CFile.Type.SHOP, displayItem.section()), displayItem.itemLoc(), forDisplayItem
+      );
       if (nbt != null) {
          itemStack = setNBTData(itemStack, nbt, true);
       }
 
-      if (flag) {
+      if (forDisplayItem) {
          for (CommandType commandType : CommandType.values()) {
             List stringList = section.getStringList(commandType.getCompound());
             if (!stringList.isEmpty()) {
@@ -267,13 +290,13 @@ public class CreateItemMethodes {
       }
    }
 
-   public static ItemStack setInstrument(ItemStack itemStack, String itemId) throws ItemLoadException {
+   public static ItemStack setInstrument(ItemStack itemStack, String instrumentName) throws ItemLoadException {
       if (OnyxShop.getInstance().version >= 119) {
          if (itemStack.getType() == Material.GOAT_HORN) {
             try {
-               return CreateItemMethodes.Horn.setInstrument(itemStack, itemId);
+               return CreateItemMethodes.Horn.setInstrument(itemStack, instrumentName);
             } catch (IllegalArgumentException exception) {
-               throw new ItemLoadException("Could not find a instrument called by that name '%instrument%'".replace("%instrument%", itemId));
+               throw new ItemLoadException("Could not find a instrument called by that name '%instrument%'".replace("%instrument%", instrumentName));
             }
          } else {
             throw new ItemLoadException("To apply a horn sound type, the material needs to be a goat horn");
@@ -283,11 +306,11 @@ public class CreateItemMethodes {
       }
    }
 
-   public static ItemStack setStewEffect(ItemStack itemStack, String itemId) throws ItemLoadException {
+   public static ItemStack setStewEffect(ItemStack itemStack, String effectName) throws ItemLoadException {
       if (OnyxShop.getInstance().version >= 114) {
          if (itemStack.getItemMeta() instanceof SuspiciousStewMeta) {
             SuspiciousStewMeta suspiciousStewMeta = (SuspiciousStewMeta)itemStack.getItemMeta();
-            suspiciousStewMeta.addCustomEffect(getStewEffect(itemId), true);
+            suspiciousStewMeta.addCustomEffect(getStewEffect(effectName), true);
             itemStack.setItemMeta(suspiciousStewMeta);
             return itemStack;
          } else {
@@ -316,30 +339,35 @@ public class CreateItemMethodes {
       }
    }
 
-   public Color getRGBColor(String itemId, String text) throws ItemLoadException {
-      itemId = itemId.replace("#", "");
-      if (itemId.startsWith("0x")) {
-         itemId = itemId.substring(2);
+   /**
+    * Decodes a hex colour ({@code RRGGBB}, with optional {@code #} or {@code 0x} prefix).
+    *
+    * @param configPath location reported when the value cannot be decoded
+    */
+   public Color getRGBColor(String hexColor, String configPath) throws ItemLoadException {
+      hexColor = hexColor.replace("#", "");
+      if (hexColor.startsWith("0x")) {
+         hexColor = hexColor.substring(2);
       }
 
       try {
-         java.awt.Color color = java.awt.Color.decode("#" + itemId);
+         java.awt.Color color = java.awt.Color.decode("#" + hexColor);
          return Color.fromRGB(color.getRed(), color.getGreen(), color.getBlue());
       } catch (IllegalArgumentException exception) {
-         throw new ItemLoadException(Lang.RGB_COLOR_FORMATTED_WRONG.get().replace("%path%", text));
+         throw new ItemLoadException(Lang.RGB_COLOR_FORMATTED_WRONG.get().replace("%path%", configPath));
       }
    }
 
-   private ItemStack addSpawnerType(@Nullable ShopItem shopItem, ItemStack itemStack, String type, String itemId) throws ItemLoadException {
-      if (type != null) {
-         if (!type.isEmpty()) {
-            Optional optional = EntityTypes.matchEntityType(type);
+   private ItemStack addSpawnerType(@Nullable ShopItem shopItem, ItemStack itemStack, String entityTypeName, String spawnerName) throws ItemLoadException {
+      if (entityTypeName != null) {
+         if (!entityTypeName.isEmpty()) {
+            Optional optional = EntityTypes.matchEntityType(entityTypeName);
             if (!optional.isPresent()) {
                throw new ItemLoadException(Lang.ITEM_SPAWNERTYPE_NULL.get());
             } else {
                itemStack = OnyxShop.getInstance().getSpawnerManager().getProvider().setSpawnedType(shopItem, itemStack, (EntityType)optional.get());
-               if (itemId != null && !itemId.isEmpty()) {
-                  OnyxShop.getInstance().addSpawnerName((EntityType)optional.get(), SendMessage.fromConfig(itemId));
+               if (spawnerName != null && !spawnerName.isEmpty()) {
+                  OnyxShop.getInstance().addSpawnerName((EntityType)optional.get(), SendMessage.fromConfig(spawnerName));
                }
 
                return itemStack;
@@ -352,32 +380,32 @@ public class CreateItemMethodes {
       }
    }
 
-   private ItemStack addSpawnPotentials(@Nullable ShopItem shopItem, ConfigurationSection section, ItemStack itemStack, String itemId, String shopId) throws ItemLoadException {
+   private ItemStack addSpawnPotentials(@Nullable ShopItem shopItem, ConfigurationSection section, ItemStack itemStack, String sectionId, String configPath) throws ItemLoadException {
       if (shopItem != null) {
          return itemStack;
       } else {
          List<String> stringList = section.getStringList("spawn-potentials");
 
-         for (String text : stringList) {
+         for (String potentialEntry : stringList) {
             try {
-               if (!text.contains(":")) {
-                  throw new ItemLoadException(Lang.INVALID_SPAWN_POTENTIAL.get().replace("%spawn_potential%", text));
+               if (!potentialEntry.contains(":")) {
+                  throw new ItemLoadException(Lang.INVALID_SPAWN_POTENTIAL.get().replace("%spawn_potential%", potentialEntry));
                }
 
-               Optional optional = EntityTypes.matchEntityType(text.split(":")[0]);
+               Optional optional = EntityTypes.matchEntityType(potentialEntry.split(":")[0]);
                if (!optional.isPresent()) {
                   throw new ItemLoadException(Lang.ITEM_SPAWNERTYPE_NULL.get());
                }
 
-               int value;
+               int weight;
                try {
-                  value = Integer.parseInt(text.split(":")[1]);
+                  weight = Integer.parseInt(potentialEntry.split(":")[1]);
                } catch (NumberFormatException exception) {
                   throw new ItemLoadException(Lang.INVALID_SPAWN_POTENTIAL_WEIGHT.get());
                }
 
                try {
-                  itemStack = (ItemStack)ReflectUtil.invokeModernVersionMethod("addSpawnPotential", itemStack, optional.get(), value);
+                  itemStack = (ItemStack)ReflectUtil.invokeModernVersionMethod("addSpawnPotential", itemStack, optional.get(), weight);
                } catch (Exception exception) {
                   StringWriter stringWriter = new StringWriter();
                   PrintWriter printWriter = new PrintWriter(stringWriter);
@@ -391,13 +419,13 @@ public class CreateItemMethodes {
 
                SendMessage.warnMessage(exception.getMessage());
                if (section != null) {
-                  if (!shopId.startsWith("pages") && !shopId.startsWith("items")) {
-                     SendMessage.errorSections(itemId, shopId + ".spawn-potentials." + text);
+                  if (!configPath.startsWith("pages") && !configPath.startsWith("items")) {
+                     SendMessage.errorSections(sectionId, configPath + ".spawn-potentials." + potentialEntry);
                   } else {
-                     SendMessage.errorShops(itemId, shopId + ".spawn-potentials." + text);
+                     SendMessage.errorShops(sectionId, configPath + ".spawn-potentials." + potentialEntry);
                   }
                } else {
-                  SendMessage.errorItemConfig(shopId);
+                  SendMessage.errorItemConfig(configPath);
                }
             }
          }
@@ -406,14 +434,17 @@ public class CreateItemMethodes {
       }
    }
 
-   public ItemStack setOminousStrength(ItemStack itemStack, int value) throws ItemLoadException {
+   /**
+    * @param amplifier displayed ominous-bottle amplifier, from 1 to 5
+    */
+   public ItemStack setOminousStrength(ItemStack itemStack, int amplifier) throws ItemLoadException {
       if (itemStack.getType() != Material.OMINOUS_BOTTLE) {
          throw new ItemLoadException(
             Lang.INVALID_MATERIAL_FOR_ITEM_OPTION.get().replace("%material%", "OMINOUS_BOTTLE").replace("%item-option%", "ominous-strength")
          );
-      } else if (value >= 1 && value <= 5) {
+      } else if (amplifier >= 1 && amplifier <= 5) {
          try {
-            return (ItemStack)ReflectUtil.invokeModernVersionMethod("setOminousStrength", itemStack, value - 1);
+            return (ItemStack)ReflectUtil.invokeModernVersionMethod("setOminousStrength", itemStack, amplifier - 1);
          } catch (Exception exception) {
             StringWriter stringWriter = new StringWriter();
             PrintWriter printWriter = new PrintWriter(stringWriter);
@@ -421,7 +452,7 @@ public class CreateItemMethodes {
             throw new ItemLoadException(Lang.ERROR_SETTING_ITEM_OPTION.get().replace("%item-option%", "ominous-strength") + "\n" + stringWriter.toString());
          }
       } else {
-         throw new ItemLoadException(Lang.INVALID_OMINOUS_BOTTLE_STRENGTH.get().replace("%strength%", String.valueOf(value)));
+         throw new ItemLoadException(Lang.INVALID_OMINOUS_BOTTLE_STRENGTH.get().replace("%strength%", String.valueOf(amplifier)));
       }
    }
 
@@ -462,30 +493,39 @@ public class CreateItemMethodes {
    }
 
    public static ItemStack setCustomModelData(ItemStack itemStack, ConfigurationSection section) throws ItemLoadException {
-      int value = section.getInt("CustomModelData");
-      if (value != 0) {
+      int customModelData = section.getInt("CustomModelData");
+      if (customModelData != 0) {
          if (ServerInfo.supportsComponents()) {
             ItemMeta itemMeta = itemStack.getItemMeta();
-            itemMeta.setCustomModelData(value);
+            itemMeta.setCustomModelData(customModelData);
             itemStack.setItemMeta(itemMeta);
             return itemStack;
          } else {
-            return OnyxShop.getInstance().versionHandler.setNBTInt(itemStack, "CustomModelData", value);
+            return OnyxShop.getInstance().versionHandler.setNBTInt(itemStack, "CustomModelData", customModelData);
          }
       } else {
          throw new ItemLoadException("Invalid CustomModelData, should be a number");
       }
    }
 
-   public static ItemStack setEnchantments(ItemStack itemStack, List<String> itemIds, String text, String text2, @Nullable DisplayItem displayItem) throws ItemLoadException {
+   /**
+    * Applies a list of configured enchantments.
+    *
+    * @param sectionId shop/wood section owning the entry, used for error reporting
+    * @param configPath config path of the entry, used for error reporting
+    */
+   public static ItemStack setEnchantments(ItemStack itemStack, List<String> itemIds, String sectionId, String configPath, @Nullable DisplayItem displayItem)
+      throws ItemLoadException {
       if (itemIds.isEmpty()) {
          return itemStack;
       } else {
-         for (String text3 : itemIds) {
+         for (String enchantmentName : itemIds) {
             try {
-               SimpleEnchantment simpleEnchantment = OnyxShop.getInstance().enchantsProvider.getEnchant(text3);
+               SimpleEnchantment simpleEnchantment = OnyxShop.getInstance().enchantsProvider.getEnchant(enchantmentName);
                if (!simpleEnchantment.canEnchant(itemStack)) {
-                  throw new ItemLoadException("Could not apply enchantment '" + text3 + "' on item with material '" + itemStack.getType().name() + "'");
+                  throw new ItemLoadException(
+                     "Could not apply enchantment '" + enchantmentName + "' on item with material '" + itemStack.getType().name() + "'"
+                  );
                }
 
                itemStack = simpleEnchantment.enchantItem(itemStack, displayItem);
@@ -495,14 +535,14 @@ public class CreateItemMethodes {
                }
 
                SendMessage.warnMessage(exception.getMessage());
-               if (text != null) {
-                  if (!text2.startsWith("pages") && !text2.startsWith("items")) {
-                     SendMessage.errorSections(text, text2 + ".enchantments." + text3);
+               if (sectionId != null) {
+                  if (!configPath.startsWith("pages") && !configPath.startsWith("items")) {
+                     SendMessage.errorSections(sectionId, configPath + ".enchantments." + enchantmentName);
                   } else {
-                     SendMessage.errorShops(text, text2 + ".enchantments." + text3);
+                     SendMessage.errorShops(sectionId, configPath + ".enchantments." + enchantmentName);
                   }
                } else {
-                  SendMessage.errorItemConfig(text2);
+                  SendMessage.errorItemConfig(configPath);
                }
             }
          }
@@ -511,17 +551,25 @@ public class CreateItemMethodes {
       }
    }
 
-   public static ItemStack setPotionTypes(ItemStack itemStack, List<String> itemIds, String text, String text2, boolean flag) throws ItemLoadException {
+   /**
+    * Applies a list of configured potion types.
+    *
+    * @param isSplashPotion true when the target material is a splash potion
+    * @param sectionId shop/wood section owning the entry, used for error reporting
+    * @param configPath config path of the entry, used for error reporting
+    */
+   public static ItemStack setPotionTypes(ItemStack itemStack, List<String> itemIds, String sectionId, String configPath, boolean isSplashPotion)
+      throws ItemLoadException {
       if (itemIds.isEmpty()) {
          return itemStack;
       } else {
-         for (String text3 : itemIds) {
+         for (String potionTypeName : itemIds) {
             try {
                if (!PotionTypes.canHaveEffects(itemStack.getType())) {
                   throw new ItemLoadException(Lang.MATERIAL_NEEDS_TO_BE_POTION.get());
                }
 
-               Optional optional = PotionTypes.matchPotionType(text3);
+               Optional optional = PotionTypes.matchPotionType(potionTypeName);
                if (!optional.isPresent()) {
                   throw new ItemLoadException(Lang.ITEM_POTIONTYPE_NULL.get());
                }
@@ -530,21 +578,21 @@ public class CreateItemMethodes {
                   throw new ItemLoadException(Lang.POTIONTYPE_NOT_SUPPORTED.get());
                }
 
-               itemStack = ((PotionTypes)optional.get()).addEffect(itemStack, flag);
+               itemStack = ((PotionTypes)optional.get()).addEffect(itemStack, isSplashPotion);
             } catch (ItemLoadException exception) {
                if (itemIds.size() == 1) {
                   throw exception;
                }
 
                SendMessage.warnMessage(exception.getMessage());
-               if (text != null) {
-                  if (!text2.startsWith("pages") && !text2.startsWith("items")) {
-                     SendMessage.errorSections(text, text2 + ".potiontypes." + text3);
+               if (sectionId != null) {
+                  if (!configPath.startsWith("pages") && !configPath.startsWith("items")) {
+                     SendMessage.errorSections(sectionId, configPath + ".potiontypes." + potionTypeName);
                   } else {
-                     SendMessage.errorShops(text, text2 + ".potiontypes." + text3);
+                     SendMessage.errorShops(sectionId, configPath + ".potiontypes." + potionTypeName);
                   }
                } else {
-                  SendMessage.errorItemConfig(text2);
+                  SendMessage.errorItemConfig(configPath);
                }
             }
          }
@@ -553,43 +601,47 @@ public class CreateItemMethodes {
       }
    }
 
-   public void useLatestVersion(OnyxShop plugin, boolean flag) {
-      plugin.commandItems = flag;
-      plugin.nbtItems = flag;
-      plugin.useItemEditor = flag;
-      plugin.placeholders = flag;
-      plugin.requirements = flag;
-      plugin.rotatingShops = flag;
-      if (!flag) {
-         plugin.shopSearch = flag;
+   /**
+    * Enables or disables every feature guarded behind the "latest version" flag; when disabling,
+    * also refreshes the economy handler state.
+    */
+   public void useLatestVersion(OnyxShop plugin, boolean latestVersion) {
+      plugin.commandItems = latestVersion;
+      plugin.nbtItems = latestVersion;
+      plugin.useItemEditor = latestVersion;
+      plugin.placeholders = latestVersion;
+      plugin.requirements = latestVersion;
+      plugin.rotatingShops = latestVersion;
+      if (!latestVersion) {
+         plugin.shopSearch = latestVersion;
       }
 
-      if (!flag) {
+      if (!latestVersion) {
          plugin.getEcoHandler().getEcon();
       }
 
-      if (!flag) {
-         plugin.itemStock = flag;
+      if (!latestVersion) {
+         plugin.itemStock = latestVersion;
       }
 
-      if (!flag) {
-         plugin.dynamicPricing = flag;
+      if (!latestVersion) {
+         plugin.dynamicPricing = latestVersion;
       }
 
-      if (!flag) {
-         plugin.sellLimits = flag;
+      if (!latestVersion) {
+         plugin.sellLimits = latestVersion;
       }
    }
 
    public List<String> getDisplayLore(ConfigurationSection section, @Nullable ShopItem shopItem) {
-      Object value = new ArrayList();
+      Object displayLore = new ArrayList();
       if (section.contains("displaylore")) {
-         value = this.getLore(section.getStringList("displaylore"), section.getCurrentPath(), shopItem);
+         displayLore = this.getLore(section.getStringList("displaylore"), section.getCurrentPath(), shopItem);
       } else if (section.contains("lore")) {
-         value = this.getLore(section.getStringList("lore"), section.getCurrentPath(), shopItem);
+         displayLore = this.getLore(section.getStringList("lore"), section.getCurrentPath(), shopItem);
       }
 
-      return (List<String>)value;
+      return (List<String>)displayLore;
    }
 
    public List<String> setLore(List<String> lores, ConfigurationSection section, @Nullable ShopItem shopItem) {
@@ -597,7 +649,7 @@ public class CreateItemMethodes {
    }
 
    private List<String> getLore(List<String> lores, String shopId, @Nullable ShopItem shopItem) {
-      ArrayList values = new ArrayList();
+      ArrayList loreLines = new ArrayList();
       if (!lores.isEmpty()) {
          lores.forEach(
             entry -> {
@@ -617,20 +669,20 @@ public class CreateItemMethodes {
                   );
                }
 
-               values.add(ChatUtil.formatColors(entry));
+               loreLines.add(ChatUtil.formatColors(entry));
             }
          );
       }
 
-      return values;
+      return loreLines;
    }
 
    public ItemStack setName(ItemStack itemStack, ConfigurationSection section) throws ItemLoadException {
       if (section.contains("name")) {
-         String text = section.getString("name");
-         if (text != null) {
+         String displayName = section.getString("name");
+         if (displayName != null) {
             ItemMeta itemMeta = itemStack.getItemMeta();
-            itemMeta.setDisplayName(ChatUtil.formatColors(text));
+            itemMeta.setDisplayName(ChatUtil.formatColors(displayName));
             itemStack.setItemMeta(itemMeta);
             return itemStack;
          } else {
@@ -655,8 +707,8 @@ public class CreateItemMethodes {
             throw new ItemLoadException(Lang.MATERIAL_NEEDS_TO_BE_POTION.get());
          }
 
-         boolean flag = XMaterial.matchXMaterial(section.getString("material")).get() == XMaterial.SPLASH_POTION;
-         PotionTypes.HEALING.addEffect(itemStack, flag);
+         boolean isSplashPotion = XMaterial.matchXMaterial(section.getString("material")).get() == XMaterial.SPLASH_POTION;
+         PotionTypes.HEALING.addEffect(itemStack, isSplashPotion);
       }
 
       if (section.contains("potiontypes")) {
@@ -688,22 +740,22 @@ public class CreateItemMethodes {
          }
 
          if (section.contains("skullowner")) {
-            String text = section.getString("skullowner");
-            if (text == null || text.isEmpty()) {
+            String skullOwner = section.getString("skullowner");
+            if (skullOwner == null || skullOwner.isEmpty()) {
                throw new ItemLoadException(Lang.NEED_SKULLOWNER.get());
             }
 
-            SkullUtil.setSkullTexture(itemStack, null, text, true);
+            SkullUtil.setSkullTexture(itemStack, null, skullOwner, true);
          }
 
          if (section.contains("skull-texture")) {
-            String text = section.getString("skull-texture");
-            if (text == null || text.isEmpty()) {
+            String skullTexture = section.getString("skull-texture");
+            if (skullTexture == null || skullTexture.isEmpty()) {
                throw new ItemLoadException(Lang.NEED_SKULLOWNER.get());
             }
 
             SkullMeta skullMeta = (SkullMeta)itemStack.getItemMeta();
-            SkullUtil.setSkullTextureFromHash(skullMeta, text);
+            SkullUtil.setSkullTextureFromHash(skullMeta, skullTexture);
             itemStack.setItemMeta(skullMeta);
          }
       }
@@ -752,32 +804,35 @@ public class CreateItemMethodes {
       return itemStack;
    }
 
+   /**
+    * Resolves armor-trim material/pattern names and applies the resulting trim to armor items.
+    */
    public static class ArmorTrim {
       private final TrimMaterial type;
       private final TrimPattern pattern;
 
       public ArrayList<String> getTypes() {
-         ArrayList values = new ArrayList();
+         ArrayList<String> trimTypeNames = new ArrayList<>();
 
          for (Field field : TrimMaterial.class.getDeclaredFields()) {
             if (Modifier.isStatic(field.getModifiers()) && field.getName().equals(field.getName().toUpperCase(Locale.ROOT))) {
-               values.add(field.getName());
+               trimTypeNames.add(field.getName());
             }
          }
 
-         return values;
+         return trimTypeNames;
       }
 
       public ArrayList<String> getPatterns() {
-         ArrayList values = new ArrayList();
+         ArrayList<String> trimPatternNames = new ArrayList<>();
 
          for (Field field : TrimPattern.class.getDeclaredFields()) {
             if (Modifier.isStatic(field.getModifiers()) && field.getName().equals(field.getName().toUpperCase(Locale.ROOT))) {
-               values.add(field.getName().toUpperCase(Locale.ROOT));
+               trimPatternNames.add(field.getName().toUpperCase(Locale.ROOT));
             }
          }
 
-         return values;
+         return trimPatternNames;
       }
 
       public ArmorTrim() {
@@ -785,32 +840,36 @@ public class CreateItemMethodes {
          this.pattern = null;
       }
 
-      public ArmorTrim(String itemId, String text) throws ItemLoadException {
-         if (itemId != null && text != null) {
-            this.type = this.getTrimType(itemId);
-            this.pattern = this.getTrimPattern(text);
+      public ArmorTrim(String trimTypeName, String trimPatternName) throws ItemLoadException {
+         if (trimTypeName != null && trimPatternName != null) {
+            this.type = this.getTrimType(trimTypeName);
+            this.pattern = this.getTrimPattern(trimPatternName);
          } else {
             throw new ItemLoadException("To apply a armor trim, it is required to specify both trim material and trim pattern!");
          }
       }
 
-      public TrimMaterial getTrimType(String type) throws ItemLoadException {
+      public TrimMaterial getTrimType(String trimTypeName) throws ItemLoadException {
          try {
-            Field field = TrimMaterial.class.getDeclaredField(type.toUpperCase(Locale.ROOT).replace(" ", "_"));
+            Field field = TrimMaterial.class.getDeclaredField(trimTypeName.toUpperCase(Locale.ROOT).replace(" ", "_"));
             field.setAccessible(true);
             return (TrimMaterial)field.get(null);
          } catch (IllegalAccessException | NoSuchFieldException exception) {
-            throw new ItemLoadException("Invalid armor trim type such as '" + type + "'. Valid values are: " + Arrays.toString(this.getTypes().toArray()));
+            throw new ItemLoadException(
+               "Invalid armor trim type such as '" + trimTypeName + "'. Valid values are: " + Arrays.toString(this.getTypes().toArray())
+            );
          }
       }
 
-      public TrimPattern getTrimPattern(String itemId) throws ItemLoadException {
+      public TrimPattern getTrimPattern(String patternName) throws ItemLoadException {
          try {
-            Field field = TrimPattern.class.getDeclaredField(itemId.toUpperCase(Locale.ROOT).replace(" ", "_"));
+            Field field = TrimPattern.class.getDeclaredField(patternName.toUpperCase(Locale.ROOT).replace(" ", "_"));
             field.setAccessible(true);
             return (TrimPattern)field.get(null);
          } catch (IllegalAccessException | NoSuchFieldException exception) {
-            throw new ItemLoadException("Invalid armor trim pattern such as '" + itemId + "'. Valid values are: " + Arrays.toString(this.getPatterns().toArray()));
+            throw new ItemLoadException(
+               "Invalid armor trim pattern such as '" + patternName + "'. Valid values are: " + Arrays.toString(this.getPatterns().toArray())
+            );
          }
       }
 
@@ -826,6 +885,9 @@ public class CreateItemMethodes {
       }
    }
 
+   /**
+    * Goat-horn instrument names, kept for pre-1.20.2 servers that store instruments as NBT.
+    */
    public static enum Horn {
       PONDER("ponder_goat_horn"),
       SING("sing_goat_horn"),
@@ -838,8 +900,8 @@ public class CreateItemMethodes {
 
       private String key;
 
-      private Horn(String text) {
-         this.key = text;
+      private Horn(String keyName) {
+         this.key = keyName;
       }
 
       public String getKey() {
@@ -880,6 +942,9 @@ public class CreateItemMethodes {
       }
    }
 
+   /**
+    * Suspicious-stew effect definitions with names, ids, durations and configured aliases.
+    */
    public static enum Stew {
       NIGHT_VISION(0, 100),
       JUMP(1, 120, "JUMP_BOOST"),
@@ -895,10 +960,10 @@ public class CreateItemMethodes {
       private final int duration;
       private final String[] aliases;
 
-      private Stew(int value, int value2, String... values) {
-         this.id = value;
-         this.duration = value2;
-         this.aliases = values;
+      private Stew(int id, int duration, String... aliases) {
+         this.id = id;
+         this.duration = duration;
+         this.aliases = aliases;
       }
 
       public static CreateItemMethodes.Stew get(String itemId) {
@@ -909,10 +974,10 @@ public class CreateItemMethodes {
          }
 
          try {
-            int value = Integer.parseInt(itemId);
+            int numericId = Integer.parseInt(itemId);
 
             for (CreateItemMethodes.Stew stew : values()) {
-               if (stew.id == value) {
+               if (stew.id == numericId) {
                   return stew;
                }
             }
@@ -922,9 +987,9 @@ public class CreateItemMethodes {
          return null;
       }
 
-      private boolean anyMatchAliases(String text) {
-         for (String text2 : this.aliases) {
-            if (text.equalsIgnoreCase(text2.replace(" ", "_"))) {
+      private boolean anyMatchAliases(String candidateName) {
+         for (String alias : this.aliases) {
+            if (candidateName.equalsIgnoreCase(alias.replace(" ", "_"))) {
                return true;
             }
          }

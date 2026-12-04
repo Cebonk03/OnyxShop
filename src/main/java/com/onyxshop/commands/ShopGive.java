@@ -20,13 +20,20 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.StringUtil;
 
+/**
+ * {@code /shopgive} command. Grants a section item to a player (or to the sender) with an
+ * optional amount, honouring the item's buy-command and give-item settings.
+ *
+ * <p>Requires {@code OnyxShop.shopgive}; the sender must also have access to the named
+ * section/item. Console and command-block senders must name an online target player.</p>
+ */
 public class ShopGive extends PluginCommand {
    public ShopGive(OnyxShop plugin, List<String> shopIds) {
       super(plugin, "shopgive", "Give a shop item to a player", "/shopgive <section> <itemIndex> [player] [amount]", "OnyxShop.shopgive", shopIds);
    }
 
    @Override
-   public boolean execute(CommandSender sender, String command, String[] values) {
+   public boolean execute(CommandSender sender, String command, String[] args) {
       if (!PermissionsCache.hasPermission(sender, "OnyxShop.shopgive")) {
          SendMessage.sendMessage(sender, Lang.NO_PERMISSIONS.get());
          return true;
@@ -35,64 +42,64 @@ public class ShopGive extends PluginCommand {
          return true;
       } else if (!this.hasAccessInWorld(sender)) {
          return true;
-      } else if (values.length > 0) {
-         if (this.plugin.getShopSections().stream().noneMatch(element -> element.equals(values[0]))) {
+      } else if (args.length > 0) {
+         if (this.plugin.getShopSections().stream().noneMatch(shopSection -> shopSection.equals(args[0]))) {
             SendMessage.sendMessage(sender, sender instanceof Player ? Lang.NO_SHOP_FOUND.get((Player)sender) : Lang.NO_SHOP_FOUND.get());
             return true;
-         } else if (values.length > 1) {
-            if (this.plugin.getSection(values[0]).getShopItemLocs().stream().noneMatch(element -> element.equals(values[1]))) {
+         } else if (args.length > 1) {
+            if (this.plugin.getSection(args[0]).getShopItemLocs().stream().noneMatch(shopSection -> shopSection.equals(args[1]))) {
                SendMessage.sendMessage(
                   sender,
                   (sender instanceof Player ? Lang.SECTION_DOES_NOT_CONTAIN_ITEM.get((Player)sender) : Lang.SECTION_DOES_NOT_CONTAIN_ITEM.get())
-                     .replace("%shopsection%", values[0])
-                     .replace("%itemLoc%", values[1])
+                     .replace("%shopsection%", args[0])
+                     .replace("%itemLoc%", args[1])
                );
                return true;
             } else {
-               if (values.length > 2 && !this.isInt(values[2])) {
-                  Player player = this.plugin.getServer().getPlayer(values[2]);
+               if (args.length > 2 && !this.isInt(args[2])) {
+                  Player player = this.plugin.getServer().getPlayer(args[2]);
                   if (player != null) {
-                     ShopItem shopItem = this.plugin.getShopItem(values[0], values[1]);
-                     int value = 1;
-                     if (values.length > 3) {
-                        value = this.getAmount(values[3]);
-                        if (value < 1 || value > 128) {
+                     ShopItem shopItem = this.plugin.getShopItem(args[0], args[1]);
+                     int quantity = 1;
+                     if (args.length > 3) {
+                        quantity = this.getAmount(args[3]);
+                        if (quantity < 1 || quantity > 128) {
                            SendMessage.sendMessage(sender, sender instanceof Player ? Lang.NO_VALID_AMOUNT.get((Player)sender) : Lang.NO_VALID_AMOUNT.get());
                            return true;
                         }
                      }
 
                      if (shopItem.isBuyCommand()) {
-                        CommandHelper.executeCommandItem(shopItem, player, CommandType.BUY, "0", value);
+                        CommandHelper.executeCommandItem(shopItem, player, CommandType.BUY, "0", quantity);
                      }
 
                      if (!shopItem.isBuyCommand() || shopItem.isGiveItem()) {
                         SendMessage.sendMessage(
                            sender,
                            (sender instanceof Player ? Lang.SHOP_ITEM_GIVEN.get((Player)sender) : Lang.SHOP_ITEM_GIVEN.get())
-                              .replace("%amount%", String.valueOf(value))
-                              .replace("%section%", values[0])
-                              .replace("%itemIndex%", values[1])
+                              .replace("%amount%", String.valueOf(quantity))
+                              .replace("%section%", args[0])
+                              .replace("%itemIndex%", args[1])
                               .replace("%material%", shopItem.getName())
                         );
-                        this.giveItemStack(player, shopItem.getItemToGive(), value);
+                        this.giveItemStack(player, shopItem.getItemToGive(), quantity);
                      }
                   } else {
                      SendMessage.warnMessage(sender, sender instanceof Player ? Lang.PLAYER_NOT_ONLINE.get((Player)sender) : Lang.PLAYER_NOT_ONLINE.get());
                   }
                } else if (sender instanceof Player) {
-                  ShopItem shopItem = this.plugin.getShopItem(values[0], values[1]);
-                  int value = 1;
-                  if (values.length > 2) {
-                     value = this.getAmount(values[2]);
-                     if (value < 1 || value > 128) {
+                  ShopItem shopItem = this.plugin.getShopItem(args[0], args[1]);
+                  int quantity = 1;
+                  if (args.length > 2) {
+                     quantity = this.getAmount(args[2]);
+                     if (quantity < 1 || quantity > 128) {
                         SendMessage.chatToPlayer((Player)sender, Lang.NO_VALID_AMOUNT.get((Player)sender));
                         return true;
                      }
                   }
 
                   if (shopItem.isBuyCommand()) {
-                     CommandHelper.executeCommandItem(shopItem, (Player)sender, CommandType.BUY, "0", value);
+                     CommandHelper.executeCommandItem(shopItem, (Player)sender, CommandType.BUY, "0", quantity);
                   }
 
                   if (!shopItem.isBuyCommand() || shopItem.isGiveItem()) {
@@ -100,12 +107,12 @@ public class ShopGive extends PluginCommand {
                         sender,
                         Lang.SHOP_ITEM_RECEIVED
                            .get((Player)sender)
-                           .replace("%amount%", String.valueOf(value))
-                           .replace("%section%", values[0])
-                           .replace("%itemIndex%", values[1])
+                           .replace("%amount%", String.valueOf(quantity))
+                           .replace("%section%", args[0])
+                           .replace("%itemIndex%", args[1])
                            .replace("%material%", shopItem.getName())
                      );
-                     this.giveItemStack((Player)sender, shopItem.getItemToGive(), value);
+                     this.giveItemStack((Player)sender, shopItem.getItemToGive(), quantity);
                   }
                } else {
                   SendMessage.sendMessage(sender, ChatColor.GREEN + "/shopgive <section> <itemIndex> [player] [amount]");
@@ -144,55 +151,55 @@ public class ShopGive extends PluginCommand {
    private ItemStack[] getStacks(ItemStack itemStack) {
       int amount = itemStack.getAmount();
       int maxStackSize = itemStack.getMaxStackSize();
-      double amount2 = (double)amount / maxStackSize;
-      int value = (int)Math.floor(amount2);
-      int value2 = amount2 == Math.floor(amount2) ? value : (int)Math.ceil(amount2);
-      int value3 = amount;
-      ItemStack[] itemStack2 = new ItemStack[value2];
-      if (value >= 1) {
-         for (int index = 0; index < value; index++) {
-            ItemStack itemStack3 = new ItemStack(itemStack);
-            itemStack3.setAmount(maxStackSize);
-            itemStack2[index] = itemStack3;
-            value3 -= maxStackSize;
+      double exactStacks = (double)amount / maxStackSize;
+      int fullStacks = (int)Math.floor(exactStacks);
+      int stackCount = exactStacks == Math.floor(exactStacks) ? fullStacks : (int)Math.ceil(exactStacks);
+      int remaining = amount;
+      ItemStack[] stacks = new ItemStack[stackCount];
+      if (fullStacks >= 1) {
+         for (int index = 0; index < fullStacks; index++) {
+            ItemStack filledStack = new ItemStack(itemStack);
+            filledStack.setAmount(maxStackSize);
+            stacks[index] = filledStack;
+            remaining -= maxStackSize;
          }
       }
 
-      if (value3 >= 1) {
-         ItemStack itemStack3 = new ItemStack(itemStack);
-         itemStack3.setAmount(value3);
-         itemStack2[value2 - 1] = itemStack3;
+      if (remaining >= 1) {
+         ItemStack remainderStack = new ItemStack(itemStack);
+         remainderStack.setAmount(remaining);
+         stacks[stackCount - 1] = remainderStack;
       }
 
-      return itemStack2;
+      return stacks;
    }
 
-   private void setAmount(ItemStack itemStack, String itemId) {
+   private void setAmount(ItemStack itemStack, String amountText) {
       try {
-         itemStack.setAmount(Integer.parseInt(itemId));
+         itemStack.setAmount(Integer.parseInt(amountText));
       } catch (NumberFormatException exception) {
       }
    }
 
-   private int getAmount(String text) {
+   private int getAmount(String amountText) {
       try {
-         return Integer.parseInt(text);
+         return Integer.parseInt(amountText);
       } catch (NumberFormatException exception) {
          return -1;
       }
    }
 
-   private boolean isLimit(String itemId, ItemStack itemStack) {
+   private boolean isLimit(String amountText, ItemStack itemStack) {
       try {
-         return Integer.parseInt(itemId) > 128;
+         return Integer.parseInt(amountText) > 128;
       } catch (NumberFormatException exception) {
          return true;
       }
    }
 
-   private boolean isInt(String text) {
+   private boolean isInt(String amountText) {
       try {
-         Integer.parseInt(text);
+         Integer.parseInt(amountText);
          return true;
       } catch (NumberFormatException exception) {
          return false;
@@ -204,32 +211,32 @@ public class ShopGive extends PluginCommand {
    }
 
    @Override
-   public List<String> tabComplete(CommandSender sender, String command, String[] values) {
+   public List<String> tabComplete(CommandSender sender, String command, String[] args) {
       if (!PermissionsCache.hasPermission(sender, "OnyxShop.shopgive")) {
          return Collections.emptyList();
       } else {
-         switch (values.length) {
+         switch (args.length) {
             case 1:
-               if (!values[0].isEmpty()) {
-                  ArrayList values2 = new ArrayList();
-                  StringUtil.copyPartialMatches(values[0], this.plugin.getShopSections(), values2);
-                  Collections.sort(values2);
-                  return values2;
+               if (!args[0].isEmpty()) {
+                  ArrayList suggestions = new ArrayList();
+                  StringUtil.copyPartialMatches(args[0], this.plugin.getShopSections(), suggestions);
+                  Collections.sort(suggestions);
+                  return suggestions;
                }
 
                return this.plugin.getShopSections();
             case 2:
-               if (!this.isSection(values[0])) {
+               if (!this.isSection(args[0])) {
                   return null;
                } else {
-                  if (!values[1].isEmpty()) {
-                     ArrayList values2 = new ArrayList();
-                     StringUtil.copyPartialMatches(values[1], this.plugin.getSection(values[0]).getShopItemLocs(), values2);
-                     Collections.sort(values2);
-                     return values2;
+                  if (!args[1].isEmpty()) {
+                     ArrayList suggestions = new ArrayList();
+                     StringUtil.copyPartialMatches(args[1], this.plugin.getSection(args[0]).getShopItemLocs(), suggestions);
+                     Collections.sort(suggestions);
+                     return suggestions;
                   }
 
-                  return this.plugin.getSection(values[0]).getShopItemLocs();
+                  return this.plugin.getSection(args[0]).getShopItemLocs();
                }
             case 3:
                return this.plugin.getServer().getOnlinePlayers().stream().<String>map(Player::getName).collect(Collectors.toList());

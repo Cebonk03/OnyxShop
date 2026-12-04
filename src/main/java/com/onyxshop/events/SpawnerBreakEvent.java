@@ -23,6 +23,9 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
+/**
+ * Handles spawner breaking: tool checks, drop/EXP behavior and player-placed spawner protection.
+ */
 public class SpawnerBreakEvent implements Listener {
    private final boolean self;
    private final OnyxShop plugin;
@@ -73,8 +76,8 @@ public class SpawnerBreakEvent implements Listener {
    }
 
    private boolean isAllowedTool(ItemStack itemStack) {
-      for (ItemStack itemStack2 : this.allowedTools) {
-         if (itemStack.getType().equals(itemStack2.getType()) && this.hasEnchants(itemStack2, itemStack)) {
+      for (ItemStack allowedTool : this.allowedTools) {
+         if (itemStack.getType().equals(allowedTool.getType()) && this.hasEnchants(allowedTool, itemStack)) {
             return true;
          }
       }
@@ -86,9 +89,9 @@ public class SpawnerBreakEvent implements Listener {
       return this.plugin.version >= 114 && creatureSpawner.getPersistentDataContainer().has(new NamespacedKey(this.plugin, "SpawnerType"), PersistentDataType.STRING);
    }
 
-   private boolean hasEnchants(ItemStack itemStack, ItemStack itemStack2) {
-      for (Enchantment enchantment : itemStack.getEnchantments().keySet()) {
-         if (itemStack2.getEnchantmentLevel(enchantment) < itemStack.getEnchantmentLevel(enchantment)) {
+   private boolean hasEnchants(ItemStack requiredTool, ItemStack heldItem) {
+      for (Enchantment enchantment : requiredTool.getEnchantments().keySet()) {
+         if (heldItem.getEnchantmentLevel(enchantment) < requiredTool.getEnchantmentLevel(enchantment)) {
             return false;
          }
       }

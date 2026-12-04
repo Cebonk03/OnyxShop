@@ -12,34 +12,38 @@ import com.onyxshop.providers.requirements.items.placeholders.PlaceholderSmaller
 import com.onyxshop.util.exceptions.ItemRequirementLoadException;
 import org.bukkit.entity.Player;
 
+/**
+ * Base requirement that renders a PlaceholderAPI placeholder. Concrete comparison subclasses live
+ * in the {@code placeholders} package; this base only validates and holds the placeholder text.
+ */
 public class PlaceholderRequirement implements com.onyxshop.providers.requirements.ItemRequirement {
    private final String placeholder;
 
-   public PlaceholderRequirement(String itemId) throws ItemRequirementLoadException {
+   public PlaceholderRequirement(String placeholderSpec) throws ItemRequirementLoadException {
       Pattern pattern = Pattern.compile("%([^% ]+)%");
-      if (!pattern.matcher(itemId).find()) {
-         throw new ItemRequirementLoadException("Invalid placeholder for " + itemId + ", should start and end with a percent symbol");
+      if (!pattern.matcher(placeholderSpec).find()) {
+         throw new ItemRequirementLoadException("Invalid placeholder for " + placeholderSpec + ", should start and end with a percent symbol");
       } else {
-         this.placeholder = itemId;
+         this.placeholder = placeholderSpec;
       }
    }
 
-   public static PlaceholderRequirement initPlaceholderComparison(RequirementType requirementType, String type, List<String> itemIds, String text) throws ItemRequirementLoadException {
-      PlaceholderRequirement.ComparisonOperator comparisonOperator = PlaceholderRequirement.ComparisonOperator.fromType(requirementType, type);
+   public static PlaceholderRequirement initPlaceholderComparison(RequirementType requirementType, String valueSpec, List<String> loreLines, String customMessage) throws ItemRequirementLoadException {
+      PlaceholderRequirement.ComparisonOperator comparisonOperator = PlaceholderRequirement.ComparisonOperator.fromType(requirementType, valueSpec);
       if (comparisonOperator == null) {
-         throw new ItemRequirementLoadException("Invalid placeholder requirement, cannot determine comparison operator from value '" + type + "'");
-      } else if (!type.contains(comparisonOperator.symbol)) {
+         throw new ItemRequirementLoadException("Invalid placeholder requirement, cannot determine comparison operator from value '" + valueSpec + "'");
+      } else if (!valueSpec.contains(comparisonOperator.symbol)) {
          throw new ItemRequirementLoadException("Invalid format for placeholder comparison, should be %placeholder%" + comparisonOperator.symbol + "<value>");
       } else {
          switch (comparisonOperator) {
             case EQUALS:
-               return new PlaceholderEquals(comparisonOperator, type, itemIds, text);
+               return new PlaceholderEquals(comparisonOperator, valueSpec, loreLines, customMessage);
             case DIFFERS:
-               return new PlaceholderDiffers(comparisonOperator, type, itemIds, text);
+               return new PlaceholderDiffers(comparisonOperator, valueSpec, loreLines, customMessage);
             case LARGER:
-               return new PlaceholderLarger(comparisonOperator, type, itemIds, text);
+               return new PlaceholderLarger(comparisonOperator, valueSpec, loreLines, customMessage);
             case SMALLER:
-               return new PlaceholderSmaller(comparisonOperator, type, itemIds, text);
+               return new PlaceholderSmaller(comparisonOperator, valueSpec, loreLines, customMessage);
             default:
                throw new ItemRequirementLoadException(Lang.INVALID_ITEM_REQUIREMENT_TYPE.get().replace("%type%", requirementType.name()));
          }
@@ -56,7 +60,7 @@ public class PlaceholderRequirement implements com.onyxshop.providers.requiremen
    }
 
    @Override
-   public String[] getLore(Player player, boolean flag, boolean flag2) {
+   public String[] getLore(Player player, boolean useFastLore, boolean forcePlainLore) {
       return new String[0];
    }
 
@@ -64,6 +68,9 @@ public class PlaceholderRequirement implements com.onyxshop.providers.requiremen
    public void sendNotMetMessage(Player player) {
    }
 
+   /**
+    * Comparison operators recognised in placeholder requirement specs.
+    */
    public static enum ComparisonOperator {
       EQUALS("=="),
       DIFFERS("!="),
@@ -72,14 +79,14 @@ public class PlaceholderRequirement implements com.onyxshop.providers.requiremen
 
       public String symbol;
 
-      private ComparisonOperator(String text) {
-         this.symbol = text;
+      private ComparisonOperator(String symbol) {
+         this.symbol = symbol;
       }
 
-      public static PlaceholderRequirement.ComparisonOperator fromType(RequirementType requirementType, String type) {
+      public static PlaceholderRequirement.ComparisonOperator fromType(RequirementType requirementType, String valueSpec) {
          switch (requirementType) {
             case PLACEHOLDER:
-               return fromOperator(type);
+               return fromOperator(valueSpec);
             case PLACEHOLDER_EQUALS:
                return EQUALS;
             case PLACEHOLDER_DIFFERS:
@@ -93,9 +100,9 @@ public class PlaceholderRequirement implements com.onyxshop.providers.requiremen
          }
       }
 
-      public static PlaceholderRequirement.ComparisonOperator fromOperator(String text) {
+      public static PlaceholderRequirement.ComparisonOperator fromOperator(String valueSpec) {
          for (PlaceholderRequirement.ComparisonOperator comparisonOperator : values()) {
-            if (text.contains(comparisonOperator.symbol)) {
+            if (valueSpec.contains(comparisonOperator.symbol)) {
                return comparisonOperator;
             }
          }

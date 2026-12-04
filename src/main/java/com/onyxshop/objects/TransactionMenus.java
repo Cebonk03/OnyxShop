@@ -7,6 +7,10 @@ import com.onyxshop.OnyxShop;
 import com.onyxshop.methodes.CreateItem;
 import com.onyxshop.util.Transaction;
 
+/**
+* Static registry of the loaded transaction screens. Screens are created during startup reload
+* and looked up by {@link com.onyxshop.util.Transaction.Type} when a menu needs its layout.
+*/
 public class TransactionMenus {
    private static TransactionScreen buyScreen;
    private static TransactionScreen sellScreen;
@@ -73,7 +77,7 @@ public class TransactionMenus {
    }
 
    public static List<TransactionItem> getItemsByAction(Transaction.Type type, CreateItem.TransactionItemActionType... itemIds) {
-      return getItems(type).stream().filter(element -> Arrays.stream(itemIds).anyMatch(element2 -> element.getAction().type == element2)).collect(Collectors.toList());
+      return getItems(type).stream().filter(element -> Arrays.stream(itemIds).anyMatch(actionType -> element.getAction().type == actionType)).collect(Collectors.toList());
    }
 
    public static int getSize(Transaction.Type type) {

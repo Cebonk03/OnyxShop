@@ -8,6 +8,14 @@ import com.onyxshop.providers.UserManager;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * An item stack that may have per-locale variants. Reads fall back to the
+ * configured default locale when the player's locale has no variant.
+ *
+ * <p>{@link #getItem(Player)} returns the stored instance without cloning;
+ * {@link #getItem()} clones before returning. Treat the lookup maps as immutable
+ * after construction.</p>
+ */
 public class LocalizedItemStack {
    private final ItemStack single;
    private final Map<Locale, ItemStack> variants;
@@ -17,17 +25,17 @@ public class LocalizedItemStack {
       this.variants = null;
    }
 
-   public LocalizedItemStack(Map<Locale, ItemStack> map) {
+   public LocalizedItemStack(Map<Locale, ItemStack> variants) {
       this.single = null;
-      this.variants = map;
+      this.variants = variants;
    }
 
    public ItemStack getItem(Player player) {
       if (this.single != null) {
          return this.single;
       } else {
-         ItemStack itemStack = this.variants.get(UserManager.getUser(player).getLocale());
-         return itemStack != null ? itemStack : this.variants.get(Lang.getDefaultLocale());
+         ItemStack localized = this.variants.get(UserManager.getUser(player).getLocale());
+         return localized != null ? localized : this.variants.get(Lang.getDefaultLocale());
       }
    }
 

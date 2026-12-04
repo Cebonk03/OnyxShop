@@ -10,6 +10,10 @@ import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+/**
+ * {@code /editshop updateLayout <layoutId>} — updates an already-installed marketplace shop
+ * layout to a new version.
+ */
 public class UpdateLayout extends SubCommad {
    public UpdateLayout() {
    }
@@ -35,26 +39,26 @@ public class UpdateLayout extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
-      if (value instanceof Player) {
-         if (values.length > 1) {
+   public void perform(Object sender, String[] args) {
+      if (sender instanceof Player) {
+         if (args.length > 1) {
             UUID uniqueId;
             try {
-               uniqueId = UUID.fromString(values[1]);
+               uniqueId = UUID.fromString(args[1]);
             } catch (IllegalArgumentException exception) {
-               SendMessage.sendMessage(value, ChatColor.RED + "Invalid layout ID for " + values[1]);
+               SendMessage.sendMessage(sender, ChatColor.RED + "Invalid layout ID for " + args[1]);
                return;
             }
 
-            new MarketplaceIntegration().startUpdate((Player)value, uniqueId.toString());
+            new MarketplaceIntegration().startUpdate((Player)sender, uniqueId.toString());
          } else {
-            SendMessage.sendMessage(value, this.getSyntax());
+            SendMessage.sendMessage(sender, this.getSyntax());
          }
       }
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
+   public List<String> getTabCompletion(String[] args) {
       return null;
    }
 }

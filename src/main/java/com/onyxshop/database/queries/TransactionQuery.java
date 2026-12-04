@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import com.onyxshop.database.SQLQueries;
 
+/** Inserts one transaction-log row into the audit table. */
 public class TransactionQuery implements Query {
    private final long date;
    private final String playerUUID;
@@ -25,13 +26,13 @@ public class TransactionQuery implements Query {
    }
 
    @Override
-   public String format(String text) {
-      return SQLQueries.SAVE_TRANSACTION.init(text);
+   public String format(String table) {
+      return SQLQueries.SAVE_TRANSACTION.init(table);
    }
 
    @Override
-   public String formatPostgres(String text) {
-      return SQLQueries.SAVE_TRANSACTION_PG.init(text);
+   public String formatPostgres(String table) {
+      return SQLQueries.SAVE_TRANSACTION_PG.init(table);
    }
 
    @Override
@@ -40,11 +41,11 @@ public class TransactionQuery implements Query {
    }
 
    @Override
-   public boolean equals(Object value) {
-      if (this == value) {
+   public boolean equals(Object other) {
+      if (this == other) {
          return true;
-      } else if (value != null && this.getClass() == value.getClass()) {
-         TransactionQuery transactionQuery = (TransactionQuery)value;
+      } else if (other != null && this.getClass() == other.getClass()) {
+         TransactionQuery transactionQuery = (TransactionQuery)other;
          return this.date == transactionQuery.date
             && this.playerUUID.equals(transactionQuery.playerUUID)
             && this.dataJson.equals(transactionQuery.dataJson);

@@ -37,6 +37,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.geysermc.geyser.api.GeyserApi;
 
+/**
+* Maps Bukkit materials to Bedrock runtime item ids and texture paths, loading the cached
+* item-state JSON once. Static state is initialized on enable and only read afterwards.
+*/
 public class BedrockItemIcons {
    private static final String GEYSER_ITEM_STATES = "https://raw.githubusercontent.com/GeyserMC/Geyser/master/core/src/main/resources/bedrock/runtime_item_states.%version%.json";
    private static final String GEYSER_BEDROCK_CONTENTS = "https://api.github.com/repos/GeyserMC/Geyser/contents/core/src/main/resources/bedrock?ref=master";
@@ -58,15 +62,15 @@ public class BedrockItemIcons {
    public BedrockItemIcons() {
    }
 
-   public static void init(OnyxShop plugin2) {
-      plugin = plugin2;
+   public static void init(OnyxShop plugin) {
+      BedrockItemIcons.plugin = plugin;
       if (ConfigManager.getConfig().getBoolean("bedrock-forms.enable", true)) {
-         cacheDir = new File(plugin2.getDataFolder(), "cache");
+         cacheDir = new File(plugin.getDataFolder(), "cache");
          cacheExpiryHours = ConfigManager.getConfig().getLong("bedrock-forms.item-ids.cache", 48L);
          forceUpdate = ConfigManager.getConfig().getBoolean("bedrock-forms.item-ids.force-update", false);
          configPaletteVersion = ConfigManager.getConfig().getString("bedrock-forms.item-ids.geyser-palette-version", "").trim();
          gridForms = ConfigManager.getConfig().getBoolean("bedrock-forms.use-grid-forms", false);
-         plugin2.runKillableTask(BedrockItemIcons::load);
+         plugin.runKillableTask(BedrockItemIcons::load);
       }
    }
 
@@ -96,23 +100,23 @@ public class BedrockItemIcons {
    private static void loadGridIds() throws IOException {
       JsonElement jsonElement = loadItemStatesFromGeyser();
       if (jsonElement == null) {
-         String text = configPaletteVersion.isEmpty() ? fetchLatestPaletteVersion() : configPaletteVersion;
-         if (text == null) {
+         String paletteVersion = configPaletteVersion.isEmpty() ? fetchLatestPaletteVersion() : configPaletteVersion;
+         if (paletteVersion == null) {
             SendMessage.errorMessage("Could not determine the latest Geyser item palette, icons for bedrock items in grid forms will not load!");
             return;
          }
 
-         jsonElement = downloadItemStates(text);
+         jsonElement = downloadItemStates(paletteVersion);
       }
 
-      HashMap map = new HashMap();
+      HashMap materialToId = new HashMap();
 
-      for (JsonElement jsonElement2 : jsonElement.getAsJsonArray()) {
-         JsonObject jsonObject = jsonElement2.getAsJsonObject();
-         map.put(getValue(jsonObject.get("name").getAsString()), jsonObject.get("id").getAsInt());
+      for (JsonElement materialElement : jsonElement.getAsJsonArray()) {
+         JsonObject jsonObject = materialElement.getAsJsonObject();
+         materialToId.put(getValue(jsonObject.get("name").getAsString()), jsonObject.get("id").getAsInt());
       }
 
-      ConcurrentHashMap map2 = new ConcurrentHashMap();
+      ConcurrentHashMap gridItemIds = new ConcurrentHashMap();
 
       for (Entry entry : loadJson(
             cacheDir, "geyser-items.json", "https://raw.githubusercontent.com/GeyserMC/mappings/master/items.json", cacheExpiryHours, forceUpdate
@@ -120,25 +124,25 @@ public class BedrockItemIcons {
          .getAsJsonObject()
          .entrySet()) {
          JsonObject jsonObject = ((JsonElement)entry.getValue()).getAsJsonObject();
-         String value = getValue(jsonObject.get("bedrock_identifier").getAsString());
-         Integer value2 = (Integer)map.get(value);
-         if (value2 != null) {
+         String materialName = getValue(jsonObject.get("bedrock_identifier").getAsString());
+         Integer runtimeItemId = (Integer)materialToId.get(materialName);
+         if (runtimeItemId != null) {
             XMaterial xMaterial = XMaterial.matchXMaterial(getValue((String)entry.getKey())).orElse(null);
             if (xMaterial != null) {
-               int value3 = jsonObject.has("bedrock_data") ? jsonObject.get("bedrock_data").getAsInt() : 0;
-               map2.put(xMaterial, value2 * 65536 + value3);
+               int bedrockData = jsonObject.has("bedrock_data") ? jsonObject.get("bedrock_data").getAsInt() : 0;
+               gridItemIds.put(xMaterial, runtimeItemId * 65536 + bedrockData);
             }
          }
       }
 
-      ITEM_IDS = map2;
-      SendMessage.infoMessage("Loaded " + map2.size() + " bedrock item ids for grid form icons");
+      ITEM_IDS = gridItemIds;
+      SendMessage.infoMessage("Loaded " + gridItemIds.size() + " bedrock item ids for grid form icons");
    }
 
    private static void loadVanillaTexturePaths() throws IOException {
       HashMap<String, JsonElement> map = new HashMap<>();
-      HashMap map2 = new HashMap();
-      HashMap map3 = new HashMap();
+      HashMap pathByName = new HashMap();
+      HashMap pathByBlockName = new HashMap();
 
       try {
          JsonObject jsonObject = loadJson(
@@ -156,7 +160,7 @@ public class BedrockItemIcons {
             }
          }
 
-         JsonObject jsonObject2 = loadJson(
+         JsonObject terrainTextures = loadJson(
                cacheDir,
                "terrain_texture.json",
                "https://raw.githubusercontent.com/Mojang/bedrock-samples/main/resource_pack/textures/terrain_texture.json",
@@ -165,20 +169,20 @@ public class BedrockItemIcons {
             )
             .getAsJsonObject()
             .getAsJsonObject("texture_data");
-         if (jsonObject2 != null) {
-            for (Entry entry : jsonObject2.entrySet()) {
+         if (terrainTextures != null) {
+            for (Entry entry : terrainTextures.entrySet()) {
                map.put((String)entry.getKey(), ((JsonElement)entry.getValue()).getAsJsonObject().get("textures"));
             }
          }
 
          for (Entry entry : map.entrySet()) {
-            for (String text : getTexturePaths((JsonElement)entry.getValue())) {
-               String text2 = text.substring(text.lastIndexOf(47) + 1);
-               map2.putIfAbsent(text2, text);
+            for (String texturePath : getTexturePaths((JsonElement)entry.getValue())) {
+               String textureName = texturePath.substring(texturePath.lastIndexOf(47) + 1);
+               pathByName.putIfAbsent(textureName, texturePath);
             }
          }
 
-         JsonObject jsonObject3 = loadJson(
+         JsonObject blockTextures = loadJson(
                cacheDir,
                "blocks.json",
                "https://raw.githubusercontent.com/Mojang/bedrock-samples/main/resource_pack/blocks.json",
@@ -187,11 +191,11 @@ public class BedrockItemIcons {
             )
             .getAsJsonObject();
 
-         for (Entry entry : jsonObject3.entrySet()) {
+         for (Entry entry : blockTextures.entrySet()) {
             if (((JsonElement)entry.getValue()).isJsonObject()) {
                JsonElement jsonElement = ((JsonElement)entry.getValue()).getAsJsonObject().get("textures");
                if (jsonElement != null && jsonElement.isJsonPrimitive()) {
-                  map3.put((String)entry.getKey(), jsonElement.getAsString());
+                  pathByBlockName.put((String)entry.getKey(), jsonElement.getAsString());
                }
             }
          }
@@ -199,7 +203,7 @@ public class BedrockItemIcons {
          SendMessage.warnMessage("Failed to load vanilla item textures (" + exception.getMessage() + "), icons for bedrock items in vanilla forms will not load!");
       }
 
-      ConcurrentHashMap map4 = new ConcurrentHashMap();
+      ConcurrentHashMap itemIds = new ConcurrentHashMap();
 
       for (Entry entry : loadJson(
             cacheDir, "geyser-items.json", "https://raw.githubusercontent.com/GeyserMC/mappings/master/items.json", cacheExpiryHours, forceUpdate
@@ -209,22 +213,22 @@ public class BedrockItemIcons {
          JsonObject jsonObject = ((JsonElement)entry.getValue()).getAsJsonObject();
          XMaterial xMaterial = XMaterial.matchXMaterial(getValue((String)entry.getKey())).orElse(null);
          if (xMaterial != null) {
-            String value = getValue(jsonObject.get("bedrock_identifier").getAsString());
-            int value2 = jsonObject.has("bedrock_data") ? jsonObject.get("bedrock_data").getAsInt() : 0;
+            String bedrockIdentifier = getValue(jsonObject.get("bedrock_identifier").getAsString());
+            int bedrockData = jsonObject.has("bedrock_data") ? jsonObject.get("bedrock_data").getAsInt() : 0;
 
             try {
-               String arrayTexturePath = getArrayTexturePath(map, map2, map3, value, value2);
+               String arrayTexturePath = getArrayTexturePath(map, pathByName, pathByBlockName, bedrockIdentifier, bedrockData);
                if (arrayTexturePath != null) {
-                  map4.put(xMaterial, arrayTexturePath);
+                  itemIds.put(xMaterial, arrayTexturePath);
                }
             } catch (Exception exception) {
-               SendMessage.warnMessage("Failed to resolve vanilla form texture for '" + value + "' (" + exception.getMessage() + "), it will show no icon");
+               SendMessage.warnMessage("Failed to resolve vanilla form texture for '" + bedrockIdentifier + "' (" + exception.getMessage() + "), it will show no icon");
             }
          }
       }
 
-      ITEM_TEXTURE_PATHS = map4;
-      SendMessage.infoMessage("Loaded " + map4.size() + " texture paths for form icons");
+      ITEM_TEXTURE_PATHS = itemIds;
+      SendMessage.infoMessage("Loaded " + itemIds.size() + " texture paths for form icons");
    }
 
    private static List<String> getTexturePaths(JsonElement jsonElement) {
@@ -232,16 +236,16 @@ public class BedrockItemIcons {
          String texturePath = getTexturePath(jsonElement);
          return texturePath == null ? Collections.emptyList() : Collections.singletonList(texturePath);
       } else {
-         ArrayList values = new ArrayList();
+         ArrayList texturePaths = new ArrayList();
 
-         for (JsonElement jsonElement2 : jsonElement.getAsJsonArray()) {
-            String texturePath = getTexturePath(jsonElement2);
+         for (JsonElement textureElement : jsonElement.getAsJsonArray()) {
+            String texturePath = getTexturePath(textureElement);
             if (texturePath != null) {
-               values.add(texturePath);
+               texturePaths.add(texturePath);
             }
          }
 
-         return values;
+         return texturePaths;
       }
    }
 
@@ -253,37 +257,37 @@ public class BedrockItemIcons {
       }
    }
 
-   private static String getArrayTexturePath(Map<String, JsonElement> map, Map<String, String> paths, Map<String, String> map2, String text, int value) {
-      JsonElement jsonElement = (JsonElement)map.get(text);
+   private static String getArrayTexturePath(Map<String, JsonElement> materialToId, Map<String, String> paths, Map<String, String> nameToPath, String arrayName, int variantId) {
+      JsonElement jsonElement = (JsonElement)materialToId.get(arrayName);
       if (jsonElement != null) {
-         return resolveVariant(jsonElement, value);
+         return resolveVariant(jsonElement, variantId);
       } else {
-         String text2 = (String)paths.get(text);
-         if (text2 != null) {
-            return text2;
+         String directPath = (String)paths.get(arrayName);
+         if (directPath != null) {
+            return directPath;
          } else {
-            int index = text.indexOf(95);
-            if (index > 0 && text.indexOf(95, index + 1) < 0) {
-               String text3 = text.substring(index + 1) + "_" + text.substring(0, index);
-               JsonElement jsonElement2 = (JsonElement)map.get(text3);
-               if (jsonElement2 != null) {
-                  return resolveVariant(jsonElement2, value);
+            int index = arrayName.indexOf(95);
+            if (index > 0 && arrayName.indexOf(95, index + 1) < 0) {
+               String reversedName = arrayName.substring(index + 1) + "_" + arrayName.substring(0, index);
+               JsonElement reversedElement = (JsonElement)materialToId.get(reversedName);
+               if (reversedElement != null) {
+                  return resolveVariant(reversedElement, variantId);
                }
 
-               String text4 = (String)paths.get(text3);
-               if (text4 != null) {
-                  return text4;
+               String reversedPath = (String)paths.get(reversedName);
+               if (reversedPath != null) {
+                  return reversedPath;
                }
             }
 
-            String text3 = (String)map2.get(text);
-            JsonElement jsonElement2 = text3 == null ? null : (JsonElement)map.get(text3);
-            return jsonElement2 == null ? null : resolveVariant(jsonElement2, value);
+            String blockName = (String)nameToPath.get(arrayName);
+            JsonElement blockElement = blockName == null ? null : (JsonElement)materialToId.get(blockName);
+            return blockElement == null ? null : resolveVariant(blockElement, variantId);
          }
       }
    }
 
-   private static String resolveVariant(JsonElement jsonElement, int value) {
+   private static String resolveVariant(JsonElement jsonElement, int variantIndex) {
       if (!jsonElement.isJsonArray()) {
          return getTexturePath(jsonElement);
       } else {
@@ -291,7 +295,7 @@ public class BedrockItemIcons {
          if (jsonArray.size() == 0) {
             return null;
          } else {
-            int size = Math.min(Math.max(value, 0), jsonArray.size() - 1);
+            int size = Math.min(Math.max(variantIndex, 0), jsonArray.size() - 1);
             return getTexturePath(jsonArray.get(size));
          }
       }
@@ -302,8 +306,8 @@ public class BedrockItemIcons {
          File file = new File(GeyserApi.api().getClass().getProtectionDomain().getCodeSource().getLocation().toURI());
          ZipFile zipFile = new ZipFile(file);
 
-         Object value;
-         label73: {
+         Object result;
+         geyserArchive: {
             JsonElement jsonElement;
             try {
                ZipEntry zipEntry = null;
@@ -311,20 +315,20 @@ public class BedrockItemIcons {
                Enumeration enumeration = zipFile.entries();
 
                while (enumeration.hasMoreElements()) {
-                  ZipEntry zipEntry2 = (ZipEntry)enumeration.nextElement();
-                  String name = zipEntry2.getName();
+                  ZipEntry candidateEntry = (ZipEntry)enumeration.nextElement();
+                  String name = candidateEntry.getName();
                   if (name.startsWith("bedrock/runtime_item_states.") && name.endsWith(".json")) {
-                     int[] values = normalize(parseVersion(name.substring("bedrock/runtime_item_states.".length(), name.length() - ".json".length())));
-                     if (values != null && (itemIds == null || compareVersion(values, itemIds) > 0)) {
-                        zipEntry = zipEntry2;
-                        itemIds = values;
+                     int[] candidateVersion = normalize(parseVersion(name.substring("bedrock/runtime_item_states.".length(), name.length() - ".json".length())));
+                     if (candidateVersion != null && (itemIds == null || compareVersion(candidateVersion, itemIds) > 0)) {
+                        zipEntry = candidateEntry;
+                        itemIds = candidateVersion;
                      }
                   }
                }
 
                if (zipEntry == null) {
-                  value = null;
-                  break label73;
+                  result = null;
+                  break geyserArchive;
                }
 
                BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(zipFile.getInputStream(zipEntry), StandardCharsets.UTF_8));
@@ -335,8 +339,8 @@ public class BedrockItemIcons {
                } catch (Throwable exception) {
                   try {
                      bufferedReader.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
 
                   throw exception;
@@ -346,8 +350,8 @@ public class BedrockItemIcons {
             } catch (Throwable exception) {
                try {
                   zipFile.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
 
                throw exception;
@@ -358,7 +362,7 @@ public class BedrockItemIcons {
          }
 
          zipFile.close();
-         return (JsonElement)value;
+         return (JsonElement)result;
       } catch (Throwable exception) {
          SendMessage.warnMessage("Could not read item ids from the local Geyser instance (" + exception.getMessage() + "), falling back to a downloaded copy");
          return null;
@@ -366,8 +370,8 @@ public class BedrockItemIcons {
    }
 
    private static String fetchLatestPaletteVersion() throws IOException {
-      String text = null;
-      int[] values = null;
+      String latestVersion = null;
+      int[] bestVersion = null;
 
       for (JsonElement jsonElement : new JsonParser()
          .parse(download("https://api.github.com/repos/GeyserMC/Geyser/contents/core/src/main/resources/bedrock?ref=master"))
@@ -375,15 +379,15 @@ public class BedrockItemIcons {
          String asString = jsonElement.getAsJsonObject().get("name").getAsString();
          if (asString.startsWith("runtime_item_states.") && asString.endsWith(".json")) {
             String itemId = asString.substring("runtime_item_states.".length(), asString.length() - ".json".length());
-            int[] values2 = normalize(parseVersion(itemId));
-            if (values2 != null && (values == null || compareVersion(values2, values) > 0)) {
-               text = itemId;
-               values = values2;
+            int[] candidateVersion = normalize(parseVersion(itemId));
+            if (candidateVersion != null && (bestVersion == null || compareVersion(candidateVersion, bestVersion) > 0)) {
+               latestVersion = itemId;
+               bestVersion = candidateVersion;
             }
          }
       }
 
-      return text;
+      return latestVersion;
    }
 
    private static JsonElement downloadItemStates(String itemId) throws IOException {
@@ -397,41 +401,41 @@ public class BedrockItemIcons {
       );
    }
 
-   private static int[] parseVersion(String text) {
-      String[] values = text.split("[._]");
-      int[] value = new int[values.length];
+   private static int[] parseVersion(String versionString) {
+      String[] parts = versionString.split("[._]");
+      int[] versionParts = new int[parts.length];
 
-      for (int index = 0; index < values.length; index++) {
+      for (int index = 0; index < parts.length; index++) {
          try {
-            value[index] = Integer.parseInt(values[index]);
+            versionParts[index] = Integer.parseInt(parts[index]);
          } catch (NumberFormatException exception) {
             return null;
          }
       }
 
-      return value;
+      return versionParts;
    }
 
-   private static int[] normalize(int[] values) {
-      return values != null && values.length > 1 && values[0] == 1 ? Arrays.copyOfRange(values, 1, values.length) : values;
+   private static int[] normalize(int[] versionParts) {
+      return versionParts != null && versionParts.length > 1 && versionParts[0] == 1 ? Arrays.copyOfRange(versionParts, 1, versionParts.length) : versionParts;
    }
 
-   private static int compareVersion(int[] values, int[] values2) {
-      for (int index = 0; index < Math.max(values.length, values2.length); index++) {
-         int value2 = Integer.compare(index < values.length ? values[index] : 0, index < values2.length ? values2[index] : 0);
-         if (value2 != 0) {
-            return value2;
+   private static int compareVersion(int[] versionA, int[] versionB) {
+      for (int index = 0; index < Math.max(versionA.length, versionB.length); index++) {
+         int comparison = Integer.compare(index < versionA.length ? versionA[index] : 0, index < versionB.length ? versionB[index] : 0);
+         if (comparison != 0) {
+            return comparison;
          }
       }
 
       return 0;
    }
 
-   private static JsonElement loadJson(File file, String text, String text2, long value, boolean flag) throws IOException {
-      File file2 = new File(file, text);
-      if (!flag && value >= 0L && file2.isFile() && System.currentTimeMillis() - file2.lastModified() < TimeUnit.HOURS.toMillis(value)) {
+   private static JsonElement loadJson(File file, String cacheFileName, String downloadUrl, long cacheExpiryHours, boolean forceUpdate) throws IOException {
+      File cacheFile = new File(file, cacheFileName);
+      if (!forceUpdate && cacheExpiryHours >= 0L && cacheFile.isFile() && System.currentTimeMillis() - cacheFile.lastModified() < TimeUnit.HOURS.toMillis(cacheExpiryHours)) {
          try {
-            BufferedReader bufferedReader = Files.newBufferedReader(file2.toPath(), StandardCharsets.UTF_8);
+            BufferedReader bufferedReader = Files.newBufferedReader(cacheFile.toPath(), StandardCharsets.UTF_8);
 
             JsonElement jsonElement;
             try {
@@ -440,8 +444,8 @@ public class BedrockItemIcons {
                if (bufferedReader != null) {
                   try {
                      bufferedReader.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -454,65 +458,65 @@ public class BedrockItemIcons {
 
             return jsonElement;
          } catch (Exception exception) {
-            SendMessage.warnMessage("Failed to read cached '" + text + "' (" + exception.getMessage() + "), retrying...");
+            SendMessage.warnMessage("Failed to read cached '" + cacheFileName + "' (" + exception.getMessage() + "), retrying...");
          }
       }
 
-      String text3 = download(text2);
-      JsonElement jsonElement = new JsonParser().parse(text3);
-      if (value >= 0L) {
+      String downloadedContent = download(downloadUrl);
+      JsonElement jsonElement = new JsonParser().parse(downloadedContent);
+      if (cacheExpiryHours >= 0L) {
          try {
             if (file.isDirectory() || file.mkdirs()) {
-               Files.write(file2.toPath(), text3.getBytes(StandardCharsets.UTF_8));
+               Files.write(cacheFile.toPath(), downloadedContent.getBytes(StandardCharsets.UTF_8));
             }
          } catch (IOException exception) {
-            SendMessage.warnMessage("Failed to cache '" + text + "' (" + exception.getMessage() + ")");
+            SendMessage.warnMessage("Failed to cache '" + cacheFileName + "' (" + exception.getMessage() + ")");
          }
       }
 
       return jsonElement;
    }
 
-   private static String download(String text) throws MalformedURLException, IOException {
-      HttpURLConnection httpURLConnection = (HttpURLConnection)new URL(text).openConnection();
+   private static String download(String downloadUrl) throws MalformedURLException, IOException {
+      HttpURLConnection httpURLConnection = (HttpURLConnection)new URL(downloadUrl).openConnection();
       httpURLConnection.setConnectTimeout(10000);
       httpURLConnection.setReadTimeout(15000);
       httpURLConnection.setRequestProperty("User-Agent", "OnyxShop");
       int responseCode = httpURLConnection.getResponseCode();
       if (responseCode != 200) {
-         throw new IOException("HTTP " + responseCode + " from " + text + ", make sure the server has a valid ethernet connection");
+         throw new IOException("HTTP " + responseCode + " from " + downloadUrl + ", make sure the server has a valid ethernet connection");
       } else {
          BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(httpURLConnection.getInputStream(), StandardCharsets.UTF_8));
 
-         String text2;
+         String responseBody;
          try {
             StringBuilder builder = new StringBuilder();
             char[] character = new char[8192];
 
-            int value;
-            while ((value = bufferedReader.read(character)) != -1) {
-               builder.append(character, 0, value);
+            int charsRead;
+            while ((charsRead = bufferedReader.read(character)) != -1) {
+               builder.append(character, 0, charsRead);
             }
 
-            text2 = builder.toString();
+            responseBody = builder.toString();
          } catch (Throwable exception) {
             try {
                bufferedReader.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
 
             throw exception;
          }
 
          bufferedReader.close();
-         return text2;
+         return responseBody;
       }
    }
 
-   private static String getValue(String text) {
-      int index = text.indexOf(58);
-      return (index >= 0 ? text.substring(index + 1) : text).toLowerCase(Locale.ROOT);
+   private static String getValue(String identifier) {
+      int index = identifier.indexOf(58);
+      return (index >= 0 ? identifier.substring(index + 1) : identifier).toLowerCase(Locale.ROOT);
    }
 
    public static String getIcon(ItemStack itemStack, Player player) {
@@ -531,8 +535,8 @@ public class BedrockItemIcons {
       return ITEM_TEXTURE_PATHS.get(XMaterial.matchXMaterial(itemStack));
    }
 
-   private static String getIcon(ItemStack itemStack, boolean flag) {
-      Integer value = ITEM_IDS.get(XMaterial.matchXMaterial(itemStack));
-      return value == null ? null : String.valueOf(flag ? value + 32768 : value);
+   private static String getIcon(ItemStack itemStack, boolean useBlockStateId) {
+      Integer itemId = ITEM_IDS.get(XMaterial.matchXMaterial(itemStack));
+      return itemId == null ? null : String.valueOf(useBlockStateId ? itemId + 32768 : itemId);
    }
 }

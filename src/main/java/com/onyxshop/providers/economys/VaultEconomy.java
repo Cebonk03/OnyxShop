@@ -16,6 +16,13 @@ import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.plugin.RegisteredServiceProvider;
 
+/**
+ * Economy provider bridging a Vault-registered economy service.
+ *
+ * Balances and transactions are delegated to the {@code net.milkbowl.vault}
+ * economy provider resolved through the services manager. Currency strings come
+ * from {@code currency-formats.vault}.
+ */
 public class VaultEconomy implements EconomyProvider {
    private Economy economy;
    private String friendly;
@@ -132,14 +139,14 @@ public class VaultEconomy implements EconomyProvider {
       this.friendly = PlaceholderAPIHook.translate(null, this.friendly);
    }
 
-   private void formatSingular(String text) {
-      String name = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".singular", this.economy.currencyNameSingular()));
-      if (!name.isEmpty()) {
-         if (!name.contains("%currency-symbol%")) {
-            if (this.isSymbol(name)) {
-               this.singular = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", name).getLegacy();
+   private void formatSingular(String configPath) {
+      String currencyName = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".singular", this.economy.currencyNameSingular()));
+      if (!currencyName.isEmpty()) {
+         if (!currencyName.contains("%currency-symbol%")) {
+            if (this.isSymbol(currencyName)) {
+               this.singular = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", currencyName).getLegacy();
             } else {
-               this.singular = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", name).getLegacy();
+               this.singular = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", currencyName).getLegacy();
             }
          } else {
             this.singular = Lang.CURRENCYSYMBOL.get().getLegacy();
@@ -149,14 +156,14 @@ public class VaultEconomy implements EconomyProvider {
       }
    }
 
-   private void formatPlural(String text) {
-      String name = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".plural", this.economy.currencyNamePlural()));
-      if (!name.isEmpty()) {
-         if (!name.contains("%currency-symbol%")) {
-            if (this.isSymbol(name)) {
-               this.plural = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", name).getLegacy();
+   private void formatPlural(String configPath) {
+      String currencyName = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".plural", this.economy.currencyNamePlural()));
+      if (!currencyName.isEmpty()) {
+         if (!currencyName.contains("%currency-symbol%")) {
+            if (this.isSymbol(currencyName)) {
+               this.plural = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", currencyName).getLegacy();
             } else {
-               this.plural = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", name).getLegacy();
+               this.plural = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", currencyName).getLegacy();
             }
          } else {
             this.plural = Lang.CURRENCYSYMBOL.get().getLegacy();
@@ -166,7 +173,7 @@ public class VaultEconomy implements EconomyProvider {
       }
    }
 
-   private boolean isSymbol(String text) {
-      return text.chars().count() == 1L;
+   private boolean isSymbol(String currencyName) {
+      return currencyName.chars().count() == 1L;
    }
 }

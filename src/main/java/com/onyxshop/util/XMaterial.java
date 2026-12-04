@@ -31,6 +31,17 @@ import org.bukkit.material.Step;
 import org.bukkit.material.WoodenStep;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Version-agnostic material lookup table. Each constant stores its pre-1.13 data
+ * value, the major Minecraft version that introduced it, and the legacy bukkit
+ * names it replaced, so item configs keep working across server versions.
+ *
+ * <p>Lookup methods ({@code matchXMaterial}/{@code matchDefinedXMaterial}) are
+ * static and thread-safe: the modern-name map is populated once in the static
+ * initializer, while legacy-name and compiled-regex lookups go through
+ * thread-safe Guava caches that are lazily populated and expire after a period
+ * of disuse. The enum constants themselves are immutable.</p>
+ */
 public enum XMaterial {
    POPLAR_LOG(26),
    STRIPPED_POPLAR_LOG(26),
@@ -1698,9 +1709,9 @@ public enum XMaterial {
    private static final LoadingCache<String, Pattern> CACHED_REGEX = CacheBuilder.newBuilder()
       .expireAfterAccess(3L, TimeUnit.HOURS)
       .build(new CacheLoader<String, Pattern>() {
-         public Pattern load(@Nonnull String text) {
+         public Pattern load(@Nonnull String regex) {
             try {
-               return Pattern.compile(text);
+               return Pattern.compile(regex);
             } catch (PatternSyntaxException exception) {
                exception.printStackTrace();
                return null;
@@ -1718,9 +1729,9 @@ public enum XMaterial {
    @Nullable
    private final Material material;
 
-   private XMaterial(int value, int value2, @Nonnull String... materialNames) {
-      this.data = (byte)value;
-      this.version = (byte)value2;
+   private XMaterial(int dataValue, int version, @Nonnull String... materialNames) {
+      this.data = (byte)dataValue;
+      this.version = (byte)version;
       this.legacy = materialNames;
       Material material = null;
       if (!XMaterial.Data.ISFLAT && this.isDuplicated() || (material = Material.getMaterial(this.name())) == null) {
@@ -1735,12 +1746,12 @@ public enum XMaterial {
       this.material = material;
    }
 
-   private XMaterial(int value, @Nonnull String... materialNames) {
-      this(value, 0, materialNames);
+   private XMaterial(int dataValue, @Nonnull String... materialNames) {
+      this(dataValue, 0, materialNames);
    }
 
-   private XMaterial(int value) {
-      this(0, value);
+   private XMaterial(int dataValue) {
+      this(0, dataValue);
    }
 
    private XMaterial() {
@@ -1777,16 +1788,16 @@ public enum XMaterial {
    }
 
    @Nullable
-   private static XMaterial requestOldXMaterial(@Nonnull String materialName, byte value) {
-      String text = materialName + value;
-      XMaterial xMaterial = (XMaterial)NAME_CACHE.getIfPresent(text);
-      if (xMaterial != null) {
-         return xMaterial;
+   private static XMaterial requestOldXMaterial(@Nonnull String materialName, byte dataValue) {
+      String cacheKey = materialName + dataValue;
+      XMaterial cached = (XMaterial)NAME_CACHE.getIfPresent(cacheKey);
+      if (cached != null) {
+         return cached;
       } else {
-         for (XMaterial xMaterial2 : VALUES) {
-            if ((value == -1 || value == xMaterial2.data) && xMaterial2.anyMatchLegacy(materialName)) {
-               NAME_CACHE.put(text, xMaterial2);
-               return xMaterial2;
+         for (XMaterial candidate : VALUES) {
+            if ((dataValue == -1 || dataValue == candidate.data) && candidate.anyMatchLegacy(materialName)) {
+               NAME_CACHE.put(cacheKey, candidate);
+               return candidate;
             }
          }
 
@@ -1794,6 +1805,13 @@ public enum XMaterial {
       }
    }
 
+   /**
+    * Resolves a material name, optionally with a {@code :data} suffix, into an
+    * XMaterial. Accepts legacy aliases, case-insensitive names, and dashes or
+    * spaces as underscore separators.
+    *
+    * @return the matching constant, or empty when the name is unknown
+    */
    @Nonnull
    public static Optional<XMaterial> matchXMaterial(@Nonnull String materialName) {
       Validate.notEmpty(materialName, "Cannot match a material with null or empty material name");
@@ -1803,48 +1821,58 @@ public enum XMaterial {
 
    @Nonnull
    private static Optional<XMaterial> matchXMaterialWithData(@Nonnull String materialName) {
-      int index = materialName.indexOf(58);
-      if (index != -1) {
-         String text = format(materialName.substring(0, index));
+      int colonIndex = materialName.indexOf(58);
+      if (colonIndex != -1) {
+         String materialKey = format(materialName.substring(0, colonIndex));
 
          try {
-            byte value = (byte)Integer.parseInt(StringUtils.deleteWhitespace(materialName.substring(index + 1)));
-            return value >= 0 && value < 120 ? matchDefinedXMaterial(text, value) : matchDefinedXMaterial(text, (byte)-1);
+            byte dataValue = (byte)Integer.parseInt(StringUtils.deleteWhitespace(materialName.substring(colonIndex + 1)));
+            return dataValue >= 0 && dataValue < 120 ? matchDefinedXMaterial(materialKey, dataValue) : matchDefinedXMaterial(materialKey, (byte)-1);
          } catch (NumberFormatException exception) {
-            return matchDefinedXMaterial(text, (byte)-1);
+            return matchDefinedXMaterial(materialKey, (byte)-1);
          }
       } else {
          return Optional.empty();
       }
    }
 
+   /**
+    * Resolves a block to its XMaterial, taking pre-flattening block data (slabs,
+    * steps, chests) into account.
+    *
+    * @throws IllegalArgumentException when the block type cannot be mapped
+    */
    public static XMaterial matchXMaterial(@Nonnull Block block) {
       if (XMaterial.Data.ISFLAT) {
          return matchXMaterial(block.getType());
       } else {
          String materialName = block.getType().name();
-         byte value = -1;
+         byte dataValue = -1;
          MaterialData materialData = block.getState().getData();
          if (materialData instanceof Step) {
             Step step = (Step)materialData;
             if (step.isInverted() || materialName.equals("DOUBLE_STEP")) {
-               value = (byte)Integer.parseInt(String.valueOf(step.getData() & 7));
+               dataValue = (byte)Integer.parseInt(String.valueOf(step.getData() & 7));
             }
          } else if (materialData instanceof WoodenStep) {
             WoodenStep woodenStep = (WoodenStep)materialData;
             if (woodenStep.isInverted() || materialName.equals("WOOD_DOUBLE_STEP")) {
-               value = (byte)Integer.parseInt(String.valueOf(woodenStep.getData() & 7));
+               dataValue = (byte)Integer.parseInt(String.valueOf(woodenStep.getData() & 7));
             }
          } else if (!materialName.contains("CHEST")) {
-            value = block.getData();
+            dataValue = block.getData();
          }
 
-         byte value2 = value;
-         return matchDefinedXMaterial(materialName, value)
-            .orElseThrow(() -> new IllegalArgumentException("Unsupported material for block " + value2 + ": " + block.getType().name()));
+         byte reportedData = dataValue;
+         return matchDefinedXMaterial(materialName, dataValue)
+            .orElseThrow(() -> new IllegalArgumentException("Unsupported material for block " + reportedData + ": " + block.getType().name()));
       }
    }
 
+   /**
+    * Resolves a Bukkit {@link Material}; unsupported materials fall back to
+    * {@link #AIR} and are only logged in debug mode.
+    */
    @Nonnull
    public static XMaterial matchXMaterial(@Nonnull Material material) {
       Objects.requireNonNull(material, "Cannot match null material");
@@ -1857,53 +1885,70 @@ public enum XMaterial {
       }
    }
 
+   /**
+    * Resolves an item stack, using its durability as legacy data on pre-flattened
+    * servers. Unsupported stacks fall back to {@link #AIR}.
+    */
    @Nonnull
    public static XMaterial matchXMaterial(@Nonnull ItemStack itemStack) {
       Objects.requireNonNull(itemStack, "Cannot match null ItemStack");
       String materialName = itemStack.getType().name();
-      byte value = (byte)(!XMaterial.Data.ISFLAT && itemStack.getType().getMaxDurability() <= 0 ? itemStack.getDurability() : -1);
+      byte dataValue = (byte)(!XMaterial.Data.ISFLAT && itemStack.getType().getMaxDurability() <= 0 ? itemStack.getDurability() : -1);
       if (!XMaterial.Data.ISFLAT && materialName.equals("POTION")) {
-         value = -1;
+         dataValue = -1;
       }
 
-      Optional optional = matchDefinedXMaterial(materialName, value);
+      Optional optional = matchDefinedXMaterial(materialName, dataValue);
       if (optional.isPresent()) {
          return (XMaterial)optional.get();
       } else {
-         SendMessage.logDebugMessage("Matching item with unsupported material: " + materialName + " (" + value + "), skipping...");
+         SendMessage.logDebugMessage("Matching item with unsupported material: " + materialName + " (" + dataValue + "), skipping...");
          return AIR;
       }
    }
 
+   /**
+    * Core resolver behind the public {@code matchXMaterial} entries. Prefers the
+    * modern name map on flattened servers and falls back to legacy aliases plus
+    * the data value; the duplicated-name set keeps ambiguous legacy materials
+    * from resolving to the wrong constant.
+    *
+    * @param dataValue legacy data value, or -1 for "unspecified"
+    */
    @Nonnull
-   protected static Optional<XMaterial> matchDefinedXMaterial(@Nonnull String materialName, byte value) {
-      Boolean flag = null;
-      boolean flag2 = materialName.equalsIgnoreCase("MAP");
-      if (XMaterial.Data.ISFLAT || !flag2 && value <= 0 && !(flag = isDuplicated(materialName))) {
+   protected static Optional<XMaterial> matchDefinedXMaterial(@Nonnull String materialName, byte dataValue) {
+      Boolean duplicated = null;
+      boolean isMap = materialName.equalsIgnoreCase("MAP");
+      if (XMaterial.Data.ISFLAT || !isMap && dataValue <= 0 && !(duplicated = isDuplicated(materialName))) {
          Optional optional = getIfPresent(materialName);
          if (optional.isPresent()) {
             return optional;
          }
       }
 
-      XMaterial xMaterial = requestOldXMaterial(materialName, value);
+      XMaterial xMaterial = requestOldXMaterial(materialName, dataValue);
       if (xMaterial == null) {
-         return value >= 0 && flag2 ? Optional.of(FILLED_MAP) : Optional.empty();
+         return dataValue >= 0 && isMap ? Optional.of(FILLED_MAP) : Optional.empty();
       } else {
-         return XMaterial.Data.ISFLAT || (flag == null ? !isDuplicated(materialName) : !flag) ? Optional.of(xMaterial) : getIfPresent(materialName);
+         return XMaterial.Data.ISFLAT || (duplicated == null ? !isDuplicated(materialName) : !duplicated) ? Optional.of(xMaterial) : getIfPresent(materialName);
       }
    }
 
-   private static boolean isDuplicated(@Nonnull String text) {
-      return DUPLICATED.contains(text);
+   private static boolean isDuplicated(@Nonnull String materialName) {
+      return DUPLICATED.contains(materialName);
    }
 
+   /**
+    * Lookup by legacy numeric material id and data value.
+    *
+    * @deprecated numeric ids are version-specific; prefer name-based lookup
+    */
    @Nonnull
    @Deprecated
-   public static Optional<XMaterial> matchXMaterial(int value, byte value2) {
-      if (value >= 0 && value <= 2267 && value2 >= 0) {
+   public static Optional<XMaterial> matchXMaterial(int materialId, byte dataValue) {
+      if (materialId >= 0 && materialId <= 2267 && dataValue >= 0) {
          for (XMaterial xMaterial : VALUES) {
-            if (xMaterial.data == value2 && xMaterial.getId() == value) {
+            if (xMaterial.data == dataValue && xMaterial.getId() == materialId) {
                return Optional.of(xMaterial);
             }
          }
@@ -1914,107 +1959,124 @@ public enum XMaterial {
       }
    }
 
+   /**
+    * Returns the vertical center of a block's rendered model, so holograms and
+    * floating items sit on the visible surface for slabs, steps, and chests.
+    */
    public static double getBlockY(Block block) {
-      double amount = 0.5;
+      double yOffset = 0.5;
       if (block.getType() != Material.CHEST && block.getType() != Material.ENDER_CHEST) {
          if (ServerInfo.getVersion().newerOrEqualAs(ServerInfo.Version.v1_13_R1) && block.getState().getBlockData() instanceof Slab) {
             Slab slab = (Slab)block.getState().getBlockData();
             if (slab.getType() == Type.BOTTOM) {
-               amount -= 0.5;
+               yOffset -= 0.5;
             }
          } else if (block.getState().getData() instanceof Step) {
             Step step = (Step)block.getState().getData();
             if (!step.isInverted()) {
-               amount -= 0.5;
+               yOffset -= 0.5;
             }
          } else if (block.getState().getData() instanceof WoodenStep) {
             WoodenStep woodenStep = (WoodenStep)block.getState().getData();
             if (!woodenStep.isInverted()) {
-               amount -= 0.5;
+               yOffset -= 0.5;
             }
          }
       }
 
-      return block.getLocation().getBlockY() + amount;
+      return block.getLocation().getBlockY() + yOffset;
    }
 
+   /**
+    * Normalizes a material name for lookups: uppercases letters, replaces
+    * separators with single underscores, and drops unsupported characters.
+    */
    @Nonnull
-   protected static String format(@Nonnull String text) {
-      int value = text.length();
-      char[] character = new char[value];
-      int value2 = 0;
-      boolean flag = false;
+   protected static String format(@Nonnull String materialName) {
+      int length = materialName.length();
+      char[] buffer = new char[length];
+      int writeIndex = 0;
+      boolean pendingUnderscore = false;
 
-      for (int index = 0; index < value; index++) {
-         char character2 = text.charAt(index);
-         if (!flag && value2 != 0 && (character2 == '-' || character2 == ' ' || character2 == '_') && character[value2] != '_') {
-            flag = true;
+      for (int index = 0; index < length; index++) {
+         char currentChar = materialName.charAt(index);
+         if (!pendingUnderscore && writeIndex != 0 && (currentChar == '-' || currentChar == ' ' || currentChar == '_') && buffer[writeIndex] != '_') {
+            pendingUnderscore = true;
          } else {
-            boolean flag2 = false;
-            if (character2 >= 'A' && character2 <= 'Z' || character2 >= 'a' && character2 <= 'z' || (flag2 = character2 >= '0' && character2 <= '9')) {
-               if (flag) {
-                  character[value2++] = '_';
-                  flag = false;
+            boolean isAlphanumeric = false;
+            if (currentChar >= 'A' && currentChar <= 'Z' || currentChar >= 'a' && currentChar <= 'z' || (isAlphanumeric = currentChar >= '0' && currentChar <= '9')) {
+               if (pendingUnderscore) {
+                  buffer[writeIndex++] = '_';
+                  pendingUnderscore = false;
                }
 
-               if (flag2) {
-                  character[value2++] = character2;
+               if (isAlphanumeric) {
+                  buffer[writeIndex++] = currentChar;
                } else {
-                  character[value2++] = (char)(character2 & '_');
+                  buffer[writeIndex++] = (char)(currentChar & '_');
                }
             }
          }
       }
 
-      return new String(character, 0, value2);
+      return new String(buffer, 0, writeIndex);
    }
 
-   public static boolean supports(int value) {
-      return XMaterial.Data.VERSION >= value;
+   public static boolean supports(int versionLevel) {
+      return XMaterial.Data.VERSION >= versionLevel;
    }
 
+   /**
+    * Extracts the {@code 1.x} major version from a bukkit version string, a
+    * {@code MC:1.x.y} tag, or a {@code 1.x-SNAPSHOT} snapshot id.
+    */
    @Nonnull
-   public static String getMajorVersion(@Nonnull String text) {
-      Validate.notEmpty(text, "Cannot get major Minecraft version from null or empty string");
-      int index = text.lastIndexOf("MC:");
+   public static String getMajorVersion(@Nonnull String versionString) {
+      Validate.notEmpty(versionString, "Cannot get major Minecraft version from null or empty string");
+      int index = versionString.lastIndexOf("MC:");
       if (index != -1) {
-         text = text.substring(index + 4, text.length() - 1);
-      } else if (text.endsWith("SNAPSHOT")) {
-         index = text.indexOf(45);
-         text = text.substring(0, index);
+         versionString = versionString.substring(index + 4, versionString.length() - 1);
+      } else if (versionString.endsWith("SNAPSHOT")) {
+         index = versionString.indexOf(45);
+         versionString = versionString.substring(0, index);
       }
 
-      int value = text.lastIndexOf(46);
-      if (text.indexOf(46) != value) {
-         text = text.substring(0, value);
+      int dotIndex = versionString.lastIndexOf(46);
+      if (versionString.indexOf(46) != dotIndex) {
+         versionString = versionString.substring(0, dotIndex);
       }
 
-      return text;
+      return versionString;
    }
 
    public String[] getLegacy() {
       return this.legacy;
    }
 
+   /**
+    * True when any entry in {@code values} matches this constant. Entries are
+    * either exact material names, {@code CONTAINS:<text>} substring checks, or
+    * {@code REGEX:<pattern>} matches; all comparisons are case-insensitive.
+    */
    public boolean isOneOf(@Nullable Collection<String> values) {
       if (values != null && !values.isEmpty()) {
          String name = this.name();
 
-         for (String text : values) {
-            String text2 = text.toUpperCase(Locale.ENGLISH);
-            if (text2.startsWith("CONTAINS:")) {
-               text = format(text2.substring(9));
-               if (name.contains(text)) {
+         for (String candidate : values) {
+            String upperCandidate = candidate.toUpperCase(Locale.ENGLISH);
+            if (upperCandidate.startsWith("CONTAINS:")) {
+               candidate = format(upperCandidate.substring(9));
+               if (name.contains(candidate)) {
                   return true;
                }
-            } else if (text2.startsWith("REGEX:")) {
-               text = text.substring(6);
-               Pattern pattern = (Pattern)CACHED_REGEX.getUnchecked(text);
+            } else if (upperCandidate.startsWith("REGEX:")) {
+               candidate = candidate.substring(6);
+               Pattern pattern = (Pattern)CACHED_REGEX.getUnchecked(candidate);
                if (pattern != null && pattern.matcher(name).matches()) {
                   return true;
                }
             } else {
-               Optional optional = matchXMaterial(text);
+               Optional optional = matchXMaterial(candidate);
                if (optional.isPresent() && optional.get() == this) {
                   return true;
                }
@@ -2027,6 +2089,10 @@ public enum XMaterial {
       }
    }
 
+   /**
+    * Applies this material (and legacy data value) to {@code itemStack} in place
+    * and returns the same stack, so callers may chain the call.
+    */
    @Nonnull
    public ItemStack setType(@Nonnull ItemStack itemStack) {
       Objects.requireNonNull(itemStack, "Cannot set material for null ItemStack");
@@ -2040,9 +2106,9 @@ public enum XMaterial {
       return itemStack;
    }
 
-   private boolean anyMatchLegacy(@Nonnull String text) {
-      for (int index = this.legacy.length - 1; index >= 0; index--) {
-         if (text.equals(this.legacy[index])) {
+   private boolean anyMatchLegacy(@Nonnull String materialName) {
+      for (int legacyIndex = this.legacy.length - 1; legacyIndex >= 0; legacyIndex--) {
+         if (materialName.equals(this.legacy[legacyIndex])) {
             return true;
          }
       }
@@ -2056,6 +2122,10 @@ public enum XMaterial {
       return WordUtils.capitalize(this.name().replace('_', ' ').toLowerCase(Locale.ENGLISH));
    }
 
+   /**
+    * Returns the pre-1.13 numeric id for this material, or -1 when the server is
+    * flattened or the id cannot be derived.
+    */
    public int getId() {
       if (this.data == 0 && this.version < 13) {
          Material material = this.parseMaterial();
@@ -2073,6 +2143,12 @@ public enum XMaterial {
       return this.data;
    }
 
+   /**
+    * Creates a new item stack for this material, using the data value on legacy
+    * servers.
+    *
+    * @return null when the material does not exist on this server
+    */
    @Nullable
    public ItemStack parseItem() {
       try {
@@ -2087,11 +2163,16 @@ public enum XMaterial {
       }
    }
 
+   /** Returns the Bukkit material resolved for this server, or null when absent. */
    @Nullable
    public Material parseMaterial() {
       return this.material;
    }
 
+   /**
+    * True when {@code itemStack} has this material and, on legacy servers, the
+    * same data value or an item without durability.
+    */
    public boolean isSimilar(@Nonnull ItemStack itemStack) {
       Objects.requireNonNull(itemStack, "Cannot compare with null ItemStack");
       return itemStack.getType() != this.parseMaterial()
@@ -2131,18 +2212,19 @@ public enum XMaterial {
       }
    }
 
+   /** Returns the non-empty legacy aliases declared for this constant. */
    public List<String> getAllSupportedMaterialNames() {
-      List<String> values = new java.util.ArrayList<>();
+      List<String> materialNames = new java.util.ArrayList<>();
 
       for (String materialName : this.legacy) {
          if (materialName.isEmpty()) {
             break;
          }
 
-         values.add(materialName);
+         materialNames.add(materialName);
       }
 
-      return values;
+      return materialNames;
    }
 
    static {
@@ -2161,6 +2243,7 @@ public enum XMaterial {
       }
    }
 
+   /** Lazily resolved server version and flattening state for lookups. */
    private static final class Data {
       private static final int VERSION = ServerInfo.getVersion().getMajor();
       private static final boolean ISFLAT = XMaterial.supports(13);

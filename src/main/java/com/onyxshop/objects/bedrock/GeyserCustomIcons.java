@@ -33,6 +33,10 @@ import org.geysermc.mcprotocollib.protocol.data.game.item.component.CustomModelD
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 
+/**
+* Builds the custom component data (skull profiles, item models, icon overrides) that Bedrock
+* clients need to render shop icons that do not exist as vanilla Bedrock items.
+*/
 public final class GeyserCustomIcons {
    private static final int ENCHANTED_OFFSET = 32768;
    private static final Pattern SKIN_URL = Pattern.compile("\"url\"\\s*:\\s*\"([^\"]+)\"");
@@ -50,12 +54,12 @@ public final class GeyserCustomIcons {
       }
    }
 
-   public static String getIcon(ItemStack itemStack, String itemId, Player player, boolean flag) {
+   public static String getIcon(ItemStack itemStack, String itemId, Player player, boolean forceIcon) {
       if (!enabled) {
          return null;
       } else {
          Integer rawId = getRawId(itemStack, itemId, player);
-         return rawId == null ? null : String.valueOf(rawId * 65536 + (flag ? '耀' : 0));
+         return rawId == null ? null : String.valueOf(rawId * 65536 + (forceIcon ? '耀' : 0));
       }
    }
 
@@ -153,14 +157,14 @@ public final class GeyserCustomIcons {
          ItemMeta itemMeta = itemStack.getItemMeta();
          String skullTexture = SkullUtil.getSkullTexture((SkullMeta)itemMeta);
          if (skullTexture != null && !skullTexture.isEmpty()) {
-            String text = new String(Base64.getDecoder().decode(skullTexture), StandardCharsets.UTF_8);
-            Matcher matcher = SKIN_URL.matcher(text);
+            String decodedTexture = new String(Base64.getDecoder().decode(skullTexture), StandardCharsets.UTF_8);
+            Matcher matcher = SKIN_URL.matcher(decodedTexture);
             if (!matcher.find()) {
                return null;
             } else {
-               String text2 = matcher.group(1);
-               int index = text2.lastIndexOf(47);
-               return index >= 0 ? text2.substring(index + 1) : text2;
+               String skinHash = matcher.group(1);
+               int index = skinHash.lastIndexOf(47);
+               return index >= 0 ? skinHash.substring(index + 1) : skinHash;
             }
          } else {
             return null;

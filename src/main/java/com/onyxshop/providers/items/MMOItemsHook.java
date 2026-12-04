@@ -13,6 +13,12 @@ import net.Indyuce.mmoitems.api.item.mmoitem.MMOItem;
 import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * Item provider bridging the MMOItems plugin API.
+ *
+ * Item ids use {@code <itemType>.<itemID>}; reverse lookups rebuild that pair from
+ * the plugin's metadata. Item generation must run on the server thread.
+ */
 public class MMOItemsHook implements ItemProvider, Listener {
    private static final ItemType TYPE = new ItemType(ItemProviderType.MMO_ITEMS);
    private final OnyxShop plugin;
@@ -54,14 +60,14 @@ public class MMOItemsHook implements ItemProvider, Listener {
       if (!this.isReady) {
          return null;
       } else {
-         String[] values = itemId.split("\\.");
+         String[] itemParts = itemId.split("\\.");
 
          try {
-            Type type = MMOItems.plugin.getTypes().get(values[0]);
-            if (type == null) {
-               throw new ItemLoadException("Invalid MMOItems item type for '" + values[0] + "." + values[1] + "'");
+            Type itemType = MMOItems.plugin.getTypes().get(itemParts[0]);
+            if (itemType == null) {
+               throw new ItemLoadException("Invalid MMOItems item type for '" + itemParts[0] + "." + itemParts[1] + "'");
             } else {
-               MMOItem mmoItem = MMOItems.plugin.getMMOItem(type, values[1]);
+               MMOItem mmoItem = MMOItems.plugin.getMMOItem(itemType, itemParts[1]);
                if (mmoItem == null) {
                   throw new ItemLoadException(Lang.UNKNOWN_THIRD_PARTY_ITEM.get().replace("%id%", itemId).replace("%plugin%", "MMOItems"));
                } else {
@@ -69,17 +75,17 @@ public class MMOItemsHook implements ItemProvider, Listener {
                }
             }
          } catch (Exception exception) {
-            String text;
+            String errorMessage;
             if (exception instanceof ArrayIndexOutOfBoundsException) {
-               text = "Invalid syntax for MMOItem, should be '<itemType>.<itemID>'. But got '" + itemId + "'";
+               errorMessage = "Invalid syntax for MMOItem, should be '<itemType>.<itemID>'. But got '" + itemId + "'";
             } else if (!(exception instanceof ItemLoadException)) {
-               text = Lang.ERROR_CREATING_THIRD_PARTY_ITEM.get().replace("%id%", itemId).getLegacy().replace("%plugin%", "MMOItems");
+               errorMessage = Lang.ERROR_CREATING_THIRD_PARTY_ITEM.get().replace("%id%", itemId).getLegacy().replace("%plugin%", "MMOItems");
                exception.printStackTrace();
             } else {
-               text = exception.getMessage();
+               errorMessage = exception.getMessage();
             }
 
-            throw new ItemLoadException("Failed to load MMOItem with reason: " + text);
+            throw new ItemLoadException("Failed to load MMOItem with reason: " + errorMessage);
          }
       }
    }
@@ -96,7 +102,7 @@ public class MMOItemsHook implements ItemProvider, Listener {
    }
 
    @Override
-   public String getID(String text) {
-      return text.contains(":") ? text.split(":")[1] : text;
+   public String getID(String itemId) {
+      return itemId.contains(":") ? itemId.split(":")[1] : itemId;
    }
 }

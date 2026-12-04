@@ -9,14 +9,17 @@ import com.onyxshop.providers.PlaceholderAPIHook;
 import com.onyxshop.providers.UserManager;
 import org.bukkit.entity.Player;
 
+/**
+* Localized GUI title with a Bedrock variant, resolved per player locale at render time.
+*/
 public class GUITitle {
    private final Map<Locale, GUITitle.Localized> variants = new HashMap<>();
 
    public GUITitle(Lang lang, String title) {
       for (Locale locale : Lang.getLocales()) {
-         Translatable text = lang.get(locale);
-         Translatable text2 = Lang.getOrNull(title, locale);
-         this.variants.put(locale, new GUITitle.Localized(text, text2 == null ? text : text2));
+         Translatable javaTitle = lang.get(locale);
+         Translatable bedrockTitle = Lang.getOrNull(title, locale);
+         this.variants.put(locale, new GUITitle.Localized(javaTitle, bedrockTitle == null ? javaTitle : bedrockTitle));
       }
    }
 
@@ -35,11 +38,11 @@ public class GUITitle {
       private final Translatable bedrockTitle;
       private final boolean bedrockPlaceholders;
 
-      private Localized(Translatable text, Translatable text2) {
-         this.title = text;
-         this.placeholders = PlaceholderAPIHook.hasPlaceholders(text.toString());
-         this.bedrockTitle = text2;
-         this.bedrockPlaceholders = PlaceholderAPIHook.hasPlaceholders(text2.toString());
+      private Localized(Translatable javaTitle, Translatable bedrockTitle) {
+         this.title = javaTitle;
+         this.placeholders = PlaceholderAPIHook.hasPlaceholders(javaTitle.toString());
+         this.bedrockTitle = bedrockTitle;
+         this.bedrockPlaceholders = PlaceholderAPIHook.hasPlaceholders(bedrockTitle.toString());
       }
    }
 }

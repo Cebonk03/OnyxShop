@@ -13,6 +13,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
+/**
+* A clickable entry on a transaction screen (buy/sell buttons and their extras). It carries the
+* action and item type to run, the slots it occupies, and the stack shown in those slots.
+*/
 public class TransactionItem {
    private final CreateItem.TransactionItemAction action;
    private final CreateItem.TransactionItemType type;
@@ -74,19 +78,19 @@ public class TransactionItem {
       return this.item.clone();
    }
 
-   public ItemStack getItem(ShopItem shopItem, Player player, Transaction.Type type, EcoType ecoType, int value) {
+   public ItemStack getItem(ShopItem shopItem, Player player, Transaction.Type type, EcoType ecoType, int amount) {
       ItemStack itemStack = this.dynamicItem ? new ItemBuilder(shopItem.getShopItem()).withSimpleMeta(this.getItem()).build() : this.getItem();
-      return !this.placeholders.isEmpty() && player != null ? this.parsePlaceholders(shopItem, player, itemStack, type, ecoType, value) : itemStack;
+      return !this.placeholders.isEmpty() && player != null ? this.parsePlaceholders(shopItem, player, itemStack, type, ecoType, amount) : itemStack;
    }
 
    public List<Integer> getSlots() {
       return this.slots;
    }
 
-   private ItemStack parsePlaceholders(ShopItem shopItem, Player player, ItemStack itemStack, Transaction.Type type, EcoType ecoType, int value) {
+   private ItemStack parsePlaceholders(ShopItem shopItem, Player player, ItemStack itemStack, Transaction.Type type, EcoType ecoType, int amount) {
       ItemMeta itemMeta = itemStack.getItemMeta();
       if (this.action.type == CreateItem.TransactionItemActionType.INSTA_BUY || this.action.type == CreateItem.TransactionItemActionType.INSTA_SELL) {
-         value = type == Transaction.Type.BUY_STACKS_SCREEN
+         amount = type == Transaction.Type.BUY_STACKS_SCREEN
             ? itemStack.getAmount() * (shopItem.isFixedStackSize() ? shopItem.getFixedStackSize() : itemStack.getMaxStackSize())
             : itemStack.getAmount();
       }
@@ -98,22 +102,22 @@ public class TransactionItem {
             .setRawDisplayName(
                itemMeta,
                PlaceholderAPIHook.translate(player, rawDisplayName)
-                  .replace("%amount%", value + "")
-                  .replace("%price%", this.getCalculatedPriceFormatted(rawDisplayName, shopItem, player, itemStack, type.getTransactionMode(), ecoType, value))
+                  .replace("%amount%", amount + "")
+                  .replace("%price%", this.getCalculatedPriceFormatted(rawDisplayName, shopItem, player, itemStack, type.getTransactionMode(), ecoType, amount))
             );
       }
 
       if (itemMeta.hasLore()) {
          List rawLore = OnyxShop.getInstance().getMetaUtils().getRawLore(itemMeta);
 
-         for (Integer value2 : this.placeholders) {
-            if (value2 != -1) {
-               String text = (String)rawLore.get(value2);
+         for (Integer placeholderIndex : this.placeholders) {
+            if (placeholderIndex != -1) {
+               String rawLoreLine = (String)rawLore.get(placeholderIndex);
                rawLore.set(
-                  value2,
-                  PlaceholderAPIHook.translate(player, text)
-                     .replace("%amount%", value + "")
-                     .replace("%price%", this.getCalculatedPriceFormatted(text, shopItem, player, itemStack, type.getTransactionMode(), ecoType, value))
+                  placeholderIndex,
+                  PlaceholderAPIHook.translate(player, rawLoreLine)
+                     .replace("%amount%", amount + "")
+                     .replace("%price%", this.getCalculatedPriceFormatted(rawLoreLine, shopItem, player, itemStack, type.getTransactionMode(), ecoType, amount))
                );
             }
          }
@@ -125,33 +129,33 @@ public class TransactionItem {
       return itemStack;
    }
 
-   private double getCalculatedPrice(ShopItem shopItem, Player player, ItemStack itemStack, Transaction.Mode mode, EcoType ecoType, int price) {
+   private double getCalculatedPrice(ShopItem shopItem, Player player, ItemStack itemStack, Transaction.Mode mode, EcoType ecoType, int quantity) {
       if (!this.pricingPlaceholders) {
          return 0.0;
       } else if (mode == Transaction.Mode.BUY) {
          return shopItem.isABuyPricing()
-            ? shopItem.getABuyPrice().getBuyPrices(ecoType, player, price, shopItem.getBuyModifiers()).entrySet().stream().findFirst().orElse(null).getValue()
-            : shopItem.getBuyPrice(player, price);
+            ? shopItem.getABuyPrice().getBuyPrices(ecoType, player, quantity, shopItem.getBuyModifiers()).entrySet().stream().findFirst().orElse(null).getValue()
+            : shopItem.getBuyPrice(player, quantity);
       } else if (mode == Transaction.Mode.SELL) {
          return shopItem.isASellPricing()
-            ? shopItem.getASellPrice().getSellPrices(ecoType, player, price, shopItem.getSellModifiers()).entrySet().stream().findFirst().orElse(null).getValue()
-            : shopItem.getSellPrice(player, itemStack, price, 0);
+            ? shopItem.getASellPrice().getSellPrices(ecoType, player, quantity, shopItem.getSellModifiers()).entrySet().stream().findFirst().orElse(null).getValue()
+            : shopItem.getSellPrice(player, itemStack, quantity, 0);
       } else {
          return 0.0;
       }
    }
 
-   private String getCalculatedPriceFormatted(String price, ShopItem shopItem, Player player, ItemStack itemStack, Transaction.Mode mode, EcoType ecoType, int value) {
+   private String getCalculatedPriceFormatted(String price, ShopItem shopItem, Player player, ItemStack itemStack, Transaction.Mode mode, EcoType ecoType, int amount) {
       if (!this.pricingPlaceholders) {
          return "0.0";
       } else if (mode == Transaction.Mode.BUY) {
          return shopItem.isABuyPricing()
-            ? shopItem.getABuyPrice().formatBuyPrices(price.split("%price%")[0], ecoType, player, value, shopItem.getBuyModifiers())
-            : OnyxShop.getInstance().formatPrice(ecoType, shopItem.getBuyPrice(player, value));
+            ? shopItem.getABuyPrice().formatBuyPrices(price.split("%price%")[0], ecoType, player, amount, shopItem.getBuyModifiers())
+            : OnyxShop.getInstance().formatPrice(ecoType, shopItem.getBuyPrice(player, amount));
       } else if (mode == Transaction.Mode.SELL) {
          return shopItem.isASellPricing()
-            ? shopItem.getASellPrice().formatSellPrices(price.split("%price%")[0], ecoType, player, value, shopItem.getSellModifiers())
-            : OnyxShop.getInstance().formatPrice(ecoType, shopItem.getSellPrice(player, itemStack, value, 0));
+            ? shopItem.getASellPrice().formatSellPrices(price.split("%price%")[0], ecoType, player, amount, shopItem.getSellModifiers())
+            : OnyxShop.getInstance().formatPrice(ecoType, shopItem.getSellPrice(player, itemStack, amount, 0));
       } else {
          return "0.0";
       }
@@ -179,31 +183,31 @@ public class TransactionItem {
    }
 
    private Set<Integer> getPlaceholders(ItemStack itemStack) {
-      HashSet values = new HashSet<>(PlaceholderAPIHook.getPlaceholders(itemStack).keySet());
+      HashSet placeholderSlots = new HashSet<>(PlaceholderAPIHook.getPlaceholders(itemStack).keySet());
       if (!itemStack.hasItemMeta()) {
-         return values;
+         return placeholderSlots;
       } else {
          String displayName = itemStack.getItemMeta().getDisplayName();
          if (displayName != null && (displayName.contains("%price%") || displayName.contains("%amount%"))) {
             this.pricingPlaceholders = true;
-            values.add(-1);
+            placeholderSlots.add(-1);
          }
 
          if (!itemStack.getItemMeta().hasLore()) {
-            return values;
+            return placeholderSlots;
          } else {
-            int value = 0;
+            int slotIndex = 0;
 
             for (String itemId : itemStack.getItemMeta().getLore()) {
                if (itemId.contains("%price%") || itemId.contains("%amount%")) {
                   this.pricingPlaceholders = true;
-                  values.add(value);
+                  placeholderSlots.add(slotIndex);
                }
 
-               value++;
+               slotIndex++;
             }
 
-            return values;
+            return placeholderSlots;
          }
       }
    }

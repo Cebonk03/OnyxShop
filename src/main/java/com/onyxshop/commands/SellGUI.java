@@ -14,13 +14,20 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Player;
 
+/**
+ * {@code /sellgui} command. Opens the sell GUI for the sending player, or for console and
+ * command-block senders opens it for a named online player.
+ *
+ * <p>Requires {@code OnyxShop.sellgui} and respects the per-command disabled-world and
+ * banned-gamemode gates inherited from {@link PluginCommands}.</p>
+ */
 public class SellGUI extends PluginCommands {
-   public SellGUI(OnyxShop plugin, List<String> shopIds, List<String> values) {
-      super(plugin, (String)shopIds.get(0), "Opens the sell GUI", "/" + (String)shopIds.remove(0), "OnyxShop.sellgui", shopIds, values);
+   public SellGUI(OnyxShop plugin, List<String> shopIds, List<String> disabledWorlds) {
+      super(plugin, (String)shopIds.get(0), "Opens the sell GUI", "/" + (String)shopIds.remove(0), "OnyxShop.sellgui", shopIds, disabledWorlds);
    }
 
    @Override
-   public boolean execute(CommandSender sender, String command, String[] values) {
+   public boolean execute(CommandSender sender, String command, String[] args) {
       if (!PermissionsCache.hasPermission(sender, "OnyxShop.sellgui")) {
          SendMessage.sendMessage(sender, Lang.NO_PERMISSIONS.get());
          return true;
@@ -35,8 +42,8 @@ public class SellGUI extends PluginCommands {
             }
 
             new com.onyxshop.objects.SellGUI().open(player);
-         } else if ((sender instanceof ConsoleCommandSender || sender instanceof BlockCommandSender) && values.length > 0) {
-            Player player = this.plugin.getServer().getPlayer(values[0]);
+         } else if ((sender instanceof ConsoleCommandSender || sender instanceof BlockCommandSender) && args.length > 0) {
+            Player player = this.plugin.getServer().getPlayer(args[0]);
             if (player != null) {
                new com.onyxshop.objects.SellGUI().open(player);
             } else {
@@ -49,7 +56,7 @@ public class SellGUI extends PluginCommands {
    }
 
    @Override
-   public List<String> tabComplete(CommandSender sender, String command, String[] values) {
+   public List<String> tabComplete(CommandSender sender, String command, String[] args) {
       return Collections.emptyList();
    }
 }

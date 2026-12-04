@@ -2,25 +2,42 @@ package com.onyxshop.util;
 
 import net.kyori.adventure.text.Component;
 
+/**
+ * Contract for the text-conversion layer used by the plugin. Concrete
+ * implementations are selected at runtime: {@code AdventureUtil} when the
+ * Adventure API is present, with plain legacy handling as the fallback.
+ *
+ * <p>Implementations are expected to be stateless and safe to call from any
+ * thread, except where the underlying server API says otherwise.</p>
+ */
 public abstract class AdventureUtils {
    public AdventureUtils() {
    }
 
-   public abstract String formatMiniToLegacy(String text);
+   /** Converts a MiniMessage/legacy hybrid string to a {@code §}-coded string. */
+   public abstract String formatMiniToLegacy(String message);
 
-   public abstract String formatLegacyToMini(String text);
+   /** Converts a {@code §}-coded string to MiniMessage syntax. */
+   public abstract String formatLegacyToMini(String message);
 
-   public abstract Component formatMini(String text);
+   /** Parses MiniMessage (with legacy input tolerated) into a component. */
+   public abstract Component formatMini(String message);
 
-   public abstract Component formatLegacyAndMini(String text);
+   /** Parses a string that may mix legacy codes and MiniMessage. */
+   public abstract Component formatLegacyAndMini(String message);
 
-   public abstract String formatJsonString(String text);
+   /** Serializes a legacy/MiniMessage string to Adventure JSON. */
+   public abstract String formatJsonString(String message);
 
-   public abstract String getAsJson(String text);
+   /** Serializes a {@code §}-coded string to Adventure JSON. */
+   public abstract String getAsJson(String message);
 
-   public abstract String getGsonComponent(String text);
+   /** Serializes a legacy/MiniMessage string to the Gson component form. */
+   public abstract String getGsonComponent(String message);
 
-   public abstract String stripColor(String text);
+   /** Removes legacy color/format tags from a string. */
+   public abstract String stripColor(String message);
 
-   public abstract String getLastColors(String text);
+   /** Returns the formatting active at the end of an Adventure/legacy string. */
+   public abstract String getLastColors(String message);
 }

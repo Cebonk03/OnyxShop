@@ -9,32 +9,37 @@ import com.onyxshop.OnyxShop;
 import com.onyxshop.methodes.SendMessage;
 import com.onyxshop.util.ItemLayout;
 
+/**
+ * Paged layout: soft entries fill the free slots in insertion order and static
+ * entries are pinned to explicit slots. The page is sized to the highest used
+ * slot, capped by the configured max size.
+ */
 public class PageLayout implements ItemLayout {
    private final String section;
    private final HashMap<Integer, String> staticItems = new HashMap<>();
    private final List<String> softItems = new LinkedList<>();
 
-   public PageLayout(String text) {
-      this.section = text;
+   public PageLayout(String section) {
+      this.section = section;
    }
 
    @Override
-   public boolean containsKey(int value) {
-      return this.staticItems.containsKey(value);
+   public boolean containsKey(int slot) {
+      return this.staticItems.containsKey(slot);
    }
 
    @Override
-   public void add(String text) {
-      this.softItems.add(text);
+   public void add(String item) {
+      this.softItems.add(item);
    }
 
    @Override
-   public void set(int value, String text) {
-      this.staticItems.put(value, text);
+   public void set(int slot, String item) {
+      this.staticItems.put(slot, item);
    }
 
    @Override
-   public List<String> build(Integer value, int value2) {
+   public List<String> build(Integer requestedSize, int maxSize) {
       // Count alone is not enough: a sparse explicit slot (for example slot 44 on a
       // six-row page) needs a page large enough to contain it, or the static item is
       // reported as out of range and disappears.
@@ -43,46 +48,46 @@ public class PageLayout implements ItemLayout {
          highestSlot = Math.max(highestSlot, slot + 1);
       }
 
-      int size = Math.max(9, Math.min((int)Math.ceil(highestSlot / 9.0) * 9, value2));
-      int value3 = value == null ? size : value - (OnyxShop.getInstance().navBar.isEnabled(this.section) ? 9 : 0);
-      ArrayList values = new ArrayList();
+      int size = Math.max(9, Math.min((int)Math.ceil(highestSlot / 9.0) * 9, maxSize));
+      int slots = requestedSize == null ? size : requestedSize - (OnyxShop.getInstance().navBar.isEnabled(this.section) ? 9 : 0);
+      ArrayList items = new ArrayList();
 
-      for (int index = 0; index < Math.min(this.softItems.size(), value3); index++) {
-         values.add(this.softItems.get(index));
+      for (int slot = 0; slot < Math.min(this.softItems.size(), slots); slot++) {
+         items.add(this.softItems.get(slot));
       }
 
-      this.softItems.removeAll(values);
-      ArrayList<Integer> values2 = new ArrayList<>(this.staticItems.keySet());
-      Collections.sort(values2);
+      this.softItems.removeAll(items);
+      ArrayList<Integer> staticSlots = new ArrayList<>(this.staticItems.keySet());
+      Collections.sort(staticSlots);
 
-      for (Integer value4 : values2) {
-         if (value4 < value3) {
-            while (values.size() < value4) {
-               values.add(null);
+      for (Integer slot : staticSlots) {
+         if (slot < slots) {
+            while (items.size() < slot) {
+               items.add(null);
             }
 
-            values.add(value4, this.staticItems.remove(value4));
+            items.add(slot, this.staticItems.remove(slot));
          }
       }
 
       this.softItems.addAll(this.staticItems.values());
 
-      while (values.size() < value3) {
-         values.add(null);
+      while (items.size() < slots) {
+         items.add(null);
       }
 
       if (!this.softItems.isEmpty()) {
-         for (String text : this.softItems) {
-            if (text != null) {
+         for (String item : this.softItems) {
+            if (item != null) {
                SendMessage.warnMessage(
                   "Cannot load item '%itemPath%' because it is out of range for page size %size%"
-                     .replace("%itemPath%", this.section + "." + text)
-                     .replace("%size%", String.valueOf(value3))
+                     .replace("%itemPath%", this.section + "." + item)
+                     .replace("%size%", String.valueOf(slots))
                );
             }
          }
       }
 
-      return values;
+      return items;
    }
 }

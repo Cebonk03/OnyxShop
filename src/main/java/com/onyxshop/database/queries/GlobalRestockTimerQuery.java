@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import com.onyxshop.database.SQLQueries;
 
+/** Upserts the next global restock time for a single shop item. */
 public class GlobalRestockTimerQuery implements Query {
    private final String itemPath;
    private final long timer;
@@ -15,13 +16,13 @@ public class GlobalRestockTimerQuery implements Query {
    }
 
    @Override
-   public String format(String text) {
-      return SQLQueries.SAVE_ITEM_RESTOCK.init(text, SQLQueries.escape(this.itemPath), this.timer);
+   public String format(String table) {
+      return SQLQueries.SAVE_ITEM_RESTOCK.init(table, SQLQueries.escape(this.itemPath), this.timer);
    }
 
    @Override
-   public String formatPostgres(String text) {
-      return SQLQueries.SAVE_ITEM_RESTOCK_PG.init(text, SQLQueries.escape(this.itemPath), this.timer);
+   public String formatPostgres(String table) {
+      return SQLQueries.SAVE_ITEM_RESTOCK_PG.init(table, SQLQueries.escape(this.itemPath), this.timer);
    }
 
    @Override
@@ -30,11 +31,11 @@ public class GlobalRestockTimerQuery implements Query {
    }
 
    @Override
-   public boolean equals(Object value) {
-      if (this == value) {
+   public boolean equals(Object other) {
+      if (this == other) {
          return true;
-      } else if (value != null && this.getClass() == value.getClass()) {
-         GlobalRestockTimerQuery globalRestockTimerQuery = (GlobalRestockTimerQuery)value;
+      } else if (other != null && this.getClass() == other.getClass()) {
+         GlobalRestockTimerQuery globalRestockTimerQuery = (GlobalRestockTimerQuery)other;
          return this.itemPath.equals(globalRestockTimerQuery.itemPath);
       } else {
          return false;

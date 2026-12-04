@@ -15,6 +15,12 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * Item provider bridging the HeadDatabase plugin.
+ *
+ * The API instance is created when the database finishes loading; until then
+ * lookups throw. Registers a one-shot load listener that clears itself.
+ */
 public class HeadDatabaseHook implements ItemProvider, Listener {
    private static final ItemType TYPE = new ItemType(ItemProviderType.HEAD_DATABASE);
    private final OnyxShop plugin;

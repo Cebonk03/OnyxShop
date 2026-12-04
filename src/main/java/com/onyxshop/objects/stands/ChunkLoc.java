@@ -2,6 +2,9 @@ package com.onyxshop.objects.stands;
 
 import org.bukkit.Chunk;
 
+/**
+* Immutable chunk-coordinate key used to index shop stands by world and chunk.
+*/
 public class ChunkLoc {
    public final String world;
    public final int x1;

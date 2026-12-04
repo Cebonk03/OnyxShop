@@ -44,23 +44,28 @@ import com.onyxshop.providers.ScheduleManager;
 import com.onyxshop.util.SimplePair;
 import org.bukkit.Bukkit;
 
+/**
+ * PostgreSQL {@link Database} backed by a HikariCP pool. Uses {@code INSERT ... ON CONFLICT} for
+ * upserts and a prefixed table scheme. Each call borrows and closes its own connection, so it is
+ * safe to call from both the server thread and the async batch queue.
+ */
 public class PostgreSQL implements Database {
-   private static String quote(String value) {
-      return "'" + SQLQueries.escape(value) + "'";
+   private static String quote(String rawValue) {
+      return "'" + SQLQueries.escape(rawValue) + "'";
    }
 
-   private static String quote(UUID value) {
-      return value == null ? "''" : quote(value.toString());
+   private static String quote(UUID uniqueId) {
+      return uniqueId == null ? "''" : quote(uniqueId.toString());
    }
 
-   private static String quoteList(Iterable<String> values) {
+   private static String quoteList(Iterable<String> rawValues) {
       StringBuilder builder = new StringBuilder();
-      for (String value : values) {
+      for (String rawValue : rawValues) {
          if (builder.length() > 0) {
             builder.append("','");
          }
 
-         builder.append(SQLQueries.escape(value));
+         builder.append(SQLQueries.escape(rawValue));
       }
 
       return builder.toString();
@@ -179,8 +184,8 @@ public class PostgreSQL implements Database {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -194,8 +199,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -211,10 +216,10 @@ public class PostgreSQL implements Database {
    }
 
    @Override
-   public int removeExpiredPlayerData(long value) throws SQLException {
-      HashSet<String> values = new HashSet<>();
-      int value2 = 0;
-      long time = new Date().getTime() - value;
+   public int removeExpiredPlayerData(long expiryMillis) throws SQLException {
+      HashSet<String> expiredPlayers = new HashSet<>();
+      int retainedPlayers = 0;
+      long time = new Date().getTime() - expiryMillis;
       Connection connection = this.pool.getConnection();
 
       try {
@@ -227,19 +232,19 @@ public class PostgreSQL implements Database {
                SendMessage.logDebugMessage("Checking " + resultSet.getFetchSize() + " player stock entries...");
 
                while (resultSet.next()) {
-                  String text = resultSet.getString("uuid");
-                  if (Bukkit.getOfflinePlayer(UUID.fromString(text)).getLastPlayed() < time) {
-                     values.add(text);
+                  String playerUuid = resultSet.getString("uuid");
+                  if (Bukkit.getOfflinePlayer(UUID.fromString(playerUuid)).getLastPlayed() < time) {
+                     expiredPlayers.add(playerUuid);
                   } else {
-                     value2++;
+                     retainedPlayers++;
                   }
                }
             } catch (Throwable exception) {
                if (resultSet != null) {
                   try {
                      resultSet.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -256,19 +261,19 @@ public class PostgreSQL implements Database {
                SendMessage.logDebugMessage("Checking " + resultSet.getFetchSize() + " player sell limit entries...");
 
                while (resultSet.next()) {
-                  String text = resultSet.getString("uuid");
-                  if (Bukkit.getOfflinePlayer(UUID.fromString(text)).getLastPlayed() < time) {
-                     values.add(text);
+                  String playerUuid = resultSet.getString("uuid");
+                  if (Bukkit.getOfflinePlayer(UUID.fromString(playerUuid)).getLastPlayed() < time) {
+                     expiredPlayers.add(playerUuid);
                   } else {
-                     value2++;
+                     retainedPlayers++;
                   }
                }
             } catch (Throwable exception) {
                if (resultSet != null) {
                   try {
                      resultSet.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -282,8 +287,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -297,8 +302,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -309,7 +314,7 @@ public class PostgreSQL implements Database {
          connection.close();
       }
 
-      SendMessage.logDebugMessage("Found recent database entries for " + value2 + " players, skipping...");
+      SendMessage.logDebugMessage("Found recent database entries for " + retainedPlayers + " players, skipping...");
       SendMessage.logDebugMessage("Deleting expired entries...");
       connection = this.pool.getConnection();
 
@@ -317,7 +322,7 @@ public class PostgreSQL implements Database {
          Statement statement = connection.createStatement();
 
          try {
-            for (String playerId : values) {
+            for (String playerId : expiredPlayers) {
                statement.executeUpdate("DELETE FROM playerstock WHERE uuid = " + quote(playerId) + ";");
                statement.executeUpdate("DELETE FROM playerSellLimits WHERE uuid = " + quote(playerId) + ";");
                SendMessage.logDebugMessage("Deleted expired player data for " + playerId);
@@ -326,8 +331,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -341,8 +346,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -353,8 +358,8 @@ public class PostgreSQL implements Database {
          connection.close();
       }
 
-      SendMessage.logDebugMessage("Deleted " + values.size() + " expired unique player entries from database");
-      return values.size();
+      SendMessage.logDebugMessage("Deleted " + expiredPlayers.size() + " expired unique player entries from database");
+      return expiredPlayers.size();
    }
 
    @Override
@@ -389,8 +394,8 @@ public class PostgreSQL implements Database {
                   if (resultSet != null) {
                      try {
                         resultSet.close();
-                     } catch (Throwable exception2) {
-                        exception.addSuppressed(exception2);
+                     } catch (Throwable closeException) {
+                        exception.addSuppressed(closeException);
                      }
                   }
 
@@ -405,8 +410,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -420,8 +425,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -432,31 +437,31 @@ public class PostgreSQL implements Database {
          connection.close();
       }
 
-      HashMap<String, Map<String, Set<String>>> map2 = new HashMap<>();
+      HashMap<String, Map<String, Set<String>>> expiredBySection = new HashMap<>();
 
       for (Entry<String, Set<String>> entry : map.entrySet()) {
-         map2.computeIfAbsent(entry.getKey().split("\\.")[0], key -> new HashMap<>())
+         expiredBySection.computeIfAbsent(entry.getKey().split("\\.")[0], key -> new HashMap<>())
             .put(entry.getKey().split("\\.", 2)[1], entry.getValue());
       }
 
       SendMessage.logDebugMessage("Checking if items still exist...");
 
-      for (String key : map2.keySet()) {
+      for (String key : expiredBySection.keySet()) {
          if (ConfigManager.getShops().contains(key)) {
             List<String> itemsRaw = OnyxShop.getInstance().getConfigManager().getItemsRaw(key);
-            HashMap<String, Set<String>> map3 = new HashMap<>();
+            HashMap<String, Set<String>> expiredItems = new HashMap<>();
 
-            for (String text : map2.get(key).keySet()) {
-               if (!itemsRaw.contains(text)) {
-                  map3.put(text, map2.get(key).get(text));
+            for (String itemId : expiredBySection.get(key).keySet()) {
+               if (!itemsRaw.contains(itemId)) {
+                  expiredItems.put(itemId, expiredBySection.get(key).get(itemId));
                }
             }
 
-            map2.put(key, map3);
+            expiredBySection.put(key, expiredItems);
          }
       }
 
-      return map2;
+      return expiredBySection;
    }
 
    @Override
@@ -469,19 +474,19 @@ public class PostgreSQL implements Database {
 
          try {
             for (String itemId : map.keySet()) {
-               List<String> values = new ArrayList<>();
+               List<String> configuredItemIds = new ArrayList<>();
                if (ConfigManager.getShops().contains(itemId)) {
-                  values = OnyxShop.getInstance().getConfigManager().getItemsRaw(itemId);
+                  configuredItemIds = OnyxShop.getInstance().getConfigManager().getItemsRaw(itemId);
                }
 
                for (Entry<String, Set<String>> entry : map.get(itemId).entrySet()) {
-                  if (!values.contains(entry.getKey())) {
+                  if (!configuredItemIds.contains(entry.getKey())) {
                      SendMessage.logDebugMessage(
                         "Removing data for item '" + itemId + "." + (String)entry.getKey() + "' from " + ((Set)entry.getValue()).size() + " tables..."
                      );
 
-                     for (String text : entry.getValue()) {
-                        statement.executeUpdate("DELETE FROM " + text + " WHERE item = " + quote((String)entry.getKey()) + ";");
+                     for (String tableName : entry.getValue()) {
+                        statement.executeUpdate("DELETE FROM " + tableName + " WHERE item = " + quote((String)entry.getKey()) + ";");
                      }
                   }
                }
@@ -490,8 +495,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -505,8 +510,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -548,9 +553,9 @@ public class PostgreSQL implements Database {
    }
 
    @Override
-   public void executeBatch(SQLBatch.Type type, Set<Query> values) throws SQLException {
+   public void executeBatch(SQLBatch.Type type, Set<Query> queries) throws SQLException {
       try (Connection connection = this.pool.getConnection()) {
-         for (Query query : values) {
+         for (Query query : queries) {
             try (PreparedStatement statement = prepare(connection, query.formatPostgres(this.getTable(type, query)), query.getValues())) {
                statement.executeUpdate();
             }
@@ -558,11 +563,11 @@ public class PostgreSQL implements Database {
       }
    }
 
-   private static PreparedStatement prepare(Connection connection, String sql, List<Object> values) throws SQLException {
+   private static PreparedStatement prepare(Connection connection, String sql, List<Object> parameters) throws SQLException {
       PreparedStatement statement = connection.prepareStatement(sql);
 
-      for (int index = 0; index < values.size(); index++) {
-         statement.setObject(index + 1, values.get(index));
+      for (int index = 0; index < parameters.size(); index++) {
+         statement.setObject(index + 1, parameters.get(index));
       }
 
       return statement;
@@ -587,7 +592,7 @@ public class PostgreSQL implements Database {
 
    @Override
    public List<TransactionEntry> loadTransactions(long from, long to) throws SQLException {
-      ArrayList<TransactionEntry> values = new ArrayList<>();
+      ArrayList<TransactionEntry> transactions = new ArrayList<>();
 
       try (Connection connection = this.pool.getConnection();
            PreparedStatement statement = connection.prepareStatement(
@@ -598,7 +603,7 @@ public class PostgreSQL implements Database {
 
          try (ResultSet resultSet = statement.executeQuery()) {
             while (resultSet.next()) {
-               values.add(
+               transactions.add(
                   new TransactionEntry(
                      resultSet.getLong(1),
                      resultSet.getString(2),
@@ -613,7 +618,7 @@ public class PostgreSQL implements Database {
          }
       }
 
-      return values;
+      return transactions;
    }
 
    @Override
@@ -686,8 +691,8 @@ public class PostgreSQL implements Database {
                if (resultSet != null) {
                   try {
                      resultSet.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -701,8 +706,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -716,8 +721,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -746,8 +751,8 @@ public class PostgreSQL implements Database {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -761,8 +766,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -788,8 +793,8 @@ public class PostgreSQL implements Database {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -803,8 +808,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -836,8 +841,8 @@ public class PostgreSQL implements Database {
                if (resultSet != null) {
                   try {
                      resultSet.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -851,8 +856,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -866,8 +871,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -883,7 +888,7 @@ public class PostgreSQL implements Database {
 
    @Override
    public Integer getDynamicStock(String itemId) {
-      int value;
+      int stock;
       try {
          Connection connection = this.pool.getConnection();
 
@@ -893,13 +898,13 @@ public class PostgreSQL implements Database {
             try {
                ResultSet resultSet = statement.executeQuery("SELECT stock FROM " + this.dynamicStock + " WHERE item = " + quote(itemId) + ";");
                resultSet.next();
-               value = resultSet.getInt("stock");
+               stock = resultSet.getInt("stock");
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -913,8 +918,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -928,13 +933,13 @@ public class PostgreSQL implements Database {
          return null;
       }
 
-      return value;
+      return stock;
    }
 
    @Override
-   public Map<String, Integer> getDynamicStocks(Collection<String> values) throws SQLException {
+   public Map<String, Integer> getDynamicStocks(Collection<String> itemIds) throws SQLException {
       HashMap map = new HashMap();
-      if (values.isEmpty()) {
+      if (itemIds.isEmpty()) {
          return map;
       } else {
          Connection connection = this.pool.getConnection();
@@ -943,7 +948,7 @@ public class PostgreSQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               ResultSet resultSet = statement.executeQuery("SELECT item,stock FROM " + this.dynamicStock + " WHERE item IN ('" + String.join("','", values) + "');");
+               ResultSet resultSet = statement.executeQuery("SELECT item,stock FROM " + this.dynamicStock + " WHERE item IN ('" + String.join("','", itemIds) + "');");
 
                try {
                   while (resultSet.next()) {
@@ -953,8 +958,8 @@ public class PostgreSQL implements Database {
                   if (resultSet != null) {
                      try {
                         resultSet.close();
-                     } catch (Throwable exception2) {
-                        exception.addSuppressed(exception2);
+                     } catch (Throwable closeException) {
+                        exception.addSuppressed(closeException);
                      }
                   }
 
@@ -968,8 +973,8 @@ public class PostgreSQL implements Database {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -983,8 +988,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -1018,8 +1023,8 @@ public class PostgreSQL implements Database {
                if (resultSet != null) {
                   try {
                      resultSet.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -1033,8 +1038,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -1048,8 +1053,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -1064,7 +1069,7 @@ public class PostgreSQL implements Database {
    }
 
    @Override
-   public void setDynamicMaxStock(String itemId, int value) {
+   public void setDynamicMaxStock(String itemId, int maxStock) {
       try {
          Connection connection = this.pool.getConnection();
 
@@ -1073,14 +1078,14 @@ public class PostgreSQL implements Database {
 
             try {
                statement.executeUpdate(
-                  "INSERT INTO " + this.maxStocks + " VALUES(" + quote(itemId) + "," + value + ") ON CONFLICT(item) DO UPDATE SET maxStock = EXCLUDED.maxStock;"
+                  "INSERT INTO " + this.maxStocks + " VALUES(" + quote(itemId) + "," + maxStock + ") ON CONFLICT(item) DO UPDATE SET maxStock = EXCLUDED.maxStock;"
                );
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -1094,8 +1099,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -1130,8 +1135,8 @@ public class PostgreSQL implements Database {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -1145,8 +1150,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -1162,7 +1167,7 @@ public class PostgreSQL implements Database {
    }
 
    @Override
-   public void setDynamicStock(String itemId, int value) {
+   public void setDynamicStock(String itemId, int stock) {
       try {
          Connection connection = this.pool.getConnection();
 
@@ -1171,14 +1176,14 @@ public class PostgreSQL implements Database {
 
             try {
                statement.executeUpdate(
-                  "INSERT INTO " + this.dynamicStock + " VALUES(" + quote(itemId) + "," + value + ") ON CONFLICT(item) DO UPDATE SET stock = EXCLUDED.stock;"
+                  "INSERT INTO " + this.dynamicStock + " VALUES(" + quote(itemId) + "," + stock + ") ON CONFLICT(item) DO UPDATE SET stock = EXCLUDED.stock;"
                );
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -1192,8 +1197,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -1227,8 +1232,8 @@ public class PostgreSQL implements Database {
                if (resultSet != null) {
                   try {
                      resultSet.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -1242,8 +1247,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -1257,8 +1262,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -1277,19 +1282,19 @@ public class PostgreSQL implements Database {
       try {
          Connection connection = this.pool.getConnection();
 
-         int value;
+         int originalStockAmount;
          try {
             Statement statement = connection.createStatement();
 
             try {
                ResultSet resultSet = statement.executeQuery("SELECT * FROM " + this.originalStock + " WHERE item = " + quote(itemId) + ";");
-               value = resultSet.getInt("amount");
+               originalStockAmount = resultSet.getInt("amount");
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -1303,8 +1308,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -1315,14 +1320,14 @@ public class PostgreSQL implements Database {
             connection.close();
          }
 
-         return value;
+         return originalStockAmount;
       } catch (SQLException exception) {
          return 0;
       }
    }
 
    @Override
-   public void setOriginalStock(String itemId, int value) {
+   public void setOriginalStock(String itemId, int stock) {
       try {
          Connection connection = this.pool.getConnection();
 
@@ -1331,14 +1336,14 @@ public class PostgreSQL implements Database {
 
             try {
                statement.executeUpdate(
-                  "INSERT INTO " + this.originalStock + " VALUES(" + quote(itemId) + "," + value + ") ON CONFLICT(item) DO UPDATE SET amount = EXCLUDED.amount;"
+                  "INSERT INTO " + this.originalStock + " VALUES(" + quote(itemId) + "," + stock + ") ON CONFLICT(item) DO UPDATE SET amount = EXCLUDED.amount;"
                );
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -1352,8 +1357,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -1390,8 +1395,8 @@ public class PostgreSQL implements Database {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -1405,8 +1410,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -1444,8 +1449,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -1459,8 +1464,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -1495,8 +1500,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -1510,8 +1515,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -1540,8 +1545,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -1555,8 +1560,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -1592,8 +1597,8 @@ public class PostgreSQL implements Database {
                   if (resultSet != null) {
                      try {
                         resultSet.close();
-                     } catch (Throwable exception2) {
-                        exception.addSuppressed(exception2);
+                     } catch (Throwable closeException) {
+                        exception.addSuppressed(closeException);
                      }
                   }
 
@@ -1607,8 +1612,8 @@ public class PostgreSQL implements Database {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -1622,8 +1627,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -1657,8 +1662,8 @@ public class PostgreSQL implements Database {
                if (resultSet != null) {
                   try {
                      resultSet.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -1672,8 +1677,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -1687,8 +1692,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -1721,8 +1726,8 @@ public class PostgreSQL implements Database {
                if (resultSet != null) {
                   try {
                      resultSet.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -1736,8 +1741,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -1751,8 +1756,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -1790,8 +1795,8 @@ public class PostgreSQL implements Database {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -1805,8 +1810,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -1835,8 +1840,8 @@ public class PostgreSQL implements Database {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -1850,8 +1855,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -1895,8 +1900,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -1910,8 +1915,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -1952,8 +1957,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -1967,8 +1972,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -1997,8 +2002,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -2012,8 +2017,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -2041,46 +2046,46 @@ public class PostgreSQL implements Database {
             try {
                while (resultSet.next()) {
                   HashMap map = new HashMap();
-                  Statement statement2 = connection.createStatement();
+                  Statement itemStatement = connection.createStatement();
 
                   try {
-                     ResultSet resultSet2 = statement2.executeQuery(
+                     ResultSet itemResultSet = itemStatement.executeQuery(
                         "SELECT item,uuid,restock FROM " + this.playerstock + " WHERE restock IS NOT NULL AND item = '" + resultSet.getString("item") + "';"
                      );
 
                      try {
-                        while (resultSet2.next()) {
-                           map.put(UUID.fromString(resultSet2.getString("uuid")), resultSet2.getLong("restock"));
+                        while (itemResultSet.next()) {
+                           map.put(UUID.fromString(itemResultSet.getString("uuid")), itemResultSet.getLong("restock"));
                         }
                      } catch (Throwable exception) {
-                        if (resultSet2 != null) {
+                        if (itemResultSet != null) {
                            try {
-                              resultSet2.close();
-                           } catch (Throwable exception2) {
-                              exception.addSuppressed(exception2);
+                              itemResultSet.close();
+                           } catch (Throwable closeException) {
+                              exception.addSuppressed(closeException);
                            }
                         }
 
                         throw exception;
                      }
 
-                     if (resultSet2 != null) {
-                        resultSet2.close();
+                     if (itemResultSet != null) {
+                        itemResultSet.close();
                      }
                   } catch (Throwable exception) {
-                     if (statement2 != null) {
+                     if (itemStatement != null) {
                         try {
-                           statement2.close();
-                        } catch (Throwable exception2) {
-                           exception.addSuppressed(exception2);
+                           itemStatement.close();
+                        } catch (Throwable closeException) {
+                           exception.addSuppressed(closeException);
                         }
                      }
 
                      throw exception;
                   }
 
-                  if (statement2 != null) {
-                     statement2.close();
+                  if (itemStatement != null) {
+                     itemStatement.close();
                   }
 
                   itemPaths.put(resultSet.getString("item"), map);
@@ -2089,8 +2094,8 @@ public class PostgreSQL implements Database {
                if (resultSet != null) {
                   try {
                      resultSet.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -2104,8 +2109,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -2119,8 +2124,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -2147,15 +2152,15 @@ public class PostgreSQL implements Database {
 
             try {
                while (resultSet.next()) {
-                  String text = resultSet.getString("uuid");
-                  map.put(text, resultSet.getInt("amount"));
+                  String playerUuid = resultSet.getString("uuid");
+                  map.put(playerUuid, resultSet.getInt("amount"));
                }
             } catch (Throwable exception) {
                if (resultSet != null) {
                   try {
                      resultSet.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -2169,8 +2174,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -2184,8 +2189,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -2223,8 +2228,8 @@ public class PostgreSQL implements Database {
                   if (resultSet != null) {
                      try {
                         resultSet.close();
-                     } catch (Throwable exception2) {
-                        exception.addSuppressed(exception2);
+                     } catch (Throwable closeException) {
+                        exception.addSuppressed(closeException);
                      }
                   }
 
@@ -2238,8 +2243,8 @@ public class PostgreSQL implements Database {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -2253,8 +2258,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -2288,8 +2293,8 @@ public class PostgreSQL implements Database {
                if (resultSet != null) {
                   try {
                      resultSet.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -2303,8 +2308,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -2318,8 +2323,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -2338,7 +2343,7 @@ public class PostgreSQL implements Database {
       try {
          Connection connection = this.pool.getConnection();
 
-         boolean flag;
+         boolean cleared;
          try {
             Statement statement = connection.createStatement();
 
@@ -2346,13 +2351,13 @@ public class PostgreSQL implements Database {
                statement.executeUpdate("DROP TABLE " + this.dynamicStock + ";");
                statement.executeUpdate("DROP TABLE " + this.maxStocks + ";");
                this.createTables();
-               flag = true;
+               cleared = true;
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -2366,8 +2371,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -2378,7 +2383,7 @@ public class PostgreSQL implements Database {
             connection.close();
          }
 
-         return flag;
+         return cleared;
       } catch (SQLException exception) {
          SendMessage.warnMessage("Failed to delete DynamicPricing tables from database");
          exception.printStackTrace();
@@ -2387,7 +2392,7 @@ public class PostgreSQL implements Database {
    }
 
    @Override
-   public int getOriginalLimit(String text) {
+   public int getOriginalLimit(String itemId) {
       try {
          Connection connection = this.pool.getConnection();
 
@@ -2396,14 +2401,14 @@ public class PostgreSQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               ResultSet resultSet = statement.executeQuery("SELECT * FROM " + this.originalLimits + " WHERE item = " + quote(text) + ";");
+               ResultSet resultSet = statement.executeQuery("SELECT * FROM " + this.originalLimits + " WHERE item = " + quote(itemId) + ";");
                limit = resultSet.getInt("amount");
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -2417,8 +2422,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -2436,7 +2441,7 @@ public class PostgreSQL implements Database {
    }
 
    @Override
-   public void setOriginalLimit(String text, int limit) {
+   public void setOriginalLimit(String itemId, int limit) {
       try {
          Connection connection = this.pool.getConnection();
 
@@ -2445,14 +2450,14 @@ public class PostgreSQL implements Database {
 
             try {
                statement.executeUpdate(
-                  "INSERT INTO " + this.originalLimits + " VALUES(" + quote(text) + "," + limit + ") ON CONFLICT(item) DO UPDATE SET amount = EXCLUDED.amount;"
+                  "INSERT INTO " + this.originalLimits + " VALUES(" + quote(itemId) + "," + limit + ") ON CONFLICT(item) DO UPDATE SET amount = EXCLUDED.amount;"
                );
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -2466,8 +2471,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -2483,7 +2488,7 @@ public class PostgreSQL implements Database {
    }
 
    @Override
-   public void setSellLimit(String text, int limit) {
+   public void setSellLimit(String itemId, int limit) {
       try {
          Connection connection = this.pool.getConnection();
 
@@ -2495,7 +2500,7 @@ public class PostgreSQL implements Database {
                   "INSERT INTO "
                      + this.sellLimits
                      + "(item, amount) VALUES('"
-                     + text
+                     + itemId
                      + "', '"
                      + limit
                      + "') ON CONFLICT(item) DO UPDATE SET amount = EXCLUDED.amount, restock = NULL;"
@@ -2504,8 +2509,8 @@ public class PostgreSQL implements Database {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -2519,8 +2524,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -2558,8 +2563,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -2573,8 +2578,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -2609,8 +2614,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -2624,8 +2629,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -2638,7 +2643,7 @@ public class PostgreSQL implements Database {
    }
 
    @Override
-   public Integer getSellLimit(String text) throws SQLException {
+   public Integer getSellLimit(String itemId) throws SQLException {
       Connection connection = this.pool.getConnection();
 
       Integer limit = null;
@@ -2646,7 +2651,7 @@ public class PostgreSQL implements Database {
          Statement statement = connection.createStatement();
 
          try {
-            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.sellLimits + " WHERE item = " + quote(text) + ";");
+            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.sellLimits + " WHERE item = " + quote(itemId) + ";");
             if (resultSet.next()) {
                limit = resultSet.getInt("amount");
             }
@@ -2654,8 +2659,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -2669,8 +2674,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -2685,9 +2690,9 @@ public class PostgreSQL implements Database {
    }
 
    @Override
-   public Map<String, Integer> getSellLimits(Collection<String> values) throws SQLException {
+   public Map<String, Integer> getSellLimits(Collection<String> itemIds) throws SQLException {
       HashMap map = new HashMap();
-      if (values.isEmpty()) {
+      if (itemIds.isEmpty()) {
          return map;
       } else {
          Connection connection = this.pool.getConnection();
@@ -2696,7 +2701,7 @@ public class PostgreSQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               ResultSet resultSet = statement.executeQuery("SELECT item,amount FROM " + this.sellLimits + " WHERE item IN ('" + String.join("','", values) + "');");
+               ResultSet resultSet = statement.executeQuery("SELECT item,amount FROM " + this.sellLimits + " WHERE item IN ('" + String.join("','", itemIds) + "');");
 
                try {
                   while (resultSet.next()) {
@@ -2706,8 +2711,8 @@ public class PostgreSQL implements Database {
                   if (resultSet != null) {
                      try {
                         resultSet.close();
-                     } catch (Throwable exception2) {
-                        exception.addSuppressed(exception2);
+                     } catch (Throwable closeException) {
+                        exception.addSuppressed(closeException);
                      }
                   }
 
@@ -2721,8 +2726,8 @@ public class PostgreSQL implements Database {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -2736,8 +2741,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -2771,8 +2776,8 @@ public class PostgreSQL implements Database {
                if (resultSet != null) {
                   try {
                      resultSet.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -2786,8 +2791,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -2801,8 +2806,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -2835,8 +2840,8 @@ public class PostgreSQL implements Database {
                if (resultSet != null) {
                   try {
                      resultSet.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -2850,8 +2855,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -2865,8 +2870,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -2881,7 +2886,7 @@ public class PostgreSQL implements Database {
    }
 
    @Override
-   public void setPlayerSellLimit(UUID playerId, String text, Integer limit) {
+   public void setPlayerSellLimit(UUID playerId, String itemId, Integer limit) {
       try {
          Connection connection = this.pool.getConnection();
 
@@ -2893,7 +2898,7 @@ public class PostgreSQL implements Database {
                   "INSERT INTO "
                      + this.playerSellLimits
                      + "(item,uuid,amount) VALUES('"
-                     + text
+                     + itemId
                      + "', '"
                      + playerId
                      + "', "
@@ -2904,8 +2909,8 @@ public class PostgreSQL implements Database {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -2919,8 +2924,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -2949,8 +2954,8 @@ public class PostgreSQL implements Database {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -2964,8 +2969,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -3009,8 +3014,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -3024,8 +3029,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -3066,8 +3071,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -3081,8 +3086,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -3095,7 +3100,7 @@ public class PostgreSQL implements Database {
    }
 
    @Override
-   public Integer getPlayerSellLimit(UUID playerId, String text) throws SQLException {
+   public Integer getPlayerSellLimit(UUID playerId, String itemId) throws SQLException {
       Connection connection = this.pool.getConnection();
 
       Integer limit = null;
@@ -3103,7 +3108,7 @@ public class PostgreSQL implements Database {
          Statement statement = connection.createStatement();
 
          try {
-            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.playerSellLimits + " WHERE item = " + quote(text) + " AND uuid = " + quote(playerId) + ";");
+            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.playerSellLimits + " WHERE item = " + quote(itemId) + " AND uuid = " + quote(playerId) + ";");
             if (resultSet.next()) {
                limit = resultSet.getInt("amount");
             }
@@ -3111,8 +3116,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -3126,8 +3131,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -3155,46 +3160,46 @@ public class PostgreSQL implements Database {
             try {
                while (resultSet.next()) {
                   HashMap map = new HashMap();
-                  Statement statement2 = connection.createStatement();
+                  Statement itemStatement = connection.createStatement();
 
                   try {
-                     ResultSet resultSet2 = statement2.executeQuery(
+                     ResultSet itemResultSet = itemStatement.executeQuery(
                         "SELECT item,uuid,restock FROM " + this.playerSellLimits + " WHERE restock IS NOT NULL AND item = '" + resultSet.getString("item") + "';"
                      );
 
                      try {
-                        while (resultSet2.next()) {
-                           map.put(UUID.fromString(resultSet2.getString("uuid")), resultSet2.getLong("restock"));
+                        while (itemResultSet.next()) {
+                           map.put(UUID.fromString(itemResultSet.getString("uuid")), itemResultSet.getLong("restock"));
                         }
                      } catch (Throwable exception) {
-                        if (resultSet2 != null) {
+                        if (itemResultSet != null) {
                            try {
-                              resultSet2.close();
-                           } catch (Throwable exception2) {
-                              exception.addSuppressed(exception2);
+                              itemResultSet.close();
+                           } catch (Throwable closeException) {
+                              exception.addSuppressed(closeException);
                            }
                         }
 
                         throw exception;
                      }
 
-                     if (resultSet2 != null) {
-                        resultSet2.close();
+                     if (itemResultSet != null) {
+                        itemResultSet.close();
                      }
                   } catch (Throwable exception) {
-                     if (statement2 != null) {
+                     if (itemStatement != null) {
                         try {
-                           statement2.close();
-                        } catch (Throwable exception2) {
-                           exception.addSuppressed(exception2);
+                           itemStatement.close();
+                        } catch (Throwable closeException) {
+                           exception.addSuppressed(closeException);
                         }
                      }
 
                      throw exception;
                   }
 
-                  if (statement2 != null) {
-                     statement2.close();
+                  if (itemStatement != null) {
+                     itemStatement.close();
                   }
 
                   itemPaths.put(resultSet.getString("item"), map);
@@ -3203,8 +3208,8 @@ public class PostgreSQL implements Database {
                if (resultSet != null) {
                   try {
                      resultSet.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -3218,8 +3223,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -3233,8 +3238,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -3261,15 +3266,15 @@ public class PostgreSQL implements Database {
 
             try {
                while (resultSet.next()) {
-                  String text = resultSet.getString("uuid");
-                  map.put(text, resultSet.getInt("amount"));
+                  String playerUuid = resultSet.getString("uuid");
+                  map.put(playerUuid, resultSet.getInt("amount"));
                }
             } catch (Throwable exception) {
                if (resultSet != null) {
                   try {
                      resultSet.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -3283,8 +3288,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -3298,8 +3303,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -3337,8 +3342,8 @@ public class PostgreSQL implements Database {
                   if (resultSet != null) {
                      try {
                         resultSet.close();
-                     } catch (Throwable exception2) {
-                        exception.addSuppressed(exception2);
+                     } catch (Throwable closeException) {
+                        exception.addSuppressed(closeException);
                      }
                   }
 
@@ -3352,8 +3357,8 @@ public class PostgreSQL implements Database {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -3367,8 +3372,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -3402,8 +3407,8 @@ public class PostgreSQL implements Database {
                if (resultSet != null) {
                   try {
                      resultSet.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -3417,8 +3422,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -3432,8 +3437,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -3467,8 +3472,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -3482,8 +3487,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -3514,8 +3519,8 @@ public class PostgreSQL implements Database {
                if (resultSet != null) {
                   try {
                      resultSet.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -3529,8 +3534,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -3544,8 +3549,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -3579,8 +3584,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -3594,8 +3599,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -3626,8 +3631,8 @@ public class PostgreSQL implements Database {
                if (resultSet != null) {
                   try {
                      resultSet.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -3641,8 +3646,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -3656,8 +3661,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -3690,8 +3695,8 @@ public class PostgreSQL implements Database {
                if (resultSet != null) {
                   try {
                      resultSet.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -3705,8 +3710,8 @@ public class PostgreSQL implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -3720,8 +3725,8 @@ public class PostgreSQL implements Database {
          if (connection != null) {
             try {
                connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -3736,7 +3741,7 @@ public class PostgreSQL implements Database {
    }
 
    @Override
-   public void setRotatingShopItems(String shopId, List<String> values, long value) {
+   public void setRotatingShopItems(String shopId, List<String> rotatingItemIds, long nextRotation) {
       try {
          Connection connection = this.pool.getConnection();
 
@@ -3749,15 +3754,15 @@ public class PostgreSQL implements Database {
 
             try {
                statement.setString(1, shopId);
-               statement.setString(2, String.join(",", values));
-               statement.setLong(3, value);
+               statement.setString(2, String.join(",", rotatingItemIds));
+               statement.setLong(3, nextRotation);
                statement.execute();
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
                      statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
+                  } catch (Throwable closeException) {
+                     exception.addSuppressed(closeException);
                   }
                }
 
@@ -3771,8 +3776,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -3792,21 +3797,21 @@ public class PostgreSQL implements Database {
       Connection connection = this.pool.getConnection();
 
       SimplePair simplePair;
-      label100: {
+      connectionBlock: {
          try {
             PreparedStatement statement;
-            label102: {
+            statementBlock: {
                statement = connection.prepareStatement("SELECT items,nextRotation FROM " + this.rotating_shop_sync + " WHERE shop = ?;");
 
                try {
                   statement.setString(1, shopId);
                   ResultSet resultSet = statement.executeQuery();
 
-                  label85: {
+                  rowBlock: {
                      try {
                         if (!resultSet.next()) {
                            simplePair = null;
-                           break label85;
+                           break rowBlock;
                         }
 
                         simplePair = new SimplePair<>(Arrays.asList(resultSet.getString("items").split(",")), resultSet.getLong("nextRotation"));
@@ -3814,8 +3819,8 @@ public class PostgreSQL implements Database {
                         if (resultSet != null) {
                            try {
                               resultSet.close();
-                           } catch (Throwable exception2) {
-                              exception.addSuppressed(exception2);
+                           } catch (Throwable closeException) {
+                              exception.addSuppressed(closeException);
                            }
                         }
 
@@ -3825,7 +3830,7 @@ public class PostgreSQL implements Database {
                      if (resultSet != null) {
                         resultSet.close();
                      }
-                     break label102;
+                     break statementBlock;
                   }
 
                   if (resultSet != null) {
@@ -3835,8 +3840,8 @@ public class PostgreSQL implements Database {
                   if (statement != null) {
                      try {
                         statement.close();
-                     } catch (Throwable exception2) {
-                        exception.addSuppressed(exception2);
+                     } catch (Throwable closeException) {
+                        exception.addSuppressed(closeException);
                      }
                   }
 
@@ -3846,7 +3851,7 @@ public class PostgreSQL implements Database {
                if (statement != null) {
                   statement.close();
                }
-               break label100;
+               break connectionBlock;
             }
 
             if (statement != null) {
@@ -3856,8 +3861,8 @@ public class PostgreSQL implements Database {
             if (connection != null) {
                try {
                   connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 

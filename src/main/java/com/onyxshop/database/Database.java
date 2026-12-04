@@ -12,6 +12,12 @@ import com.onyxshop.objects.TransactionEntry;
 import com.onyxshop.providers.ScheduleManager;
 import com.onyxshop.util.SimplePair;
 
+/**
+ * Storage contract behind the shop caches. Three dialects implement it: {@code SQLite} (single
+ * connection, synchronous), and the pooled {@code MySQL}/{@code PostgreSQL} variants, which differ
+ * in upsert and cleanup SQL. Implementations are called from both the server thread and async
+ * tasks; the caches, not this interface, are authoritative for reads.
+ */
 public interface Database {
    boolean connect();
 
@@ -21,15 +27,21 @@ public interface Database {
 
    void savePlayerPriceModifiers(UUID playerId, PlayerPriceModifier playerPriceModifier) throws SQLException;
 
-   int removeExpiredPlayerData(long value) throws SQLException;
+   /** Deletes stock rows whose owner was last seen before {@code now - expiryMillis}; returns the row count. */
+   int removeExpiredPlayerData(long expiryMillis) throws SQLException;
 
+   /**
+    * Returns item paths that no longer exist in the shop configs, grouped as
+    * {@code section -> itemPath -> tables} so the caller can delete only the stale rows.
+    */
    Map<String, Map<String, Set<String>>> getExpiredItemData() throws SQLException;
 
-   void removeExpiredItemData(Map<String, Map<String, Set<String>>> map) throws SQLException;
+   /** Deletes exactly the rows described by {@link #getExpiredItemData()}. */
+   void removeExpiredItemData(Map<String, Map<String, Set<String>>> expiredItemData) throws SQLException;
 
    int getOriginalStock(String itemId);
 
-   void setOriginalStock(String itemId, int value);
+   void setOriginalStock(String itemId, int stock);
 
    void setItemStock(String itemId, int stock);
 
@@ -75,31 +87,32 @@ public interface Database {
 
    Map<String, Integer> loadDynamicMaxStocks() throws SQLException;
 
-   void setDynamicMaxStock(String itemId, int value);
+   void setDynamicMaxStock(String itemId, int maxStock);
 
-   void setDynamicStock(String itemId, int value);
+   void setDynamicStock(String itemId, int stock);
 
    void saveDynamicStock(Map<String, Integer> stocks);
 
+   /** Drops and recreates the dynamic-pricing tables; returns whether the reset completed. */
    boolean resetDynamicPricing();
 
-   Map<String, Integer> getDynamicStocks(Collection<String> values) throws SQLException;
+   Map<String, Integer> getDynamicStocks(Collection<String> itemIds) throws SQLException;
 
-   int getOriginalLimit(String text);
+   int getOriginalLimit(String itemId);
 
-   void setOriginalLimit(String text, int limit);
+   void setOriginalLimit(String itemId, int limit);
 
-   void setSellLimit(String text, int limit);
+   void setSellLimit(String itemId, int limit);
 
    void setSellLimit(Map<String, Integer> limits) throws SQLException;
 
    void setSellLimitRestockTimes(Map<String, Long> limits) throws SQLException;
 
-   Integer getSellLimit(String text) throws SQLException;
+   Integer getSellLimit(String itemId) throws SQLException;
 
    Map<String, Long> getSellLimitRestockTimes() throws SQLException;
 
-   void setPlayerSellLimit(UUID playerId, String text, Integer limit);
+   void setPlayerSellLimit(UUID playerId, String itemId, Integer limit);
 
    void setPlayerSellLimit(String playerName, Integer limit);
 
@@ -107,7 +120,7 @@ public interface Database {
 
    void setPlayerSellLimitRestockTimes(Map<String, Map<UUID, Long>> map) throws SQLException;
 
-   Integer getPlayerSellLimit(UUID playerId, String text) throws SQLException;
+   Integer getPlayerSellLimit(UUID playerId, String itemId) throws SQLException;
 
    Map<String, Map<UUID, Long>> getPlayerSellLimitRestockTimes() throws SQLException;
 
@@ -121,11 +134,13 @@ public interface Database {
 
    void saveTransaction(TransactionEntry entry) throws SQLException;
 
+   /** Loads transactions with {@code from <= date <= to} (epoch millis). */
    List<TransactionEntry> loadTransactions(long from, long to) throws SQLException;
 
+   /** Deletes transaction rows older than {@code olderThan} (epoch millis); returns the row count. */
    int removeExpiredTransactions(long olderThan) throws SQLException;
 
-   Map<String, Integer> getSellLimits(Collection<String> values) throws SQLException;
+   Map<String, Integer> getSellLimits(Collection<String> itemIds) throws SQLException;
 
    Map<String, Integer> getPlayerSellLimitAmounts(Collection<String> playerNames, UUID uniqueId) throws SQLException;
 
@@ -133,11 +148,15 @@ public interface Database {
 
    Map<String, Map<UUID, Integer>> getAllPlayerSellLimits() throws SQLException;
 
-   void executeBatch(SQLBatch.Type type, Set<Query> values) throws SQLException;
+   /**
+    * Applies queued statements synchronously in one go. Used by the shutdown/flush path; normal
+    * writes go through {@link SQLBatchQueue} so no server-thread caller waits on the database.
+    */
+   void executeBatch(SQLBatch.Type type, Set<Query> queries) throws SQLException;
 
-   void executeQuery(SQLBatch.Type type, Query... types);
+   void executeQuery(SQLBatch.Type type, Query... queries);
 
-   void setRotatingShopItems(String shopId, List<String> values, long value);
+   void setRotatingShopItems(String shopId, List<String> itemIds, long nextRotation);
 
    SimplePair<List<String>, Long> getRotatingShopItems(String shopId) throws SQLException;
 }

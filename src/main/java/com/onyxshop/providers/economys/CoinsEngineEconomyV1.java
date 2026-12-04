@@ -16,6 +16,14 @@ import su.nightexpress.coinsengine.api.CoinsEngineAPI;
 import su.nightexpress.coinsengine.api.currency.Currency;
 import su.nightexpress.coinsengine.data.impl.CoinsUser;
 
+/**
+ * Economy provider bridging the legacy CoinsEngine API.
+ *
+ * Balances are read synchronously; deposits and withdrawals are dispatched through
+ * {@code getUserDataAsync(...).thenAccept(...)} and are applied/saved on the callback
+ * thread, so they complete later than the call returns. Currency strings come from
+ * {@code currency-formats.excellent-economy[:currency]}.
+ */
 public class CoinsEngineEconomyV1 implements EconomyProvider {
    private String currency;
    private Currency cur;
@@ -26,9 +34,9 @@ public class CoinsEngineEconomyV1 implements EconomyProvider {
    private boolean wait = false;
    private PriceFormatter.Format priceFormat;
 
-   public CoinsEngineEconomyV1(String text) throws EconomyLoadException {
-      if (!text.isEmpty()) {
-         this.currency = text;
+   public CoinsEngineEconomyV1(String currencyId) throws EconomyLoadException {
+      if (!currencyId.isEmpty()) {
+         this.currency = currencyId;
       }
    }
 
@@ -42,14 +50,14 @@ public class CoinsEngineEconomyV1 implements EconomyProvider {
    }
 
    private void registerCurrency() throws EconomyLoadException {
-      String text;
+      String currencyKey;
       if (this.currency != null && !this.currency.isEmpty()) {
          this.cur = CoinsEngineAPI.getCurrencyManager().getCurrency(this.currency);
          if (this.cur == null) {
             throw new EconomyLoadException("Failed to register a CoinsEngine currency named as '" + this.currency + "'");
          }
 
-         text = this.currency;
+         currencyKey = this.currency;
          SendMessage.infoMessage("Successfully registered currency '" + this.currency + "' from CoinsEngine");
       } else {
          this.cur = (Currency)CoinsEngineAPI.getCurrencyManager().getCurrencies().stream().findFirst().orElse(null);
@@ -57,11 +65,11 @@ public class CoinsEngineEconomyV1 implements EconomyProvider {
             throw new EconomyLoadException("Failed to find default currency from CoinsEngine");
          }
 
-         text = this.cur.getName();
+         currencyKey = this.cur.getName();
          SendMessage.infoMessage("Successfully hooked into CoinsEngine and using default currency: " + this.cur.getName());
       }
 
-      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.excellent-economy:" + text);
+      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.excellent-economy:" + currencyKey);
       if (!ConfigManager.getConfig().contains(pathIgnoreCase)) {
          pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.excellent-economy");
       }
@@ -81,24 +89,24 @@ public class CoinsEngineEconomyV1 implements EconomyProvider {
 
    @Override
    public void depositBalance(OfflinePlayer offlinePlayer, double balance) {
-      CoinsEngineAPI.getUserManager().getUserDataAsync(offlinePlayer.getUniqueId()).thenAccept(value -> {
-         if (value == null) {
+      CoinsEngineAPI.getUserManager().getUserDataAsync(offlinePlayer.getUniqueId()).thenAccept(userData -> {
+         if (userData == null) {
             SendMessage.errorMessage("Failed to deposit balance: Cannot find player " + offlinePlayer.getName() + " in CoinsEngine");
          } else {
-            value.getCurrencyData(this.cur).addBalance(balance);
-            value.saveData(CoinsEngineAPI.PLUGIN);
+            userData.getCurrencyData(this.cur).addBalance(balance);
+            userData.saveData(CoinsEngineAPI.PLUGIN);
          }
       });
    }
 
    @Override
    public boolean withdrawBalance(OfflinePlayer offlinePlayer, double balance) {
-      CoinsEngineAPI.getUserManager().getUserDataAsync(offlinePlayer.getUniqueId()).thenAccept(value -> {
-         if (value == null) {
+      CoinsEngineAPI.getUserManager().getUserDataAsync(offlinePlayer.getUniqueId()).thenAccept(userData -> {
+         if (userData == null) {
             SendMessage.errorMessage("Failed to withdraw balance: Cannot find player " + offlinePlayer.getName() + " in CoinsEngine");
          } else {
-            value.getCurrencyData(this.cur).removeBalance(balance);
-            value.saveData(CoinsEngineAPI.PLUGIN);
+            userData.getCurrencyData(this.cur).removeBalance(balance);
+            userData.saveData(CoinsEngineAPI.PLUGIN);
          }
       });
       return true;
@@ -151,39 +159,39 @@ public class CoinsEngineEconomyV1 implements EconomyProvider {
       this.friendly = PlaceholderAPIHook.translate(null, this.friendly);
    }
 
-   private void formatSingular(String text) {
-      String text2 = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".singular", this.cur.getSymbol()));
-      String price = ChatUtil.formatColors(this.cur.getFormat().replace("%amount%", "%price%").replace("%currency_symbol%", text2));
-      if (!text2.isEmpty()) {
-         if (this.isSymbol(text2)) {
-            this.singular = price.isEmpty() ? Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", text2).getLegacy() : price;
+   private void formatSingular(String configPath) {
+      String currencyName = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".singular", this.cur.getSymbol()));
+      String price = ChatUtil.formatColors(this.cur.getFormat().replace("%amount%", "%price%").replace("%currency_symbol%", currencyName));
+      if (!currencyName.isEmpty()) {
+         if (this.isSymbol(currencyName)) {
+            this.singular = price.isEmpty() ? Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", currencyName).getLegacy() : price;
          } else {
-            this.singular = price.isEmpty() ? Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", text2).getLegacy() : price;
+            this.singular = price.isEmpty() ? Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", currencyName).getLegacy() : price;
          }
       } else {
          this.singular = price.isEmpty() ? Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", Lang.CURRENCYSYMBOL.get()).getLegacy() : price;
       }
    }
 
-   private void formatPlural(String text) {
-      String text2 = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".plural", this.cur.getSymbol()));
-      String price = ChatUtil.formatColors(this.cur.getFormat().replace("%amount%", "%price%").replace("%currency_symbol%", text2));
-      if (!text2.isEmpty()) {
-         if (this.isSymbol(text2)) {
-            this.plural = price.isEmpty() ? Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", text2).getLegacy() : price;
+   private void formatPlural(String configPath) {
+      String currencyName = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".plural", this.cur.getSymbol()));
+      String price = ChatUtil.formatColors(this.cur.getFormat().replace("%amount%", "%price%").replace("%currency_symbol%", currencyName));
+      if (!currencyName.isEmpty()) {
+         if (this.isSymbol(currencyName)) {
+            this.plural = price.isEmpty() ? Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", currencyName).getLegacy() : price;
          } else {
-            this.plural = price.isEmpty() ? Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", text2).getLegacy() : price;
+            this.plural = price.isEmpty() ? Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", currencyName).getLegacy() : price;
          }
       } else {
          this.plural = price.isEmpty() ? Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", Lang.CURRENCYSYMBOL.get()).getLegacy() : price;
       }
    }
 
-   private void formatFriendly(String text) {
-      this.friendly = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".friendly", this.cur.getName()));
+   private void formatFriendly(String configPath) {
+      this.friendly = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".friendly", this.cur.getName()));
    }
 
-   private boolean isSymbol(String text) {
-      return text.chars().count() == 1L;
+   private boolean isSymbol(String currencyName) {
+      return currencyName.chars().count() == 1L;
    }
 }

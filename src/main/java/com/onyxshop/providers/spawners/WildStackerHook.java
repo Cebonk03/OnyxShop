@@ -22,6 +22,13 @@ import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Spawner provider bridging the WildStacker plugin.
+ *
+ * Builds stacked spawner items from WildStacker upgrades and scales the sell price
+ * by stack size and the configured upgrade multiplier. All item access happens on the
+ * server thread.
+ */
 public class WildStackerHook implements SpawnerProvider {
    private WildStacker ws;
    private FileConfiguration wsconfig;
@@ -33,9 +40,9 @@ public class WildStackerHook implements SpawnerProvider {
       this.ws = wildStacker;
       this.wsconfig = OnyxShop.getInstance()
          .loadConfiguration(new File(OnyxShop.getInstance().getDataFolder().getParent() + "/WildStacker/config.yml"), "WildStacker config");
-      String text = this.wsconfig.getString("spawners.spawner-item.name", "Spawner");
-      this.itemName = text != null
-         ? ChatColor.translateAlternateColorCodes('&', text.replace("{0}", String.valueOf(1)).replace("{1}", "%spawner-type%").replace("{2}", ""))
+      String configuredName = this.wsconfig.getString("spawners.spawner-item.name", "Spawner");
+      this.itemName = configuredName != null
+         ? ChatColor.translateAlternateColorCodes('&', configuredName.replace("{0}", String.valueOf(1)).replace("{1}", "%spawner-type%").replace("{2}", ""))
          : ChatColor.GOLD + "x1 &f&o%spawner-type% Spawners";
       List<String> stringList = this.wsconfig.getStringList("spawners.spawner-item.lore");
       this.itemLore = stringList != null
@@ -47,16 +54,16 @@ public class WildStackerHook implements SpawnerProvider {
          this.upgrades.clear();
       }
 
-      ArrayList<Integer> values = new ArrayList<>();
+      ArrayList<Integer> upgradeIds = new ArrayList<>();
 
       for (SpawnerUpgrade spawnerUpgrade : this.ws.getUpgradesManager().getAllUpgrades()) {
-         values.add(spawnerUpgrade.getId());
+         upgradeIds.add(spawnerUpgrade.getId());
       }
 
-      Collections.sort(values);
+      Collections.sort(upgradeIds);
 
-      for (int value : values) {
-         this.upgrades.add(this.ws.getUpgradesManager().getUpgrade(value));
+      for (int upgradeId : upgradeIds) {
+         this.upgrades.add(this.ws.getUpgradesManager().getUpgrade(upgradeId));
       }
    }
 
@@ -76,18 +83,18 @@ public class WildStackerHook implements SpawnerProvider {
          itemStack = OnyxShop.getInstance().versionHandler.setNBTInt(itemStack, "spawners-amount", 1);
       }
 
-      String type = itemMeta.hasDisplayName() ? itemMeta.getDisplayName() : null;
+      String displayName = itemMeta.hasDisplayName() ? itemMeta.getDisplayName() : null;
       List lores = itemMeta.hasLore() ? itemMeta.getLore() : null;
-      if (type == null && this.itemName != null) {
+      if (displayName == null && this.itemName != null) {
          itemMeta.setDisplayName(this.itemName.replace("%spawner-type%", this.getEntityName(entityType)));
       }
 
-      if (type == null && this.itemName == null) {
+      if (displayName == null && this.itemName == null) {
          OnyxShop.getInstance().getMetaUtils().setDisplayName(itemMeta, SpawnerManager.getDefaultName(entityType));
       }
 
       if (lores == null && this.itemLore != null) {
-         itemMeta.setLore(this.itemLore.stream().map(element -> element.replace("%spawner-type%", this.getEntityName(entityType))).collect(Collectors.toList()));
+         itemMeta.setLore(this.itemLore.stream().map(line -> line.replace("%spawner-type%", this.getEntityName(entityType))).collect(Collectors.toList()));
       }
 
       itemStack.setItemMeta(itemMeta);
@@ -95,10 +102,10 @@ public class WildStackerHook implements SpawnerProvider {
    }
 
    @Override
-   public boolean isShopSpawner(ItemStack itemStack, ItemStack itemStack2, List<String> shopIds) {
-      List tags = NBTMaps.getTags(false, "spawners-amount", "spawners-upgrade", "display::Name", "display::Lore");
-      tags.addAll(shopIds);
-      return OnyxShop.getInstance().isSimilar(itemStack, itemStack2, tags);
+   public boolean isShopSpawner(ItemStack candidateItem, ItemStack shopSpawnerItem, List<String> ignoredTags) {
+      List tagsToIgnore = NBTMaps.getTags(false, "spawners-amount", "spawners-upgrade", "display::Name", "display::Lore");
+      tagsToIgnore.addAll(ignoredTags);
+      return OnyxShop.getInstance().isSimilar(candidateItem, shopSpawnerItem, tagsToIgnore);
    }
 
    @Override
@@ -117,20 +124,20 @@ public class WildStackerHook implements SpawnerProvider {
    private Double getSellPrice(ItemStack itemStack, double price) {
       Integer nbtInt = OnyxShop.getInstance().versionHandler.getNBTInt(itemStack, NBTMaps.CUSTOM_DATA.getTag() + "spawners-amount");
       nbtInt = nbtInt == null ? 1 : nbtInt;
-      boolean flag = this.wsconfig.getBoolean("spawners.spawner-upgrades.multiply-stack-amount", true);
-      Integer nbtInt2 = OnyxShop.getInstance().versionHandler.getNBTInt(itemStack, NBTMaps.CUSTOM_DATA.getTag() + "spawners-upgrade");
-      nbtInt2 = nbtInt2 != null && nbtInt2 != -1 ? nbtInt2 : 0;
-      double totalUpgradeCost = this.getTotalUpgradeCost(nbtInt2);
-      return flag ? nbtInt.intValue() * totalUpgradeCost + nbtInt.intValue() * price : totalUpgradeCost + nbtInt.intValue() * price;
+      boolean multiplyStackAmount = this.wsconfig.getBoolean("spawners.spawner-upgrades.multiply-stack-amount", true);
+      Integer upgradeLevel = OnyxShop.getInstance().versionHandler.getNBTInt(itemStack, NBTMaps.CUSTOM_DATA.getTag() + "spawners-upgrade");
+      upgradeLevel = upgradeLevel != null && upgradeLevel != -1 ? upgradeLevel : 0;
+      double totalUpgradeCost = this.getTotalUpgradeCost(upgradeLevel);
+      return multiplyStackAmount ? nbtInt.intValue() * totalUpgradeCost + nbtInt.intValue() * price : totalUpgradeCost + nbtInt.intValue() * price;
    }
 
-   private double getTotalUpgradeCost(Integer value) {
-      if (value != null && value != 0) {
+   private double getTotalUpgradeCost(Integer upgradeId) {
+      if (upgradeId != null && upgradeId != 0) {
          double amount = 0.0;
 
          for (SpawnerUpgrade spawnerUpgrade : this.upgrades) {
             amount += spawnerUpgrade.getCost();
-            if (spawnerUpgrade.getId() == value) {
+            if (spawnerUpgrade.getId() == upgradeId) {
                break;
             }
          }

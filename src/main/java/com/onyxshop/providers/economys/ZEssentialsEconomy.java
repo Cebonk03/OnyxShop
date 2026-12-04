@@ -18,6 +18,12 @@ import com.onyxshop.util.exceptions.EconomyLoadException;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 
+/**
+ * Economy provider bridging the zEssentials plugin API.
+ *
+ * Resolves the configured or default currency at setup time. Currency strings
+ * come from {@code currency-formats.zEssentials[:currency]}.
+ */
 public class ZEssentialsEconomy implements EconomyProvider {
    private EconomyManager manager;
    private Economy cur;
@@ -29,8 +35,8 @@ public class ZEssentialsEconomy implements EconomyProvider {
    private boolean wait = false;
    private PriceFormatter.Format priceFormat;
 
-   public ZEssentialsEconomy(String text) {
-      this.currency = text;
+   public ZEssentialsEconomy(String currencyId) {
+      this.currency = currencyId;
    }
 
    @Override
@@ -48,7 +54,7 @@ public class ZEssentialsEconomy implements EconomyProvider {
    }
 
    private void registerCurrency(EconomyManager economyManager) throws EconomyLoadException {
-      String text;
+      String currencyKey;
       if (this.currency != null && !this.currency.isEmpty()) {
          Optional optional = economyManager.getEconomy(this.currency);
          if (!optional.isPresent()) {
@@ -56,19 +62,19 @@ public class ZEssentialsEconomy implements EconomyProvider {
          }
 
          this.cur = (Economy)optional.get();
-         text = this.currency;
+         currencyKey = this.currency;
          SendMessage.infoMessage("Successfully registered currency '" + this.currency + "' from zEssentials");
       } else {
          try {
             this.cur = economyManager.getDefaultEconomy();
-            text = this.cur.getName();
+            currencyKey = this.cur.getName();
             SendMessage.infoMessage("Successfully hooked into zEssentials and using default currency: " + this.cur.getName() + "(" + this.cur.getSymbol() + ")");
          } catch (IndexOutOfBoundsException exception) {
             throw new EconomyLoadException("Failed to find a currency in zEssentials");
          }
       }
 
-      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.zEssentials:" + text);
+      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.zEssentials:" + currencyKey);
       if (!ConfigManager.getConfig().contains(pathIgnoreCase)) {
          pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.zEssentials");
       }
@@ -143,29 +149,29 @@ public class ZEssentialsEconomy implements EconomyProvider {
       this.friendly = PlaceholderAPIHook.translate(null, this.friendly);
    }
 
-   private void formatSingular(String text) {
-      String text2 = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".singular", this.cur.getSymbol()));
-      if (this.isSymbol(text2)) {
-         this.singular = this.cur.getFormat().replace("%symbol%", text2);
+   private void formatSingular(String configPath) {
+      String currencyName = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".singular", this.cur.getSymbol()));
+      if (this.isSymbol(currencyName)) {
+         this.singular = this.cur.getFormat().replace("%symbol%", currencyName);
       } else {
-         this.singular = this.cur.getFormat().replace("%currency-format%", text2);
+         this.singular = this.cur.getFormat().replace("%currency-format%", currencyName);
       }
    }
 
-   private void formatPlural(String text) {
-      String text2 = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".plural", this.cur.getSymbol()));
-      if (this.isSymbol(text2)) {
-         this.plural = this.cur.getFormat().replace("%symbol%", text2);
+   private void formatPlural(String configPath) {
+      String currencyName = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".plural", this.cur.getSymbol()));
+      if (this.isSymbol(currencyName)) {
+         this.plural = this.cur.getFormat().replace("%symbol%", currencyName);
       } else {
-         this.plural = this.cur.getFormat().replace("%currency-format%", text2);
+         this.plural = this.cur.getFormat().replace("%currency-format%", currencyName);
       }
    }
 
-   private void formatFriendly(String text) {
-      this.friendly = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".friendly", this.cur.getSymbol()));
+   private void formatFriendly(String configPath) {
+      this.friendly = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".friendly", this.cur.getSymbol()));
    }
 
-   private boolean isSymbol(String text) {
-      return text.chars().count() == 1L;
+   private boolean isSymbol(String currencyName) {
+      return currencyName.chars().count() == 1L;
    }
 }

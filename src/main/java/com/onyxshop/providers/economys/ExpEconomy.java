@@ -14,6 +14,13 @@ import com.onyxshop.util.EconomyType;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
+/**
+ * Economy provider backed by the player's vanilla experience points.
+ *
+ * Reads and writes experience totals through the player object, so it must be
+ * called on the server thread. Currency strings come from
+ * {@code currency-formats.exp} in config.yml.
+ */
 public class ExpEconomy implements EconomyProvider {
    private String friendly;
    private String singular;
@@ -102,59 +109,59 @@ public class ExpEconomy implements EconomyProvider {
       this.friendly = PlaceholderAPIHook.translate(null, this.friendly);
    }
 
-   private void formatSingular(String text) {
-      String text2 = ChatUtil.formatColors(
+   private void formatSingular(String configPath) {
+      String currencyName = ChatUtil.formatColors(
          ConfigManager.getConfig()
-            .getString(text + ".singular", Lang.XP_CURRENCY_NAME_SINGULAR.get().getLegacy())
+            .getString(configPath + ".singular", Lang.XP_CURRENCY_NAME_SINGULAR.get().getLegacy())
             .replace("%translations-exp-currency-name-singular%", Lang.XP_CURRENCY_NAME_SINGULAR.get().getLegacy())
       );
-      if (!text2.isEmpty()) {
-         if (this.isSymbol(text2)) {
-            this.singular = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", text2).getLegacy();
+      if (!currencyName.isEmpty()) {
+         if (this.isSymbol(currencyName)) {
+            this.singular = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", currencyName).getLegacy();
          } else {
-            this.singular = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", text2).getLegacy();
+            this.singular = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", currencyName).getLegacy();
          }
       } else {
          this.singular = Lang.CURRENCYSYMBOL.get().getLegacy();
       }
    }
 
-   private void formatPlural(String text) {
-      String text2 = ChatUtil.formatColors(
+   private void formatPlural(String configPath) {
+      String currencyName = ChatUtil.formatColors(
          ConfigManager.getConfig()
-            .getString(text + ".plural", Lang.XP_CURRENCY_NAME_PLURAL.get().getLegacy())
+            .getString(configPath + ".plural", Lang.XP_CURRENCY_NAME_PLURAL.get().getLegacy())
             .replace("%translations-exp-currency-name-plural%", Lang.XP_CURRENCY_NAME_PLURAL.get().getLegacy())
       );
-      if (!text2.isEmpty()) {
-         if (this.isSymbol(text2)) {
-            this.plural = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", text2).getLegacy();
+      if (!currencyName.isEmpty()) {
+         if (this.isSymbol(currencyName)) {
+            this.plural = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", currencyName).getLegacy();
          } else {
-            this.plural = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", text2).getLegacy();
+            this.plural = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", currencyName).getLegacy();
          }
       } else {
          this.plural = Lang.CURRENCYSYMBOL.get().getLegacy();
       }
    }
 
-   private boolean isSymbol(String text) {
-      return text.chars().count() == 1L;
+   private boolean isSymbol(String currencyName) {
+      return currencyName.chars().count() == 1L;
    }
 
-   private void setTotalExperience(Player player, int value) {
+   private void setTotalExperience(Player player, int amount) {
       player.setExp(0.0F);
       player.setLevel(0);
       player.setTotalExperience(0);
-      int value2 = value;
+      int remaining = amount;
 
-      while (value2 > 0) {
+      while (remaining > 0) {
          int expAtLevel = this.getExpAtLevel(player);
-         value2 -= expAtLevel;
-         if (value2 >= 0) {
+         remaining -= expAtLevel;
+         if (remaining >= 0) {
             player.giveExp(expAtLevel);
          } else {
-            value2 += expAtLevel;
-            player.giveExp(value2);
-            value2 = 0;
+            remaining += expAtLevel;
+            player.giveExp(remaining);
+            remaining = 0;
          }
       }
    }
@@ -163,47 +170,47 @@ public class ExpEconomy implements EconomyProvider {
       return this.getExpAtLevel(player.getLevel());
    }
 
-   private int getExpAtLevel(int value) {
-      if (value <= 15) {
-         return 2 * value + 7;
+   private int getExpAtLevel(int level) {
+      if (level <= 15) {
+         return 2 * level + 7;
       } else {
-         return value >= 16 && value <= 30 ? 5 * value - 38 : 9 * value - 158;
+         return level >= 16 && level <= 30 ? 5 * level - 38 : 9 * level - 158;
       }
    }
 
-   private int getExpToLevel(int value) {
-      int value2 = 0;
+   private int getExpToLevel(int experience) {
+      int level = 0;
 
-      int value3;
-      for (value3 = 0; value2 < value; value2++) {
-         value3 += this.getExpAtLevel(value2);
+      int totalExperience;
+      for (totalExperience = 0; level < experience; level++) {
+         totalExperience += this.getExpAtLevel(level);
       }
 
-      if (value3 < 0) {
-         value3 = Integer.MAX_VALUE;
+      if (totalExperience < 0) {
+         totalExperience = Integer.MAX_VALUE;
       }
 
-      return value3;
+      return totalExperience;
    }
 
    private int getTotalExperience(Player player) {
-      int value = Math.round(this.getExpAtLevel(player) * player.getExp());
+      int totalExperience = Math.round(this.getExpAtLevel(player) * player.getExp());
       int level = player.getLevel();
 
       while (level > 0) {
-         value += this.getExpAtLevel(--level);
+         totalExperience += this.getExpAtLevel(--level);
       }
 
-      if (value < 0) {
-         value = Integer.MAX_VALUE;
+      if (totalExperience < 0) {
+         totalExperience = Integer.MAX_VALUE;
       }
 
-      return value;
+      return totalExperience;
    }
 
    private int getExpUntilNextLevel(Player player) {
-      int value = Math.round(this.getExpAtLevel(player) * player.getExp());
+      int experienceInLevel = Math.round(this.getExpAtLevel(player) * player.getExp());
       int level = player.getLevel();
-      return this.getExpAtLevel(level) - value;
+      return this.getExpAtLevel(level) - experienceInLevel;
    }
 }

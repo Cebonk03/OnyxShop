@@ -16,6 +16,12 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * Item provider bridging the ItemsAdder plugin API.
+ *
+ * Waits for the first data load before resolving items; ids may be namespaced as
+ * {@code <namespace>:<id>}. Item generation must run on the server thread.
+ */
 public class ItemsAdderHook implements ItemProvider, Listener {
    private static final ItemType TYPE = new ItemType(ItemProviderType.ITEMS_ADDER);
    private final OnyxShop plugin;
@@ -73,7 +79,7 @@ public class ItemsAdderHook implements ItemProvider, Listener {
    }
 
    @Override
-   public String getID(String text) {
-      return text.contains(":") ? text.split(":")[1] : text;
+   public String getID(String itemId) {
+      return itemId.contains(":") ? itemId.split(":")[1] : itemId;
    }
 }

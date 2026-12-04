@@ -11,6 +11,10 @@ import com.onyxshop.util.XMaterial;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 
+/**
+ * Root item-editor menu for one shop item: shows the selected item and offers create, edit
+ * and delete actions.
+ */
 public class Main extends ItemEditor {
    private final ShopItem item;
 

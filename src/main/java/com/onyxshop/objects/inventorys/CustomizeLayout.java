@@ -19,6 +19,10 @@ import org.bukkit.conversations.Prompt;
 import org.bukkit.conversations.StringPrompt;
 import org.bukkit.entity.Player;
 
+/**
+* Chat conversation that edits a shop layout's card data (title, description, tags) and
+* passes the resulting card to its callback.
+*/
 public class CustomizeLayout extends ShopInventory {
    private ConversationFactory factory;
    private Conversation conv;
@@ -45,8 +49,8 @@ public class CustomizeLayout extends ShopInventory {
          }
       }
 
-      public Prompt acceptInput(ConversationContext conversationContext, String text) {
-         conversationContext.setSessionData("result", text);
+      public Prompt acceptInput(ConversationContext conversationContext, String input) {
+         conversationContext.setSessionData("result", input);
          return Prompt.END_OF_CONVERSATION;
       }
    };
@@ -80,60 +84,60 @@ public class CustomizeLayout extends ShopInventory {
          if (!event.gracefulExit()) {
             SendMessage.chatToPlayer(player, Lang.EXITED_CONVERSATION.get());
          } else {
-            String text = (String)event.getContext().getSessionData("result");
+            String input = (String)event.getContext().getSessionData("result");
             switch (CustomizeLayout.Input.valueOf((String)event.getContext().getSessionData("input"))) {
                case TITLE:
-                  if (text.length() < 6) {
+                  if (input.length() < 6) {
                      SendMessage.chatToPlayer(player, "§cTitle must be longer as 6 characters");
                      CustomizeLayout.this.startConversation(player, CustomizeLayout.Input.TITLE);
-                  } else if (text.length() > 32) {
+                  } else if (input.length() > 32) {
                      SendMessage.chatToPlayer(player, "§cInvalid title, title cannot be longer as 32 characters");
                      CustomizeLayout.this.startConversation(player, CustomizeLayout.Input.TITLE);
                   } else {
-                     CustomizeLayout.this.card.setTitle(text);
+                     CustomizeLayout.this.card.setTitle(input);
                      CustomizeLayout.this.startConversation(player, CustomizeLayout.Input.DESC);
                   }
 
                   return;
                case DESC:
-                  if (text.length() < 60) {
+                  if (input.length() < 60) {
                      SendMessage.chatToPlayer(player, "§cDescription must be longer as 60 characters, please write a descriptive explanation of your layout");
                      CustomizeLayout.this.startConversation(player, CustomizeLayout.Input.DESC);
                      return;
                   }
 
-                  CustomizeLayout.this.card.setDescription(text);
+                  CustomizeLayout.this.card.setDescription(input);
                   CustomizeLayout.this.startConversation(player, CustomizeLayout.Input.TAGS);
                   return;
                case TAGS:
-                  ArrayList values = new ArrayList();
-                  if (text.equalsIgnoreCase("skip")) {
+                  ArrayList tags = new ArrayList();
+                  if (input.equalsIgnoreCase("skip")) {
                      SendMessage.chatToPlayer(player, "§cAtleast 1 tag is required!");
                      CustomizeLayout.this.startConversation(player, CustomizeLayout.Input.TAGS);
                      return;
                   }
 
-                  for (String text2 : text.replace(" ", "").split(",")) {
-                     if (text2.startsWith("#")) {
-                        text2 = text2.substring(1);
+                  for (String tag : input.replace(" ", "").split(",")) {
+                     if (tag.startsWith("#")) {
+                        tag = tag.substring(1);
                      }
 
-                     if (!CustomizeLayout.this.namePattern.matcher(text2).matches()) {
-                        SendMessage.chatToPlayer(player, "§cInvalid tag for " + text2 + ", contains invalid characters");
+                     if (!CustomizeLayout.this.namePattern.matcher(tag).matches()) {
+                        SendMessage.chatToPlayer(player, "§cInvalid tag for " + tag + ", contains invalid characters");
                         CustomizeLayout.this.startConversation(player, CustomizeLayout.Input.TAGS);
                         return;
                      }
 
-                     if (text2.length() > 10) {
-                        SendMessage.chatToPlayer(player, "§cInvalid tag for " + text2 + ", tag cannot be longer as 10 characters");
+                     if (tag.length() > 10) {
+                        SendMessage.chatToPlayer(player, "§cInvalid tag for " + tag + ", tag cannot be longer as 10 characters");
                         CustomizeLayout.this.startConversation(player, CustomizeLayout.Input.TAGS);
                         return;
                      }
 
-                     values.add(text2);
+                     tags.add(tag);
                   }
 
-                  CustomizeLayout.this.card.setTags(values);
+                  CustomizeLayout.this.card.setTags(tags);
                default:
                   CustomizeLayout.this.onComplete.accept(CustomizeLayout.this.card);
             }

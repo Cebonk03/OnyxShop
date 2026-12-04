@@ -43,6 +43,16 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ArmorMeta;
 import org.bukkit.util.StringUtil;
 
+/**
+ * Editor for a single item inside a shop section, driven by the
+ * {@code /editshop edititem <section> <itemLoc> <action> <key> [value]} argument flow.
+ * Actions update the section's shops config, validate the resulting item (material,
+ * enchantments, NBT, prices, stock, schedules, commands) and reload the affected item.
+ *
+ * <p>Field state ({@code section}, {@code itemLoc}, {@code action}, {@code key},
+ * {@code value}) is carried between the argument-validation and tab-completion passes, so
+ * the command is not thread-safe and must run on the server thread.</p>
+ */
 public class EditItem extends SubCommad {
    private final Methods methods;
    private final OnyxShop plugin;
@@ -97,68 +107,68 @@ public class EditItem extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
-      if (values.length <= 1) {
-         SendMessage.sendMessage(value, this.getSyntax());
+   public void perform(Object sender, String[] args) {
+      if (args.length <= 1) {
+         SendMessage.sendMessage(sender, this.getSyntax());
       } else {
-         this.section = this.methods.getSection(value, values[1]);
+         this.section = this.methods.getSection(sender, args[1]);
          if (this.section != null) {
-            if (values.length <= 2) {
-               SendMessage.sendMessage(value, this.getSyntax());
+            if (args.length <= 2) {
+               SendMessage.sendMessage(sender, this.getSyntax());
             } else {
-               this.itemLoc = this.methods.getItemLoc(value, this.section, values[2]);
+               this.itemLoc = this.methods.getItemLoc(sender, this.section, args[2]);
                if (this.itemLoc != null) {
-                  if (values.length <= 3) {
-                     SendMessage.sendMessage(value, this.getSyntax());
+                  if (args.length <= 3) {
+                     SendMessage.sendMessage(sender, this.getSyntax());
                   } else {
-                     boolean flag = false;
+                     boolean actionMatched = false;
 
-                     for (String text : this.availableActions) {
-                        if (values[3].equalsIgnoreCase(text)) {
-                           this.action = text;
-                           flag = true;
+                     for (String actionName : this.availableActions) {
+                        if (args[3].equalsIgnoreCase(actionName)) {
+                           this.action = actionName;
+                           actionMatched = true;
                            break;
                         }
                      }
 
-                     if (!flag) {
+                     if (!actionMatched) {
                         SendMessage.sendMessage(
-                           value, Lang.NO_VALID_ACTION.get().replace("%action%", values[3]).replace("%actions%", Arrays.toString(this.availableActions.toArray()))
+                           sender, Lang.NO_VALID_ACTION.get().replace("%action%", args[3]).replace("%actions%", Arrays.toString(this.availableActions.toArray()))
                         );
-                     } else if (values.length > 4) {
-                        this.key = values[4];
+                     } else if (args.length > 4) {
+                        this.key = args[4];
                         if (this.getAvailableKeys().stream().noneMatch(this.key::equalsIgnoreCase)) {
                            SendMessage.sendMessage(
-                              value, Lang.NO_VALID_KEY.get().replace("%key%", values[4]).replace("%keys%", Arrays.toString(this.getAvailableKeys().toArray()))
+                              sender, Lang.NO_VALID_KEY.get().replace("%key%", args[4]).replace("%keys%", Arrays.toString(this.getAvailableKeys().toArray()))
                            );
                         } else if (this.action.equalsIgnoreCase("remove") && this.listKeys.stream().noneMatch(this.key::equalsIgnoreCase)) {
                            this.value = null;
-                           if (this.validate(value, values)) {
-                              this.updateOption(value);
+                           if (this.validate(sender, args)) {
+                              this.updateOption(sender);
                            }
-                        } else if (values.length <= 5) {
-                           SendMessage.sendMessage(value, this.getSyntax());
+                        } else if (args.length <= 5) {
+                           SendMessage.sendMessage(sender, this.getSyntax());
                         } else {
-                           if (values.length > 6) {
+                           if (args.length > 6) {
                               StringBuilder builder = new StringBuilder();
 
-                              for (int index = 5; index < values.length; index++) {
-                                 if (!values[index].equals("-unsafe")) {
-                                    builder.append(values[index]).append(" ");
+                              for (int index = 5; index < args.length; index++) {
+                                 if (!args[index].equals("-unsafe")) {
+                                    builder.append(args[index]).append(" ");
                                  }
                               }
 
                               this.value = builder.substring(0, builder.length() - 1);
                            } else {
-                              this.value = values[5];
+                              this.value = args[5];
                            }
 
-                           if (this.validate(value, values)) {
-                              this.updateOption(value);
+                           if (this.validate(sender, args)) {
+                              this.updateOption(sender);
                            }
                         }
                      } else {
-                        SendMessage.sendMessage(value, this.getSyntax());
+                        SendMessage.sendMessage(sender, this.getSyntax());
                      }
                   }
                }
@@ -168,46 +178,46 @@ public class EditItem extends SubCommad {
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
-      switch (values.length) {
+   public List<String> getTabCompletion(String[] args) {
+      switch (args.length) {
          case 2:
-            if (!values[1].isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[1], this.plugin.getShopSections(), values2);
-               Collections.sort(values2);
-               return values2;
+            if (!args[1].isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[1], this.plugin.getShopSections(), suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return this.plugin.getShopSections();
          case 3:
-            if (!this.isSection(values[1])) {
+            if (!this.isSection(args[1])) {
                return null;
             } else {
-               if (!values[2].isEmpty()) {
-                  ArrayList values2 = new ArrayList();
-                  StringUtil.copyPartialMatches(values[2], this.plugin.getSection(values[1]).getItemLocs(), values2);
-                  Collections.sort(values2);
-                  return values2;
+               if (!args[2].isEmpty()) {
+                  ArrayList suggestions = new ArrayList();
+                  StringUtil.copyPartialMatches(args[2], this.plugin.getSection(args[1]).getItemLocs(), suggestions);
+                  Collections.sort(suggestions);
+                  return suggestions;
                }
 
-               return this.plugin.getSection(values[1]).getItemLocs();
+               return this.plugin.getSection(args[1]).getItemLocs();
             }
          case 4:
-            if (!values[3].isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[3], this.getAvailableActions(), values2);
-               Collections.sort(values2);
-               return values2;
+            if (!args[3].isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[3], this.getAvailableActions(), suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return this.getAvailableActions();
          case 5:
-            if (this.isSection(values[1]) && this.isItemLoc(values[2]) && this.isAction(values[3])) {
-               if (!values[4].isEmpty()) {
-                  ArrayList values2 = new ArrayList();
-                  StringUtil.copyPartialMatches(values[4], this.getAvailableKeys(), values2);
-                  Collections.sort(values2);
-                  return values2;
+            if (this.isSection(args[1]) && this.isItemLoc(args[2]) && this.isAction(args[3])) {
+               if (!args[4].isEmpty()) {
+                  ArrayList suggestions = new ArrayList();
+                  StringUtil.copyPartialMatches(args[4], this.getAvailableKeys(), suggestions);
+                  Collections.sort(suggestions);
+                  return suggestions;
                }
 
                return this.getAvailableKeys();
@@ -215,17 +225,17 @@ public class EditItem extends SubCommad {
 
             return null;
          case 6:
-            if (!this.isKey(values[4])) {
+            if (!this.isKey(args[4])) {
                return null;
             } else {
-               if (!values[5].isEmpty()) {
-                  ArrayList values2 = new ArrayList();
-                  StringUtil.copyPartialMatches(values[5], this.getTabcompletionForValue(values[1], values[2], values[3], values[4]), values2);
-                  Collections.sort(values2);
-                  return values2;
+               if (!args[5].isEmpty()) {
+                  ArrayList suggestions = new ArrayList();
+                  StringUtil.copyPartialMatches(args[5], this.getTabcompletionForValue(args[1], args[2], args[3], args[4]), suggestions);
+                  Collections.sort(suggestions);
+                  return suggestions;
                }
 
-               return this.getTabcompletionForValue(values[1], values[2], values[3], values[4]);
+               return this.getTabcompletionForValue(args[1], args[2], args[3], args[4]);
             }
          default:
             return null;
@@ -250,9 +260,9 @@ public class EditItem extends SubCommad {
       }
    }
 
-   private boolean isAction(String text) {
-      if (this.availableActions.contains(text)) {
-         this.action = text;
+   private boolean isAction(String actionName) {
+      if (this.availableActions.contains(actionName)) {
+         this.action = actionName;
          return true;
       } else {
          return false;
@@ -268,48 +278,48 @@ public class EditItem extends SubCommad {
       }
    }
 
-   private boolean validate(Object value, String[] values) {
+   private boolean validate(Object sender, String[] args) {
       if (this.action.equalsIgnoreCase("add")) {
          if (!this.getAvailableKeys().contains(this.key)) {
-            SendMessage.sendMessage(value, Lang.KEY_ALREADY_DEFINED.get().replace("%key%", this.key));
+            SendMessage.sendMessage(sender, Lang.KEY_ALREADY_DEFINED.get().replace("%key%", this.key));
             return false;
          }
       } else if (this.action.equalsIgnoreCase("remove") && !this.getAvailableKeys().contains(this.key)) {
-         SendMessage.sendMessage(value, Lang.KEY_IS_NOT_FOUND.get().replace("%key%", this.key));
+         SendMessage.sendMessage(sender, Lang.KEY_IS_NOT_FOUND.get().replace("%key%", this.key));
          return false;
       }
 
       if ((this.action.equalsIgnoreCase("remove") || this.action.equalsIgnoreCase("add"))
          && !this.listKeys.contains(this.key)
          && this.key.equalsIgnoreCase("material")) {
-         SendMessage.sendMessage(value, Lang.ACTION_NOT_VALID_ON_KEY.get().replace("%action%", this.action).replace("%key%", this.key));
+         SendMessage.sendMessage(sender, Lang.ACTION_NOT_VALID_ON_KEY.get().replace("%action%", this.action).replace("%key%", this.key));
          return false;
       } else {
          if (this.plugin.getSection(this.section).isActionItem(this.section, this.itemLoc)) {
-            ArrayList values2 = new ArrayList<>(this.actionKeys);
-            values2.addAll(Arrays.asList("lore", "displaylore", "enchantments", "potiontypes", "item-flags"));
-            if (values2.stream().noneMatch(element -> element.equals(this.key))) {
-               SendMessage.sendMessage(value, Lang.EDIT_KEY_UNAVAILABLE.get().replace("%key%", this.key));
+            ArrayList suggestions = new ArrayList<>(this.actionKeys);
+            suggestions.addAll(Arrays.asList("lore", "displaylore", "enchantments", "potiontypes", "item-flags"));
+            if (suggestions.stream().noneMatch(element -> element.equals(this.key))) {
+               SendMessage.sendMessage(sender, Lang.EDIT_KEY_UNAVAILABLE.get().replace("%key%", this.key));
                return false;
             }
          }
 
          if (this.value != null) {
-            String text = ConfigManager.getShop(this.section).getString(this.getItemLoc(this.section, this.itemLoc) + ".material");
-            if (text == null || text.isEmpty()) {
-               SendMessage.sendMessage(value, Lang.EDIT_ITEM_MATERIAL_INVALID.get().replace("%material%", text));
+            String materialName = ConfigManager.getShop(this.section).getString(this.getItemLoc(this.section, this.itemLoc) + ".material");
+            if (materialName == null || materialName.isEmpty()) {
+               SendMessage.sendMessage(sender, Lang.EDIT_ITEM_MATERIAL_INVALID.get().replace("%material%", materialName));
                return false;
             }
 
             ItemStack itemStack = null;
 
             try {
-               itemStack = CreateItemMethodes.createItemMaterialFromString(null, text);
+               itemStack = CreateItemMethodes.createItemMaterialFromString(null, materialName);
             } catch (ItemLoadException exception) {
             }
 
             if (itemStack == null) {
-               SendMessage.sendMessage(value, Lang.EDIT_ITEM_MATERIAL_INVALID.get().replace("%material%", text));
+               SendMessage.sendMessage(sender, Lang.EDIT_ITEM_MATERIAL_INVALID.get().replace("%material%", materialName));
                return false;
             }
 
@@ -318,10 +328,10 @@ public class EditItem extends SubCommad {
             switch (key) {
                case "material":
                   if (!this.action.equalsIgnoreCase("remove") && !this.action.equalsIgnoreCase("add")) {
-                     return this.methods.getMaterial(value, this.value.toString()) != null;
+                     return this.methods.getMaterial(sender, this.value.toString()) != null;
                   }
 
-                  SendMessage.sendMessage(value, Lang.ACTION_NOT_VALID_ON_KEY.get().replace("%action%", this.action).replace("%key%", this.key));
+                  SendMessage.sendMessage(sender, Lang.ACTION_NOT_VALID_ON_KEY.get().replace("%action%", this.action).replace("%key%", this.key));
                   return false;
                case "displayname":
                case "name":
@@ -334,7 +344,7 @@ public class EditItem extends SubCommad {
                case "ignored-tags":
                   if (this.plugin.getShopItem(this.section, this.itemLoc) != null) {
                      if (this.value.toString().split("::").length > 2) {
-                        SendMessage.errorMessage(value, "OnyxShop does not support deeper nested tags as one deep!");
+                        SendMessage.errorMessage(sender, "OnyxShop does not support deeper nested tags as one deep!");
                         return false;
                      }
 
@@ -345,7 +355,7 @@ public class EditItem extends SubCommad {
                            NBTMaps.getTag(this.value.toString(), this.section, this.itemLoc)
                         )) {
                         SendMessage.warnMessage(
-                           value,
+                           sender,
                            "The item configured at path '"
                               + this.section
                               + "."
@@ -360,20 +370,20 @@ public class EditItem extends SubCommad {
                   return true;
                case "buy":
                case "sell":
-                  this.value = this.methods.getPrice(value, this.value);
+                  this.value = this.methods.getPrice(sender, this.value);
                   return this.value != null;
                case "slot":
                   try {
-                     int value2 = Integer.parseInt(this.value.toString());
-                     if (this.plugin.maxShopSize * 45 >= value2 && 1 <= value2) {
-                        this.value = value2;
+                     int parsedSlot = Integer.parseInt(this.value.toString());
+                     if (this.plugin.maxShopSize * 45 >= parsedSlot && 1 <= parsedSlot) {
+                        this.value = parsedSlot;
                         return true;
                      }
 
                      throw new NumberFormatException();
                   } catch (NumberFormatException exception) {
                      SendMessage.sendMessage(
-                        value,
+                        sender,
                         Lang.NO_VALID_SLOT_FOR_ITEM
                            .get()
                            .replace("%slot%", this.value.toString())
@@ -383,15 +393,15 @@ public class EditItem extends SubCommad {
                   }
                case "ominous-strength":
                   try {
-                     int value2 = Integer.parseInt(this.value.toString());
-                     if (5 > value2 && 1 < value2) {
-                        this.value = value2;
+                     int parsedStrength = Integer.parseInt(this.value.toString());
+                     if (5 > parsedStrength && 1 < parsedStrength) {
+                        this.value = parsedStrength;
                         return true;
                      }
 
                      throw new NumberFormatException();
                   } catch (NumberFormatException exception) {
-                     SendMessage.sendMessage(value, Lang.INVALID_OMINOUS_BOTTLE_STRENGTH.get().replace("%strength%", this.value.toString()));
+                     SendMessage.sendMessage(sender, Lang.INVALID_OMINOUS_BOTTLE_STRENGTH.get().replace("%strength%", this.value.toString()));
                      return false;
                   }
                case "enchantments":
@@ -399,7 +409,7 @@ public class EditItem extends SubCommad {
                      this.plugin.enchantsProvider.getEnchant(this.value.toString());
                      return true;
                   } catch (ItemLoadException exception) {
-                     SendMessage.sendMessage(value, exception.getMessage());
+                     SendMessage.sendMessage(sender, exception.getMessage());
                      return false;
                   }
                case "enchantment-glint":
@@ -419,7 +429,7 @@ public class EditItem extends SubCommad {
                case "trail":
                   if (ConfigManager.getShop(this.section).getStringList(this.getItemLoc(this.section, this.itemLoc) + ".colors").isEmpty()) {
                      SendMessage.sendMessage(
-                        value,
+                        sender,
                         ChatColor.RED
                            + "To apply a flicker, trail or firework shape you need to give the firework at least one color using the 'colors' option"
                      );
@@ -430,25 +440,25 @@ public class EditItem extends SubCommad {
                   return true;
                case "potiontypes":
                   if (!PotionTypes.canHaveEffects(material)) {
-                     SendMessage.warnMessage(value, Lang.MATERIAL_NEEDS_TO_BE_POTION.get());
+                     SendMessage.warnMessage(sender, Lang.MATERIAL_NEEDS_TO_BE_POTION.get());
                      return false;
                   }
 
                   Optional optional = PotionTypes.matchPotionType(this.value.toString());
                   if (!optional.isPresent()) {
-                     SendMessage.warnMessage(value, Lang.ITEM_POTIONTYPE_NULL.get());
+                     SendMessage.warnMessage(sender, Lang.ITEM_POTIONTYPE_NULL.get());
                      return false;
                   }
 
                   if (!((PotionTypes)optional.get()).isSupported()) {
-                     SendMessage.warnMessage(value, Lang.POTIONTYPE_NOT_SUPPORTED.get());
+                     SendMessage.warnMessage(sender, Lang.POTIONTYPE_NOT_SUPPORTED.get());
                      return false;
                   }
 
                   return true;
                case "spawnertype":
                   if (material != XMaterial.SPAWNER.parseMaterial()) {
-                     SendMessage.warnMessage(value, Lang.MATERIAL_NEEDS_TO_BE_SPAWNER.get());
+                     SendMessage.warnMessage(sender, Lang.MATERIAL_NEEDS_TO_BE_SPAWNER.get());
                      return false;
                   }
 
@@ -458,19 +468,19 @@ public class EditItem extends SubCommad {
                      }
                   }
 
-                  SendMessage.warnMessage(value, Lang.ITEM_SPAWNERTYPE_NULL.get());
+                  SendMessage.warnMessage(sender, Lang.ITEM_SPAWNERTYPE_NULL.get());
                   return false;
                case "armorcolor":
                   try {
                      Color.fromRGB(Integer.parseInt(this.value.toString()));
                   } catch (IllegalArgumentException exception) {
-                     SendMessage.warnMessage(value, Lang.RGB_COLOR_FORMATTED_WRONG.get().replace("%path%", this.section + "." + this.itemLoc + "." + this.key));
+                     SendMessage.warnMessage(sender, Lang.RGB_COLOR_FORMATTED_WRONG.get().replace("%path%", this.section + "." + this.itemLoc + "." + this.key));
                   }
 
                   return true;
                case "recipes":
                   if (material != XMaterial.KNOWLEDGE_BOOK.parseMaterial()) {
-                     SendMessage.warnMessage(value, Lang.MATERIAL_NEEDS_TO_BE_BOOK.get());
+                     SendMessage.warnMessage(sender, Lang.MATERIAL_NEEDS_TO_BE_BOOK.get());
                      return false;
                   }
 
@@ -479,11 +489,11 @@ public class EditItem extends SubCommad {
                      return true;
                   }
 
-                  SendMessage.warnMessage(value, Lang.CANNOT_GET_RECIPE_MATERIAL.get());
+                  SendMessage.warnMessage(sender, Lang.CANNOT_GET_RECIPE_MATERIAL.get());
                   return false;
                case "skullowner":
                   if (material != XMaterial.PLAYER_HEAD.parseMaterial()) {
-                     SendMessage.warnMessage(value, Lang.MATERIAL_NEEDS_TO_BE_SKULL.get());
+                     SendMessage.warnMessage(sender, Lang.MATERIAL_NEEDS_TO_BE_SKULL.get());
                      return false;
                   }
 
@@ -494,7 +504,7 @@ public class EditItem extends SubCommad {
                      return true;
                   }
 
-                  SendMessage.warnMessage(value, Lang.NBTDATA_NEEDS_CURLY_BRACKETS.get());
+                  SendMessage.warnMessage(sender, Lang.NBTDATA_NEEDS_CURLY_BRACKETS.get());
                   return false;
                case "colors":
                case "fade-colors":
@@ -502,7 +512,7 @@ public class EditItem extends SubCommad {
                      .map(element -> element.name())
                      .collect(Collectors.toList())
                      .contains(this.value.toString().toUpperCase(Locale.ENGLISH))) {
-                     SendMessage.warnMessage(value, "Could not get the color '" + this.value.toString() + "'");
+                     SendMessage.warnMessage(sender, "Could not get the color '" + this.value.toString() + "'");
                      return false;
                   }
 
@@ -510,7 +520,7 @@ public class EditItem extends SubCommad {
                case "shape":
                   if (ConfigManager.getShop(this.section).getStringList(this.getItemLoc(this.section, this.itemLoc) + ".colors").isEmpty()) {
                      SendMessage.warnMessage(
-                        value, "To apply a flicker, trail or firework shape you need to give the firework at least one color using the 'colors' option"
+                        sender, "To apply a flicker, trail or firework shape you need to give the firework at least one color using the 'colors' option"
                      );
                      return false;
                   }
@@ -519,7 +529,7 @@ public class EditItem extends SubCommad {
                      Type.valueOf(this.value.toString().toUpperCase(Locale.ENGLISH));
                      return true;
                   } catch (IllegalArgumentException exception) {
-                     SendMessage.warnMessage(value, "Could not get the firework shape '" + this.value.toString() + "'");
+                     SendMessage.warnMessage(sender, "Could not get the firework shape '" + this.value.toString() + "'");
                      return false;
                   }
                case "duration":
@@ -527,7 +537,7 @@ public class EditItem extends SubCommad {
                      Integer.parseInt(this.value.toString());
                      return true;
                   } catch (NumberFormatException exception) {
-                     SendMessage.warnMessage(value, Lang.NO_VALID_AMOUNT.get());
+                     SendMessage.warnMessage(sender, Lang.NO_VALID_AMOUNT.get());
                      return false;
                   }
                case "max-buy":
@@ -543,7 +553,7 @@ public class EditItem extends SubCommad {
                   try {
                      this.value = Integer.parseInt(this.value.toString());
                   } catch (NumberFormatException exception) {
-                     SendMessage.warnMessage(value, Lang.NO_VALID_AMOUNT.get());
+                     SendMessage.warnMessage(sender, Lang.NO_VALID_AMOUNT.get());
                      return false;
                   }
 
@@ -551,13 +561,13 @@ public class EditItem extends SubCommad {
                      // A zero/negative stack size makes ShopItem divide prices by zero later, so
                      // it is never valid. The vanilla cap only applies when illegal stacks are off.
                      if ((Integer)this.value < 1) {
-                        SendMessage.warnMessage(value, Lang.NO_VALID_AMOUNT.get());
+                        SendMessage.warnMessage(sender, Lang.NO_VALID_AMOUNT.get());
                         return false;
                      }
 
                      if (!this.plugin.allowIllegalStacks && (Integer)this.value > material.getMaxStackSize()) {
                         SendMessage.warnMessage(
-                           value,
+                           sender,
                            ChatColor.RED
                               + "Cannot set the stack size of item %material% to %stack-size% because it would exceed the vanilla max stack size."
                                  .replace("%material%", material.toString())
@@ -569,32 +579,32 @@ public class EditItem extends SubCommad {
                      if (this.key.equals("max-buy") || this.key.equals("max-sell")) {
                         if (this.key.equals("max-buy")) {
                            if (this.plugin.getShopItem(this.section, this.itemLoc).isMinBuy((Integer)this.value)) {
-                              SendMessage.warnMessage(value, ChatColor.RED + "The " + this.key + " should be larger as the min-buy option of this item.");
+                              SendMessage.warnMessage(sender, ChatColor.RED + "The " + this.key + " should be larger as the min-buy option of this item.");
                               return false;
                            }
                         } else if (this.key.equals("max-sell") && this.plugin.getShopItem(this.section, this.itemLoc).isMinSell((Integer)this.value)) {
-                           SendMessage.warnMessage(value, ChatColor.RED + "The " + this.key + " should be larger as the min-sell option of this item.");
+                           SendMessage.warnMessage(sender, ChatColor.RED + "The " + this.key + " should be larger as the min-sell option of this item.");
                            return false;
                         }
                      }
                   } else {
                      if ((Integer)this.value < 0) {
-                        SendMessage.warnMessage(value, ChatColor.RED + "The " + this.key + " needs to be a positive value!");
+                        SendMessage.warnMessage(sender, ChatColor.RED + "The " + this.key + " needs to be a positive value!");
                         return false;
                      }
 
                      if (this.key.equals("min-buy")) {
                         if ((Integer)this.value < this.plugin.getShopItem(this.section, this.itemLoc).getStackSize()) {
-                           SendMessage.warnMessage(value, ChatColor.RED + "The " + this.key + " should be larger as the stack size of this shop item.");
+                           SendMessage.warnMessage(sender, ChatColor.RED + "The " + this.key + " should be larger as the stack size of this shop item.");
                            return false;
                         }
 
                         if (this.plugin.getShopItem(this.section, this.itemLoc).isMaxBuy((Integer)this.value)) {
-                           SendMessage.warnMessage(value, ChatColor.RED + "The " + this.key + " should be smaller as the max-buy option of this item.");
+                           SendMessage.warnMessage(sender, ChatColor.RED + "The " + this.key + " should be smaller as the max-buy option of this item.");
                            return false;
                         }
                      } else if (this.key.equals("min-sell") && this.plugin.getShopItem(this.section, this.itemLoc).isMaxSell((Integer)this.value)) {
-                        SendMessage.warnMessage(value, ChatColor.RED + "The " + this.key + " should be smaller as the max-sell option of this item.");
+                        SendMessage.warnMessage(sender, ChatColor.RED + "The " + this.key + " should be smaller as the max-sell option of this item.");
                         return false;
                      }
                   }
@@ -602,7 +612,7 @@ public class EditItem extends SubCommad {
                   return true;
                case "instrument":
                   if (material != XMaterial.GOAT_HORN.parseMaterial()) {
-                     SendMessage.warnMessage(value, ChatColor.RED + "To apply a horn sound type, the material needs to be a goat horn");
+                     SendMessage.warnMessage(sender, ChatColor.RED + "To apply a horn sound type, the material needs to be a goat horn");
                      return false;
                   }
 
@@ -611,7 +621,7 @@ public class EditItem extends SubCommad {
                      return true;
                   } catch (ItemLoadException exception) {
                      SendMessage.warnMessage(
-                        value,
+                        sender,
                         "Could not find a goat horn instrument like '"
                            + this.value.toString()
                            + "', valid values are:\n"
@@ -624,14 +634,14 @@ public class EditItem extends SubCommad {
                   return this.plugin.getShopSections().contains(this.value.toString());
                case "stew-effect":
                   if (material != XMaterial.MUSHROOM_STEW.parseMaterial()) {
-                     SendMessage.warnMessage(value, "To add a stew effect to an item, the material needs to be a 'SUSPICIOUS_STEW'.");
+                     SendMessage.warnMessage(sender, "To add a stew effect to an item, the material needs to be a 'SUSPICIOUS_STEW'.");
                      return false;
                   }
 
                   CreateItemMethodes.Stew stew = CreateItemMethodes.Stew.get(this.value.toString());
                   if (stew == null) {
                      SendMessage.warnMessage(
-                        value,
+                        sender,
                         "Could not find a stew effect like '"
                            + this.value.toString()
                            + "', valid values are:\n"
@@ -644,7 +654,7 @@ public class EditItem extends SubCommad {
                   return true;
                case "armor-trim.type":
                   if (!(new ItemStack(material).getItemMeta() instanceof ArmorMeta)) {
-                     SendMessage.warnMessage(value, "To add a armor trim to an item, the material needs to be a armor piece.");
+                     SendMessage.warnMessage(sender, "To add a armor trim to an item, the material needs to be a armor piece.");
                      return false;
                   }
 
@@ -652,12 +662,12 @@ public class EditItem extends SubCommad {
                      new CreateItemMethodes.ArmorTrim().getTrimType(this.value.toString());
                      return true;
                   } catch (ItemLoadException exception) {
-                     SendMessage.warnMessage(value, exception.getMessage());
+                     SendMessage.warnMessage(sender, exception.getMessage());
                      return false;
                   }
                case "armor-trim.pattern":
                   if (!(new ItemStack(material).getItemMeta() instanceof ArmorMeta)) {
-                     SendMessage.warnMessage(value, "To add a armor trim to an item, the material needs to be a armor piece.");
+                     SendMessage.warnMessage(sender, "To add a armor trim to an item, the material needs to be a armor piece.");
                      return false;
                   }
 
@@ -665,7 +675,7 @@ public class EditItem extends SubCommad {
                      new CreateItemMethodes.ArmorTrim().getTrimPattern(this.value.toString());
                      return true;
                   } catch (ItemLoadException exception) {
-                     SendMessage.warnMessage(value, exception.getMessage());
+                     SendMessage.warnMessage(sender, exception.getMessage());
                      return false;
                   }
                case "permission":
@@ -674,7 +684,7 @@ public class EditItem extends SubCommad {
                   }
 
                   SendMessage.warnMessage(
-                     value, "The permission is already prefixed using 'OnyxShop.shop." + this.section + ".item.<permission>', no need to prefix it again."
+                     sender, "The permission is already prefixed using 'OnyxShop.shop." + this.section + ".item.<permission>', no need to prefix it again."
                   );
                   return false;
                case "buy-prices.prices":
@@ -683,36 +693,36 @@ public class EditItem extends SubCommad {
                   Double amount = null;
                   if (this.key.equals("buy-prices.prices") || this.key.equals("sell-prices.prices")) {
                      try {
-                        amount = this.methods.getPrice(value, this.value.toString().split("::")[1]);
+                        amount = this.methods.getPrice(sender, this.value.toString().split("::")[1]);
                         if (amount == null) {
                            return false;
                         }
 
                         this.value = this.value.toString().split("::")[0];
                      } catch (ArrayIndexOutOfBoundsException exception) {
-                        SendMessage.warnMessage(value, "A price needs to be specified.");
+                        SendMessage.warnMessage(sender, "A price needs to be specified.");
                         return false;
                      }
                   }
 
                   if (this.value.toString().equalsIgnoreCase("handItem")) {
-                     if (!(value instanceof Player)) {
-                        SendMessage.warnMessage(value, Lang.REAL_PLAYER.get());
+                     if (!(sender instanceof Player)) {
+                        SendMessage.warnMessage(sender, Lang.REAL_PLAYER.get());
                         return false;
                      }
 
-                     Player player = (Player)value;
+                     Player player = (Player)sender;
                      if (player.getItemInHand().getType() == Material.AIR) {
-                        SendMessage.warnMessage(value, "Item cannot be air");
+                        SendMessage.warnMessage(sender, "Item cannot be air");
                         return false;
                      }
 
-                     this.value = "ITEM:" + ItemFormatter.deserialize(player.getItemInHand(), Arrays.asList(values).contains("-unsafe"));
+                     this.value = "ITEM:" + ItemFormatter.deserialize(player.getItemInHand(), Arrays.asList(args).contains("-unsafe"));
                   } else {
                      EcoType ecoType = EconomyType.getFromString(this.value.toString());
                      if (ecoType == null) {
                         SendMessage.warnMessage(
-                           value,
+                           sender,
                            "Could not find a economy type such as '"
                               + this.value.toString()
                               + "', valid values are: "
@@ -724,7 +734,7 @@ public class EditItem extends SubCommad {
                      if (ecoType.getType() == EconomyType.ITEM) {
                         ItemFormat itemFormat = new ItemFormat(ecoType.getCurrency(), this.section + ".pages." + this.itemLoc + ".economy", 0);
                         if (itemFormat.getItem() == null) {
-                           SendMessage.warnMessage(value, itemFormat.getErrorMessage());
+                           SendMessage.warnMessage(sender, itemFormat.getErrorMessage());
                            return false;
                         }
                      }
@@ -737,7 +747,7 @@ public class EditItem extends SubCommad {
                   return true;
                case "skull-texture":
                   if (material != XMaterial.PLAYER_HEAD.parseMaterial()) {
-                     SendMessage.warnMessage(value, Lang.MATERIAL_NEEDS_TO_BE_SKULL.get());
+                     SendMessage.warnMessage(sender, Lang.MATERIAL_NEEDS_TO_BE_SKULL.get());
                      return false;
                   }
 
@@ -745,7 +755,7 @@ public class EditItem extends SubCommad {
                      Base64.getDecoder().decode(this.value.toString());
                      return true;
                   } catch (IllegalArgumentException exception) {
-                     SendMessage.warnMessage(value, ChatColor.RED + "Not a valid Base64 string");
+                     SendMessage.warnMessage(sender, ChatColor.RED + "Not a valid Base64 string");
                      return false;
                   }
                case "auto-restock-global":
@@ -756,7 +766,7 @@ public class EditItem extends SubCommad {
                      TimeUtils.getTime(this.value.toString());
                      return true;
                   } catch (ParseException exception) {
-                     SendMessage.warnMessage(value, exception.getMessage());
+                     SendMessage.warnMessage(sender, exception.getMessage());
                      return false;
                   }
                case "auto-restock-player-frequency":
@@ -764,30 +774,30 @@ public class EditItem extends SubCommad {
                case "auto-restock-player-sell-frequency":
                case "auto-restock-global-sell-frequency":
                   try {
-                     LinkedList values2 = this.plugin.getScheduleManager().validate(this.value.toString());
-                     if (values2.isEmpty()) {
-                        SendMessage.warnMessage(value, "Invalid cron expression, this schedule will not fire again.");
+                     LinkedList scheduleDates = this.plugin.getScheduleManager().validate(this.value.toString());
+                     if (scheduleDates.isEmpty()) {
+                        SendMessage.warnMessage(sender, "Invalid cron expression, this schedule will not fire again.");
                         return false;
                      }
 
                      StringBuilder builder = new StringBuilder();
 
-                     for (int size = 0; size < values2.size(); size++) {
+                     for (int size = 0; size < scheduleDates.size(); size++) {
                         builder.append(
                            ChatColor.GRAY
                               + "-"
                               + ChatColor.GREEN
                               + " "
-                              + TimeUtils.getDateTime(((Date)values2.get(size)).getTime())
-                              + (size != values2.size() ? "\n" : "")
+                              + TimeUtils.getDateTime(((Date)scheduleDates.get(size)).getTime())
+                              + (size != scheduleDates.size() ? "\n" : "")
                         );
                      }
 
-                     SendMessage.infoMessage(value, "Loaded cron job with following schedule dates loaded(up to 5):\n" + builder.toString());
+                     SendMessage.infoMessage(sender, "Loaded cron job with following schedule dates loaded(up to 5):\n" + builder.toString());
                      return true;
                   } catch (RuntimeException exception) {
-                     if (!(value instanceof ConsoleCommandSender)) {
-                        SendMessage.warnMessage(value, "Invalid cron expression format with reason(See console for more details): " + exception.getMessage());
+                     if (!(sender instanceof ConsoleCommandSender)) {
+                        SendMessage.warnMessage(sender, "Invalid cron expression format with reason(See console for more details): " + exception.getMessage());
                      }
 
                      SendMessage.warnMessage("Invalid cron expression format specified while executing command");
@@ -796,7 +806,7 @@ public class EditItem extends SubCommad {
                   }
                case "action":
                   if (Arrays.stream(ActionItem.Action.values()).noneMatch(element -> element.name().equalsIgnoreCase(this.value.toString()))) {
-                     SendMessage.warnMessage(value, Lang.INVALID_ITEM_ACTION.get().replace("%action%", this.value.toString()));
+                     SendMessage.warnMessage(sender, Lang.INVALID_ITEM_ACTION.get().replace("%action%", this.value.toString()));
                      return false;
                   }
 
@@ -808,17 +818,17 @@ public class EditItem extends SubCommad {
       }
    }
 
-   private List<String> getTabcompletionForValue(String text, String text2, String text3, String text4) {
-      if (!this.isSection(text) || !this.isItemLoc(text2) || !this.isAction(text3)) {
+   private List<String> getTabcompletionForValue(String sectionId, String itemLoc, String actionName, String key) {
+      if (!this.isSection(sectionId) || !this.isItemLoc(itemLoc) || !this.isAction(actionName)) {
          return new ArrayList<>();
-      } else if (text3.equalsIgnoreCase("remove") && this.listKeys.contains(text4)) {
-         return ConfigManager.getShop(text).getStringList(this.getItemLoc(text, text2) + "." + text4);
-      } else if (text3.equalsIgnoreCase("remove")) {
-         ArrayList values = new ArrayList();
-         values.add(ConfigManager.getShop(text).get(this.getItemLoc(text, text2) + "." + text4, "").toString());
-         return values;
+      } else if (actionName.equalsIgnoreCase("remove") && this.listKeys.contains(key)) {
+         return ConfigManager.getShop(sectionId).getStringList(this.getItemLoc(sectionId, itemLoc) + "." + key);
+      } else if (actionName.equalsIgnoreCase("remove")) {
+         ArrayList suggestions = new ArrayList();
+         suggestions.add(ConfigManager.getShop(sectionId).get(this.getItemLoc(sectionId, itemLoc) + "." + key, "").toString());
+         return suggestions;
       } else {
-         switch (text4) {
+         switch (key) {
             case "material":
             case "recipes":
                return this.plugin.getSupportedMatNames();
@@ -854,22 +864,22 @@ public class EditItem extends SubCommad {
             case "buy-prices.prices":
             case "sell-prices.prices":
             case "economy":
-               List<String> values = this.plugin.getEcoHandler().getRegistered().stream().map(element -> {
-                  String text5 = element.toString();
-                  if (element.getType() == EconomyType.ITEM) {
-                     text5 = element.getCurrency();
+               List<String> economyIds = this.plugin.getEcoHandler().getRegistered().stream().map(currency -> {
+                  String currencyId = currency.toString();
+                  if (currency.getType() == EconomyType.ITEM) {
+                     currencyId = currency.getCurrency();
                   }
 
-                  return text5;
+                  return currencyId;
                }).collect(Collectors.toList());
-               values.add("ITEM:material:EMERALD name:&a&lGem Stone id:Gems");
-               values.add("ITEM:material:GOLD_NUGGET");
-               values.add("handItem");
+               economyIds.add("ITEM:material:EMERALD name:&a&lGem Stone id:Gems");
+               economyIds.add("ITEM:material:GOLD_NUGGET");
+               economyIds.add("handItem");
                if (!this.key.equals("buy-prices.prices") && !this.key.equals("sell-prices.prices")) {
-                  return values;
+                  return economyIds;
                }
 
-               return values.stream().map(element -> element + "::130").collect(Collectors.toList());
+               return economyIds.stream().map(currencyId -> currencyId + "::130").collect(Collectors.toList());
             case "max-buy":
             case "max-sell":
             case "min-buy":
@@ -895,13 +905,13 @@ public class EditItem extends SubCommad {
             case "duration":
                return Arrays.asList("1", "2", "3");
             case "stack-size":
-               ArrayList values2 = new ArrayList();
+               ArrayList suggestions = new ArrayList();
 
                for (int index = 1; index < 64; index++) {
-                  values2.add(String.valueOf(index));
+                  suggestions.add(String.valueOf(index));
                }
 
-               return values2;
+               return suggestions;
             case "instrument":
                return CreateItemMethodes.Horn.getValues();
             case "section":
@@ -947,16 +957,16 @@ public class EditItem extends SubCommad {
 
    private List<String> getAvailableKeys() {
       try {
-         ArrayList values = new ArrayList<>(this.plugin.getSection(this.section).isActionItem(this.section, this.itemLoc) ? this.actionKeys : this.allKeys);
+         ArrayList availableKeys = new ArrayList<>(this.plugin.getSection(this.section).isActionItem(this.section, this.itemLoc) ? this.actionKeys : this.allKeys);
          ArrayList shopIds = new ArrayList(ConfigManager.getShop(this.section).getConfigurationSection(this.getItemLoc(this.section, this.itemLoc)).getKeys(false));
          if (this.action.equalsIgnoreCase("add")) {
-            values.removeAll(shopIds);
-            values.addAll(
+            availableKeys.removeAll(shopIds);
+            availableKeys.addAll(
                this.plugin.getSection(this.section).isActionItem(this.section, this.itemLoc)
                   ? Arrays.asList("lore", "displaylore", "enchantments", "potiontypes", "item-flags")
                   : this.listKeys
             );
-            return values;
+            return availableKeys;
          }
 
          if (this.action.equalsIgnoreCase("remove")) {
@@ -964,12 +974,12 @@ public class EditItem extends SubCommad {
          }
 
          if (this.action.equalsIgnoreCase("set")) {
-            values.addAll(
+            availableKeys.addAll(
                this.plugin.getSection(this.section).isActionItem(this.section, this.itemLoc)
                   ? Arrays.asList("lore", "displaylore", "enchantments", "potiontypes", "item-flags")
                   : this.listKeys
             );
-            return values;
+            return availableKeys;
          }
       } catch (NullPointerException exception) {
       }
@@ -978,105 +988,105 @@ public class EditItem extends SubCommad {
    }
 
    private List<String> getAllKeys() {
-      ArrayList values = new ArrayList();
-      values.add("material");
-      values.add("buy");
-      values.add("sell");
-      values.add("name");
-      values.add("displayname");
-      values.add("hidePricingLore");
-      values.add("slot");
-      values.add("stack-size");
-      values.add("enchantment-glint");
-      values.add("spawnertype");
-      values.add("skullowner");
-      values.add("armorcolor");
-      values.add("duration");
-      values.add("armor-trim.pattern");
-      values.add("armor-trim.type");
-      values.add("flicker");
-      values.add("trail");
-      values.add("shape");
-      values.add("instrument");
-      values.add("section");
-      values.add("stew-effect");
-      values.add("ominous-strength");
-      values.add("hidden");
-      values.add("max-buy");
-      values.add("max-sell");
-      values.add("min-buy");
-      values.add("min-sell");
-      values.add("prior-lore");
-      values.add("close-menu");
-      values.add("NBTData");
-      values.add("buy-prices.require-all");
-      values.add("sell-prices.give-all");
-      values.add("requireItem");
-      values.add("giveItem");
-      values.add("level-requirement");
-      values.add("skull-texture");
-      values.add("economy");
-      values.add("permission");
-      values.add("hideUtilLore");
-      values.add("refill-stock");
-      values.add("stock-limit-global");
-      values.add("auto-restock-global");
-      values.add("auto-restock-global-frequency");
-      values.add("stock-limit-player");
-      values.add("auto-restock-player");
-      values.add("auto-restock-player-frequency");
-      values.add("sell-limit-global");
-      values.add("auto-restock-global-sell");
-      values.add("auto-restock-global-sell-frequency");
-      values.add("sell-limit-player");
-      values.add("auto-restock-player-sell");
-      values.add("auto-restock-player-sell-frequency");
-      values.add("action");
-      return values;
+      ArrayList keyList = new ArrayList();
+      keyList.add("material");
+      keyList.add("buy");
+      keyList.add("sell");
+      keyList.add("name");
+      keyList.add("displayname");
+      keyList.add("hidePricingLore");
+      keyList.add("slot");
+      keyList.add("stack-size");
+      keyList.add("enchantment-glint");
+      keyList.add("spawnertype");
+      keyList.add("skullowner");
+      keyList.add("armorcolor");
+      keyList.add("duration");
+      keyList.add("armor-trim.pattern");
+      keyList.add("armor-trim.type");
+      keyList.add("flicker");
+      keyList.add("trail");
+      keyList.add("shape");
+      keyList.add("instrument");
+      keyList.add("section");
+      keyList.add("stew-effect");
+      keyList.add("ominous-strength");
+      keyList.add("hidden");
+      keyList.add("max-buy");
+      keyList.add("max-sell");
+      keyList.add("min-buy");
+      keyList.add("min-sell");
+      keyList.add("prior-lore");
+      keyList.add("close-menu");
+      keyList.add("NBTData");
+      keyList.add("buy-prices.require-all");
+      keyList.add("sell-prices.give-all");
+      keyList.add("requireItem");
+      keyList.add("giveItem");
+      keyList.add("level-requirement");
+      keyList.add("skull-texture");
+      keyList.add("economy");
+      keyList.add("permission");
+      keyList.add("hideUtilLore");
+      keyList.add("refill-stock");
+      keyList.add("stock-limit-global");
+      keyList.add("auto-restock-global");
+      keyList.add("auto-restock-global-frequency");
+      keyList.add("stock-limit-player");
+      keyList.add("auto-restock-player");
+      keyList.add("auto-restock-player-frequency");
+      keyList.add("sell-limit-global");
+      keyList.add("auto-restock-global-sell");
+      keyList.add("auto-restock-global-sell-frequency");
+      keyList.add("sell-limit-player");
+      keyList.add("auto-restock-player-sell");
+      keyList.add("auto-restock-player-sell-frequency");
+      keyList.add("action");
+      return keyList;
    }
 
    private List<String> getListKeys() {
-      ArrayList values = new ArrayList();
-      values.add("enchantments");
-      values.add("potiontypes");
-      values.add("lore");
-      values.add("displaylore");
-      values.add("recipes");
-      values.add("colors");
-      values.add("fade-colors");
-      values.add("buy-commands");
-      values.add("sell-commands");
-      values.add("click-commands");
-      values.add("buy-prices.prices");
-      values.add("sell-prices.prices");
-      values.add("ignored-tags");
-      return values;
+      ArrayList keyList = new ArrayList();
+      keyList.add("enchantments");
+      keyList.add("potiontypes");
+      keyList.add("lore");
+      keyList.add("displaylore");
+      keyList.add("recipes");
+      keyList.add("colors");
+      keyList.add("fade-colors");
+      keyList.add("buy-commands");
+      keyList.add("sell-commands");
+      keyList.add("click-commands");
+      keyList.add("buy-prices.prices");
+      keyList.add("sell-prices.prices");
+      keyList.add("ignored-tags");
+      return keyList;
    }
 
    private List<String> getAvailableActions() {
-      ArrayList values = new ArrayList();
-      values.add("add");
-      values.add("set");
-      values.add("remove");
-      return values;
+      ArrayList keyList = new ArrayList();
+      keyList.add("add");
+      keyList.add("set");
+      keyList.add("remove");
+      return keyList;
    }
 
    private List<String> getExampleNBTTags() {
-      ArrayList values = new ArrayList();
-      values.add("{CanDestroy:[\"minecraft:diamond_block\",\"#minecraft:iron_block\"]}");
-      values.add("{PickupDelay:80}");
-      values.add("{CanPlaceOn:[\"minecraft:grass_block\",\"#minecraft:dirt\",\"#minecraft:sand\",\"#minecraft:cobblestone\",\"#minecraft:oak_log\"]}");
-      values.add("{Enchantments:[{id:\"9\",lvl:5},{id:\"17\",lvl:3},{id:\"12\",lvl:5},{id:\"13\",lvl:2},{id:\"11\",lvl:5}]}");
-      return values;
+      ArrayList keyList = new ArrayList();
+      keyList.add("{CanDestroy:[\"minecraft:diamond_block\",\"#minecraft:iron_block\"]}");
+      keyList.add("{PickupDelay:80}");
+      keyList.add("{CanPlaceOn:[\"minecraft:grass_block\",\"#minecraft:dirt\",\"#minecraft:sand\",\"#minecraft:cobblestone\",\"#minecraft:oak_log\"]}");
+      keyList.add("{Enchantments:[{id:\"9\",lvl:5},{id:\"17\",lvl:3},{id:\"12\",lvl:5},{id:\"13\",lvl:2},{id:\"11\",lvl:5}]}");
+      return keyList;
    }
 
    private List<String> getExampleCommands() {
-      ArrayList values = new ArrayList();
-      values.add("/tp <player> <player>");
-      values.add("weather clear");
-      values.add("time set day");
-      values.add("/summon llama ~ ~1 ~");
-      return values;
+      ArrayList keyList = new ArrayList();
+      keyList.add("/tp <player> <player>");
+      keyList.add("weather clear");
+      keyList.add("time set day");
+      keyList.add("/summon llama ~ ~1 ~");
+      return keyList;
    }
 
    private List<String> getExamplePlayerNames() {
@@ -1090,27 +1100,27 @@ public class EditItem extends SubCommad {
    }
 
    private List<String> getEntityNames() {
-      ArrayList values = new ArrayList();
+      ArrayList keyList = new ArrayList();
 
       for (EntityType entityType : EntityType.values()) {
          if (entityType.isAlive()) {
             try {
                EntityType.valueOf(entityType.name());
-               values.add(entityType.name());
+               keyList.add(entityType.name());
             } catch (IllegalArgumentException exception) {
             }
          }
       }
 
-      return values;
+      return keyList;
    }
 
-   private List<String> getValues(String text, String text2, String text3) {
-      return ConfigManager.getShop(text).getStringList(this.getItemLoc(text, text2) + "." + text3);
+   private List<String> getValues(String sectionId, String itemLoc, String key) {
+      return ConfigManager.getShop(sectionId).getStringList(this.getItemLoc(sectionId, itemLoc) + "." + key);
    }
 
-   private void updateOption(Object value) {
-      SendMessage.sendMessage(value, Lang.EDITSHOP_EDITING_ITEM.get());
+   private void updateOption(Object sender) {
+      SendMessage.sendMessage(sender, Lang.EDITSHOP_EDITING_ITEM.get());
       String itemLoc = this.getItemLoc(this.section, this.itemLoc);
       if (this.listKeys.contains(this.key)) {
          if (this.action.equalsIgnoreCase("add")) {
@@ -1133,8 +1143,8 @@ public class EditItem extends SubCommad {
       }
 
       ConfigManager.saveShop(this.section);
-      SendMessage.sendMessage(value, Lang.EDITSHOP_EDIT_ITEM_SUCCESSFUL.get().replace("%itemPath%", itemLoc));
-      SendMessage.sendMessage(value, Lang.EDITSHOP_RELOAD_SHOP_TO_SEE_CHANGES.get());
+      SendMessage.sendMessage(sender, Lang.EDITSHOP_EDIT_ITEM_SUCCESSFUL.get().replace("%itemPath%", itemLoc));
+      SendMessage.sendMessage(sender, Lang.EDITSHOP_RELOAD_SHOP_TO_SEE_CHANGES.get());
    }
 
    private String getItemLoc(String section, String itemLoc) {

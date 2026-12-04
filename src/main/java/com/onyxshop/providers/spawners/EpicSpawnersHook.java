@@ -12,6 +12,12 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Spawner provider bridging the EpicSpawners plugin.
+ *
+ * Spawner items carry {@code size}, {@code data}, and {@code tier} NBT; the sell
+ * price scales with the stored size. All item access happens on the server thread.
+ */
 public class EpicSpawnersHook implements SpawnerProvider {
    private final OnyxShop plugin;
 
@@ -39,10 +45,10 @@ public class EpicSpawnersHook implements SpawnerProvider {
    }
 
    @Override
-   public boolean isShopSpawner(ItemStack itemStack, ItemStack itemStack2, List<String> shopIds) {
-      List tags = NBTMaps.getTags(false, "size", "tier", "display::Name");
-      tags.addAll(shopIds);
-      return this.plugin.isSimilar(itemStack, itemStack2, tags);
+   public boolean isShopSpawner(ItemStack candidateItem, ItemStack shopSpawnerItem, List<String> ignoredTags) {
+      List tagsToIgnore = NBTMaps.getTags(false, "size", "tier", "display::Name");
+      tagsToIgnore.addAll(ignoredTags);
+      return this.plugin.isSimilar(candidateItem, shopSpawnerItem, tagsToIgnore);
    }
 
    @Override

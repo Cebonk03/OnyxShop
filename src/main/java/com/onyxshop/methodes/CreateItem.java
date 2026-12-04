@@ -53,6 +53,12 @@ import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.inventory.meta.trim.ArmorTrim;
 import org.bukkit.persistence.PersistentDataType;
 
+/**
+ * Builds the plugin's ItemStacks from configuration: shop entries, transaction-menu buttons,
+ * fill items and player profile heads. Price caches ({@code buyPrices}/{@code sellPrices}) and
+ * reminder heads are mutable per-plugin state; all builders are expected to run on the server
+ * thread.
+ */
 public class CreateItem {
    private final OnyxShop plugin;
    private final CreateItemMethodes itemMethodes;
@@ -106,12 +112,12 @@ public class CreateItem {
          if (itemStack.getType() == Material.AIR) {
             return itemStack;
          } else {
-            Translatable text = this.itemMethodes.getDisplayname(section);
+            Translatable displayName = this.itemMethodes.getDisplayname(section);
             List displayLore = this.getDisplayLore(section);
-            if (text != null || !displayLore.isEmpty()) {
+            if (displayName != null || !displayLore.isEmpty()) {
                ItemMeta itemMeta = itemStack.getItemMeta();
-               if (text != null) {
-                  this.plugin.getMetaUtils().setDisplayName(itemMeta, text);
+               if (displayName != null) {
+                  this.plugin.getMetaUtils().setDisplayName(itemMeta, displayName);
                }
 
                if (!displayLore.isEmpty()) {
@@ -145,12 +151,12 @@ public class CreateItem {
       if (itemStack.getType() == Material.AIR) {
          return null;
       } else {
-         Translatable text = this.itemMethodes.getDisplayname(section);
+         Translatable displayName = this.itemMethodes.getDisplayname(section);
          List displayLore = this.getDisplayLore(section);
-         if (text != null || !displayLore.isEmpty()) {
+         if (displayName != null || !displayLore.isEmpty()) {
             ItemMeta itemMeta = itemStack.getItemMeta();
-            if (text != null) {
-               this.plugin.getMetaUtils().setDisplayName(itemMeta, text);
+            if (displayName != null) {
+               this.plugin.getMetaUtils().setDisplayName(itemMeta, displayName);
             }
 
             if (!displayLore.isEmpty()) {
@@ -182,12 +188,12 @@ public class CreateItem {
          if (itemStack.getType() == Material.AIR) {
             return null;
          } else {
-            Translatable text = this.itemMethodes.getDisplayname(section);
+            Translatable displayName = this.itemMethodes.getDisplayname(section);
             List displayLore = this.getDisplayLore(section);
-            if (text != null || !displayLore.isEmpty() || section.getBoolean("hideDefaultLore", true)) {
+            if (displayName != null || !displayLore.isEmpty() || section.getBoolean("hideDefaultLore", true)) {
                ItemMeta itemMeta = itemStack.getItemMeta();
-               if (text != null) {
-                  this.plugin.getMetaUtils().setDisplayName(itemMeta, text);
+               if (displayName != null) {
+                  this.plugin.getMetaUtils().setDisplayName(itemMeta, displayName);
                }
 
                if (!displayLore.isEmpty()) {
@@ -215,19 +221,19 @@ public class CreateItem {
    }
 
    public ItemStack loadItemToGive(ShopItem shopItem) throws ItemLoadException {
-      boolean flag = false;
+      boolean hasCustomMeta = false;
       String itemId = shopItem.rotates() ? "" : "pages.";
       ConfigurationSection section = ConfigManager.getShop(shopItem.section).getConfigurationSection(itemId + shopItem.itemLoc);
       ItemStack itemStack = CreateItemMethodes.createItemMaterialFromString(shopItem, section.getString("material"));
       if (itemStack.getType() == Material.AIR) {
          return itemStack;
       } else {
-         Translatable text = this.getName(section);
+         Translatable displayName = this.getName(section);
          List lore = this.getLore(section);
-         if (text != null || !lore.isEmpty()) {
+         if (displayName != null || !lore.isEmpty()) {
             ItemMeta itemMeta = itemStack.getItemMeta();
-            if (text != null) {
-               this.plugin.getMetaUtils().setDisplayName(itemMeta, text);
+            if (displayName != null) {
+               this.plugin.getMetaUtils().setDisplayName(itemMeta, displayName);
             }
 
             if (!lore.isEmpty() && this.plugin.boughtItemsLore) {
@@ -235,11 +241,11 @@ public class CreateItem {
             }
 
             itemStack.setItemMeta(itemMeta);
-            flag = true;
+            hasCustomMeta = true;
          }
 
          itemStack = this.itemMethodes.setOption(itemStack, section, shopItem, shopItem.section, false);
-         if (flag && shopItem.needsUpdate()) {
+         if (hasCustomMeta && shopItem.needsUpdate()) {
             itemStack = StringSerializer.updateItem(shopItem, itemStack);
          }
 
@@ -252,9 +258,9 @@ public class CreateItem {
       return this.plugin.versionHandler.setPathToItem(itemStack, shopId + "." + itemId);
    }
 
-   public ItemStack getInvalidShopItem(String shopId, String itemId, String text) {
+   public ItemStack getInvalidShopItem(String shopId, String itemId, String displayName) {
       ItemBuilder itemBuilder = new ItemBuilder(Material.BARRIER);
-      itemBuilder.setDisplayName(text);
+      itemBuilder.setDisplayName(displayName);
       return this.plugin.versionHandler.setPathToItem(itemBuilder.build(), shopId + "." + itemId);
    }
 
@@ -270,61 +276,71 @@ public class CreateItem {
       return itemBuilder.build();
    }
 
-   public ItemStack getPlayerReminder(Player player, boolean flag) {
+   /**
+    * Returns the cached player-profile head, rebuilding it when the requested back-button state
+    * differs from the cached one.
+    *
+    * @param showDisabledBackButton true to include the disabled back button, false to omit it
+    */
+   public ItemStack getPlayerReminder(Player player, boolean showDisabledBackButton) {
       String playerName = player.getName();
       if (this.playerReminders.containsKey(playerName)) {
          ItemStack itemStack = this.playerReminders.get(playerName);
-         if (flag) {
+         if (showDisabledBackButton) {
             if (this.plugin.versionHandler.isDisabledBackButton(itemStack)) {
                return this.updatePlayerProfile(itemStack, player);
             } else {
-               ItemStack itemStack2 = this.createPlayerProfile(player, true);
-               this.playerReminders.replace(playerName, itemStack2);
-               return itemStack2;
+               ItemStack rebuiltProfile = this.createPlayerProfile(player, true);
+               this.playerReminders.replace(playerName, rebuiltProfile);
+               return rebuiltProfile;
             }
          } else if (!this.plugin.versionHandler.isDisabledBackButton(itemStack)) {
             return this.updatePlayerProfile(itemStack, player);
          } else {
-            ItemStack itemStack2 = this.createPlayerProfile(player, false);
-            this.playerReminders.replace(playerName, itemStack2);
-            return itemStack2;
+            ItemStack rebuiltProfile = this.createPlayerProfile(player, false);
+            this.playerReminders.replace(playerName, rebuiltProfile);
+            return rebuiltProfile;
          }
       } else {
-         ItemStack itemStack = this.createPlayerProfile(player, flag);
+         ItemStack itemStack = this.createPlayerProfile(player, showDisabledBackButton);
          this.playerReminders.put(playerName, itemStack);
          return itemStack;
       }
    }
 
-   private ItemStack getTransactionItem(String itemId, Translatable text) {
+   private ItemStack getTransactionItem(String itemId, Translatable displayName) {
       try {
          ItemStack itemStack = CreateItemMethodes.createItemMaterialFromString(null, ConfigManager.getConfig().getString(itemId + ".material"));
-         return itemStack.getType() != Material.AIR ? new ItemBuilder(itemStack).setAmount(1).withDisplayName(text).build() : itemStack;
+         return itemStack.getType() != Material.AIR ? new ItemBuilder(itemStack).setAmount(1).withDisplayName(displayName).build() : itemStack;
       } catch (ItemLoadException exception) {
          SendMessage.logDebugMessage(exception.getMessage());
          SendMessage.errorItemConfig(itemId);
          ItemStack itemStack = XMaterial.matchXMaterial(ConfigManager.getConfig().getDef().getString(itemId + ".material")).get().parseItem();
-         return new ItemBuilder(itemStack).setAmount(1).withDisplayName(text).build();
+         return new ItemBuilder(itemStack).setAmount(1).withDisplayName(displayName).build();
       }
    }
 
+   /**
+    * Builds the items listed under {@code spawner-break-tools}; invalid entries are logged and
+    * skipped.
+    */
    public List<ItemStack> getAllowedTools() {
-      ArrayList values = new ArrayList();
+      ArrayList<ItemStack> tools = new ArrayList<>();
       ConfigurationSection section = ConfigManager.getConfig().getConfigurationSection("spawner-break-tools");
       if (section == null) {
          return new ArrayList<>();
       } else {
-         for (String text : section.getKeys(false)) {
+         for (String toolId : section.getKeys(false)) {
             try {
-               ItemStack itemStack = CreateItemMethodes.createItemMaterialFromString(null, section.getString(text + ".material"));
-               values.add(CreateItemMethodes.setEnchantments(itemStack, section.getStringList(text + ".enchantments"), null, section.getCurrentPath(), null));
+               ItemStack itemStack = CreateItemMethodes.createItemMaterialFromString(null, section.getString(toolId + ".material"));
+               tools.add(CreateItemMethodes.setEnchantments(itemStack, section.getStringList(toolId + ".enchantments"), null, section.getCurrentPath(), null));
             } catch (ItemLoadException exception) {
                SendMessage.logDebugMessage(exception.getMessage());
-               SendMessage.errorItemConfig("spawner-break-tools." + text);
+               SendMessage.errorItemConfig("spawner-break-tools." + toolId);
             }
          }
 
-         return values;
+         return tools;
       }
    }
 
@@ -401,24 +417,24 @@ public class CreateItem {
       if (!this.plugin.shopItemsByMaterialName.containsKey(itemStack.getType().name())) {
          return null;
       } else {
-         ArrayList<ShopItem> values = new ArrayList<>();
+         ArrayList<ShopItem> matchedItems = new ArrayList<>();
 
          for (ShopItem shopItem : this.plugin.shopItemsByMaterialName.get(itemStack.getType().name())) {
             if (PermissionsCache.hasPermission(player, "OnyxShop." + shopId + "." + shopItem.section)
                && shopItem.isSellAble()
                && !shopItem.isDisplayItem()
                && shopItem.match(itemStack)) {
-               values.add(shopItem);
+               matchedItems.add(shopItem);
             }
          }
 
-         if (values.size() == 1) {
-            ShopItem shopItem = (ShopItem)values.get(0);
+         if (matchedItems.size() == 1) {
+            ShopItem shopItem = (ShopItem)matchedItems.get(0);
             if (shopItem.canPurchase(player, shopId, false) && shopItem.meetsRequirements(player, false)) {
                return shopItem;
             }
          } else {
-            for (ShopItem shopItem : values) {
+            for (ShopItem shopItem : matchedItems) {
                if (shopItem.canPurchase(player, shopId, true) && shopItem.meetsRequirements(player, true)) {
                   return shopItem;
                }
@@ -439,7 +455,7 @@ public class CreateItem {
       if (section == null) {
          return null;
       } else if (this.plugin.perPlayerLanguages && this.hasTranslations(section)) {
-         HashMap map = new HashMap();
+         HashMap<Locale, ItemStack> localizedByLocale = new HashMap<>();
 
          for (Locale locale : Lang.getLocales()) {
             ItemStack itemStack = this.createFillItem(section, itemId, locale);
@@ -451,10 +467,10 @@ public class CreateItem {
                return new LocalizedItemStack(itemStack);
             }
 
-            map.put(locale, itemStack);
+            localizedByLocale.put(locale, itemStack);
          }
 
-         return new LocalizedItemStack(map);
+         return new LocalizedItemStack(localizedByLocale);
       } else {
          ItemStack itemStack = this.createFillItem(section, itemId, Lang.getDefaultLocale());
          return itemStack == null ? null : new LocalizedItemStack(itemStack);
@@ -464,7 +480,7 @@ public class CreateItem {
    private boolean hasTranslations(ConfigurationSection section) {
       return section.contains("name") && String.valueOf(section.getString("name")).contains("%translations-")
          ? true
-         : section.contains("lore") && section.getStringList("lore").stream().anyMatch(element -> element.contains("%translations-"));
+         : section.contains("lore") && section.getStringList("lore").stream().anyMatch(loreLine -> loreLine.contains("%translations-"));
    }
 
    private ItemStack createFillItem(ConfigurationSection section, String itemId, Locale locale) {
@@ -558,15 +574,15 @@ public class CreateItem {
                itemStack = CreateItemMethodes.setCustomModelData(itemStack, section);
             }
 
-            String text = NBTUtils.getNBT(
+            String nbtData = NBTUtils.getNBT(
                itemStack,
                section,
                new ConfigManager.CFile(itemId != null ? ConfigManager.CFile.Type.SECTION : ConfigManager.CFile.Type.CONFIG, itemId != null ? itemId : "config"),
                section.getCurrentPath(),
                true
             );
-            if (text != null) {
-               itemStack = CreateItemMethodes.setNBTData(itemStack, text, false);
+            if (nbtData != null) {
+               itemStack = CreateItemMethodes.setNBTData(itemStack, nbtData, false);
             }
 
             return itemStack;
@@ -583,8 +599,8 @@ public class CreateItem {
       }
    }
 
-   public void isLatestVersion(boolean flag) {
-      if (!flag) {
+   public void isLatestVersion(boolean latestVersion) {
+      if (!latestVersion) {
          if (!ConfigManager.getConfig().getBoolean("cloud-features.enabled", false)) {
             this.itemMethodes.useLatestVersion(this.plugin, true);
             return;
@@ -597,7 +613,12 @@ public class CreateItem {
       }
    }
 
-   public ItemStack createPlayerProfile(Player player, boolean flag) {
+   /**
+    * Creates the profile head shown in the main menu.
+    *
+    * @param showDisabledBackButton true to mark the head as the disabled back button
+    */
+   public ItemStack createPlayerProfile(Player player, boolean showDisabledBackButton) {
       ItemBuilder itemBuilder = new ItemBuilder(XMaterial.PLAYER_HEAD.parseMaterial())
          .withDisplayName(Lang.PROFILE.get().builder().append(":").build())
          .withSkullOwner(player.getName())
@@ -621,7 +642,7 @@ public class CreateItem {
                Lang.LEVEL.get().builder().append(": ").color('c').append(String.valueOf(player.getLevel())).build()
             )
          );
-      return flag ? this.plugin.versionHandler.setDisabledBackButton(itemBuilder.build()) : itemBuilder.build();
+      return showDisabledBackButton ? this.plugin.versionHandler.setDisabledBackButton(itemBuilder.build()) : itemBuilder.build();
    }
 
    private ItemStack updatePlayerProfile(ItemStack itemStack, Player player) {
@@ -665,22 +686,31 @@ public class CreateItem {
       }
    }
 
-   public Map<String, Object> getShopItem(ItemStack itemStack, double amount, double amount2, boolean flag) {
+   /**
+    * Serializes an existing ItemStack back into a shop-entry configuration map. Custom items
+    * registered with the item manager are stored by id; everything else falls back to a material
+    * plus name/lore/NBT snapshot.
+    *
+    * @param buyPrice price written under {@code buy}
+    * @param sellPrice price written under {@code sell}
+    * @param rawItem true to serialize the vanilla material and its display/NBT snapshot instead of an item-manager id
+    */
+   public Map<String, Object> getShopItem(ItemStack itemStack, double buyPrice, double sellPrice, boolean rawItem) {
       HashMap shopIds = new HashMap();
-      if (!flag) {
+      if (!rawItem) {
          String item = this.plugin.getItemManager().getItem(itemStack);
          if (item != null) {
             shopIds.put("material", item);
-            shopIds.put("buy", amount);
-            shopIds.put("sell", amount2);
+            shopIds.put("buy", buyPrice);
+            shopIds.put("sell", sellPrice);
             putStackSize(shopIds, itemStack.getAmount());
             return shopIds;
          }
       }
 
       shopIds.put("material", this.getMaterial(itemStack));
-      shopIds.put("buy", amount);
-      shopIds.put("sell", amount2);
+      shopIds.put("buy", buyPrice);
+      shopIds.put("sell", sellPrice);
       putStackSize(shopIds, itemStack.getAmount());
 
       if (itemStack.hasItemMeta()) {
@@ -717,13 +747,13 @@ public class CreateItem {
             );
          } else if (this.plugin.version >= 112 && itemMeta instanceof KnowledgeBookMeta) {
             KnowledgeBookMeta knowledgeBookMeta = (KnowledgeBookMeta)itemStack.getItemMeta();
-            ArrayList values = new ArrayList();
+            ArrayList<String> recipeKeys = new ArrayList<>();
 
-            for (int size = 0; size < knowledgeBookMeta.getRecipes().size(); size++) {
-               values.add(((NamespacedKey)knowledgeBookMeta.getRecipes().get(size)).getKey());
+            for (int recipeIndex = 0; recipeIndex < knowledgeBookMeta.getRecipes().size(); recipeIndex++) {
+               recipeKeys.add(((NamespacedKey)knowledgeBookMeta.getRecipes().get(recipeIndex)).getKey());
             }
 
-            shopIds.put("recipes", values);
+            shopIds.put("recipes", recipeKeys);
          } else if (itemMeta instanceof FireworkMeta) {
             shopIds.putAll(FireworkUtil.serialize((FireworkMeta)itemMeta));
          } else if (itemMeta instanceof SkullMeta) {
@@ -774,7 +804,7 @@ public class CreateItem {
          shopIds.put("spawnertype", this.plugin.getSpawnerManager().getProvider().getSpawnedType(itemStack));
       }
 
-      String nbtDataAsString = this.plugin.versionHandler.getNBTDataAsString(itemStack, flag);
+      String nbtDataAsString = this.plugin.versionHandler.getNBTDataAsString(itemStack, rawItem);
       if (nbtDataAsString != null) {
          shopIds.put(ServerInfo.supportsComponents() ? "components" : "NBTData", nbtDataAsString);
       }
@@ -783,12 +813,12 @@ public class CreateItem {
    }
 
    public TransactionScreen getTransactionScreen(Transaction.Type type) {
-      ArrayList<TransactionItem> values = new ArrayList<>();
+      ArrayList<TransactionItem> menuItems = new ArrayList<>();
       String name = type.name().toLowerCase().replace("_", "-");
       int invSlots = CalculateAmount.getInvSlots(ConfigManager.getConfig().getInt(name + ".menu-size", 5));
       if (ConfigManager.getConfig().contains(name + ".fill-item")) {
          LocalizedItemStack localizedItemStack = this.createFillItem(ConfigManager.getConfig().getConfigurationSection(name + ".fill-item"), null);
-         values.add(
+         menuItems.add(
             new TransactionItem(
                CreateItem.TransactionItemAction.NONE,
                CreateItem.TransactionItemType.FILLITEM,
@@ -812,7 +842,7 @@ public class CreateItem {
             && transactionItemType != CreateItem.TransactionItemType.DECREASE_AMOUNT
             && transactionItemType != CreateItem.TransactionItemType.INCREASE_AMOUNT
             && transactionItemType != CreateItem.TransactionItemType.SELECT_AMOUNT
-            && values.stream().filter(element -> element.getType() == transactionItemType).findFirst().orElse(null) != null) {
+            && menuItems.stream().filter(element -> element.getType() == transactionItemType).findFirst().orElse(null) != null) {
             SendMessage.warnMessage(
                "The "
                   + name
@@ -822,9 +852,9 @@ public class CreateItem {
             );
             SendMessage.errorItemConfig(name + ".items." + sectionId);
          } else {
-            boolean flag = ConfigManager.getConfig().getString(name + ".items." + sectionId + ".material", "").equalsIgnoreCase("%SELECTED_ITEM%")
+            boolean isSelectedItem = ConfigManager.getConfig().getString(name + ".items." + sectionId + ".material", "").equalsIgnoreCase("%SELECTED_ITEM%")
                || transactionItemType == CreateItem.TransactionItemType.SELECTED_ITEM;
-            ItemStack itemStack = this.getTransactionItem(transactionItemType, name + ".items." + sectionId, flag);
+            ItemStack itemStack = this.getTransactionItem(transactionItemType, name + ".items." + sectionId, isSelectedItem);
             List slots = this.getSlots(
                ConfigManager.getConfig()
                   .getString(name + ".items." + sectionId + ".slot", ConfigManager.getConfig().getDef().getString(name + ".items." + sectionId + ".slot", null))
@@ -833,23 +863,23 @@ public class CreateItem {
                SendMessage.warnMessage("Invalid slot for item, skipping...");
                SendMessage.errorItemConfig(name + ".items." + sectionId);
             } else {
-               for (int size = slots.size() - 1; size > 0; size--) {
-                  int value = (Integer)slots.get(size);
-                  if (value >= (this.plugin.navBar.isEnableTransactionNav() ? invSlots - 9 : invSlots) || value < 0) {
-                     SendMessage.warnMessage("Item slot " + value + " is out of bounds for menu size of " + invSlots + ", skipping ...");
+               for (int slotIndex = slots.size() - 1; slotIndex > 0; slotIndex--) {
+                  int slot = (Integer)slots.get(slotIndex);
+                  if (slot >= (this.plugin.navBar.isEnableTransactionNav() ? invSlots - 9 : invSlots) || slot < 0) {
+                     SendMessage.warnMessage("Item slot " + slot + " is out of bounds for menu size of " + invSlots + ", skipping ...");
                      SendMessage.errorItemConfig(name + ".items." + sectionId);
-                     slots.remove(size);
+                     slots.remove(slotIndex);
                   }
                }
 
-               values.add(
+               menuItems.add(
                   new TransactionItem(
                      transactionItemAction,
                      transactionItemType,
                      ConfigManager.getConfig().getStringList(name + ".items." + sectionId + ".commands"),
                      itemStack,
                      slots,
-                     flag,
+                     isSelectedItem,
                      ConfigManager.getConfig().getString(name + ".items." + sectionId + ".bedrock-texture")
                   )
                );
@@ -857,16 +887,16 @@ public class CreateItem {
          }
       }
 
-      if (!values.stream()
+      if (!menuItems.stream()
             .anyMatch(
                element -> element.getAction().type == CreateItem.TransactionItemActionType.INSTA_BUY
                   || element.getAction().type == CreateItem.TransactionItemActionType.INSTA_SELL
             )
-         && !values.stream().anyMatch(element -> element.getType() == CreateItem.TransactionItemType.CONFIRM)) {
+         && !menuItems.stream().anyMatch(element -> element.getType() == CreateItem.TransactionItemType.CONFIRM)) {
          SendMessage.warnMessage(
             "The transaction screen inside the config.yml at path '" + name + "' needs to contain atleast one item with type CONFIRM, adding default..."
          );
-         values.add(
+         menuItems.add(
             new TransactionItem(
                new CreateItem.TransactionItemAction(CreateItem.TransactionItemActionType.CONFIRM_TRANSACTION),
                CreateItem.TransactionItemType.CONFIRM,
@@ -878,18 +908,18 @@ public class CreateItem {
          );
       }
 
-      return new TransactionScreen(values, invSlots);
+      return new TransactionScreen(menuItems, invSlots);
    }
 
    public List<Translatable> getDisplayLore(ConfigurationSection section) {
-      List<String> values = new ArrayList<>();
+      List<String> loreLines = new ArrayList<>();
       if (section.contains("displaylore")) {
-         values = section.getStringList("displaylore");
+         loreLines = section.getStringList("displaylore");
       } else if (section.contains("lore")) {
-         values = section.getStringList("lore");
+         loreLines = section.getStringList("lore");
       }
 
-      return values.stream().map(SendMessage::fromConfig).collect(Collectors.toList());
+      return loreLines.stream().map(SendMessage::fromConfig).collect(Collectors.toList());
    }
 
    public Translatable getName(ConfigurationSection section) {
@@ -897,43 +927,43 @@ public class CreateItem {
    }
 
    public List<Translatable> getLore(ConfigurationSection section) {
-      List<String> values = new ArrayList<>();
+      List<String> loreLines = new ArrayList<>();
       if (section.contains("lore")) {
-         values = section.getStringList("lore");
+         loreLines = section.getStringList("lore");
       }
 
-      return values.stream().map(SendMessage::fromConfig).collect(Collectors.toList());
+      return loreLines.stream().map(SendMessage::fromConfig).collect(Collectors.toList());
    }
 
-   private List<Integer> getSlots(String text) {
-      if (text == null) {
+   private List<Integer> getSlots(String slotSpec) {
+      if (slotSpec == null) {
          return null;
       } else {
          try {
-            return new ArrayList<>(Collections.singletonList(Integer.parseInt(text)));
+            return new ArrayList<>(Collections.singletonList(Integer.parseInt(slotSpec)));
          } catch (NumberFormatException exception) {
-            ArrayList values = new ArrayList();
-            text = StringUtils.deleteWhitespace(text);
+            ArrayList<Integer> slots = new ArrayList<>();
+            slotSpec = StringUtils.deleteWhitespace(slotSpec);
 
-            for (String text2 : text.split(",")) {
-               String[] values2 = text2.split("-");
-               if (values2.length == 2) {
-                  for (int index = Integer.parseInt(values2[0]); index < Integer.parseInt(values2[1]); index++) {
-                     values.add(index);
+            for (String part : slotSpec.split(",")) {
+               String[] bounds = part.split("-");
+               if (bounds.length == 2) {
+                  for (int slot = Integer.parseInt(bounds[0]); slot < Integer.parseInt(bounds[1]); slot++) {
+                     slots.add(slot);
                   }
-               } else if (values2.length == 1) {
-                  values.add(Integer.parseInt(values2[0]));
+               } else if (bounds.length == 1) {
+                  slots.add(Integer.parseInt(bounds[0]));
                }
             }
 
-            return !values.isEmpty() ? values : null;
+            return !slots.isEmpty() ? slots : null;
          }
       }
    }
 
-   private ItemStack getTransactionItem(CreateItem.TransactionItemType transactionItemType, String itemId, boolean flag) {
+   private ItemStack getTransactionItem(CreateItem.TransactionItemType transactionItemType, String itemId, boolean forceBarrier) {
       try {
-         ItemStack itemStack = CreateItemMethodes.createItemMaterialFromString(null, flag ? "BARRIER" : ConfigManager.getConfig().getString(itemId + ".material"));
+         ItemStack itemStack = CreateItemMethodes.createItemMaterialFromString(null, forceBarrier ? "BARRIER" : ConfigManager.getConfig().getString(itemId + ".material"));
          if (itemStack.getType() == Material.AIR) {
             return null;
          } else {
@@ -1044,20 +1074,23 @@ public class CreateItem {
       return this.getTransactionItemLore(itemIds, Lang.getDefaultLocale());
    }
 
-   private List<Translatable> getTransactionItemLore(List<String> itemIds, Locale locale) {
-      return (List<Translatable>)(itemIds.isEmpty() ? new ArrayList<>() : itemIds.stream().map(element -> {
-         while (element.contains("%translations-")) {
+   private List<Translatable> getTransactionItemLore(List<String> loreLines, Locale locale) {
+      return (List<Translatable>)(loreLines.isEmpty() ? new ArrayList<>() : loreLines.stream().map(loreLine -> {
+         while (loreLine.contains("%translations-")) {
             try {
-               Lang lang = Lang.valueOf(element.split("%translations-")[1].split("%")[0].toUpperCase(Locale.ENGLISH).replace("-", "_"));
-               element = element.replace("%translations-" + lang.getKey() + "%", lang.getRaw(locale));
+               Lang lang = Lang.valueOf(loreLine.split("%translations-")[1].split("%")[0].toUpperCase(Locale.ENGLISH).replace("-", "_"));
+               loreLine = loreLine.replace("%translations-" + lang.getKey() + "%", lang.getRaw(locale));
             } catch (IllegalArgumentException exception) {
             }
          }
 
-         return SendMessage.fromConfig(element);
+         return SendMessage.fromConfig(loreLine);
       }).collect(Collectors.toList()));
    }
 
+   /**
+    * Action attached to a transaction-menu button: what it does and how many times it applies.
+    */
    public static final class TransactionItemAction {
       public static final CreateItem.TransactionItemAction NONE = new CreateItem.TransactionItemAction(CreateItem.TransactionItemActionType.NONE);
       public CreateItem.TransactionItemActionType type;
@@ -1096,6 +1129,9 @@ public class CreateItem {
       }
    }
 
+   /**
+    * Kinds of action a transaction-menu button can perform.
+    */
    public static enum TransactionItemActionType {
       REMOVE,
       ADD,
@@ -1117,6 +1153,9 @@ public class CreateItem {
       }
    }
 
+   /**
+    * How a transaction-menu slot is rendered and used by the editor.
+    */
    public static enum TransactionItemType {
       INCREASE_AMOUNT,
       DECREASE_AMOUNT,

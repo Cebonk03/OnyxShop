@@ -14,6 +14,12 @@ import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Spawner provider bridging the UltimateStacker plugin.
+ *
+ * Stack size is stored in {@code spawner_stack_size} NBT and scales the sell price.
+ * All item access happens on the server thread.
+ */
 public class UltimateStackerHook implements SpawnerProvider {
    public UltimateStackerHook() {
    }
@@ -43,10 +49,10 @@ public class UltimateStackerHook implements SpawnerProvider {
    }
 
    @Override
-   public boolean isShopSpawner(ItemStack itemStack, ItemStack itemStack2, List<String> shopIds) {
-      List tags = NBTMaps.getTags(false, "spawner_stack_size", "display::Name");
-      tags.addAll(shopIds);
-      return OnyxShop.getInstance().isSimilar(itemStack, itemStack2, tags);
+   public boolean isShopSpawner(ItemStack candidateItem, ItemStack shopSpawnerItem, List<String> ignoredTags) {
+      List tagsToIgnore = NBTMaps.getTags(false, "spawner_stack_size", "display::Name");
+      tagsToIgnore.addAll(ignoredTags);
+      return OnyxShop.getInstance().isSimilar(candidateItem, shopSpawnerItem, tagsToIgnore);
    }
 
    @Override

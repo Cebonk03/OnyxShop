@@ -17,14 +17,18 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
+/**
+ * Sends the join message and schedules player-data loading/update notices when a player connects.
+ * Listener callbacks run on the server thread.
+ */
 public class JoinEvent implements Listener {
    private final OnyxShop plugin;
    private final boolean joinMessage;
    private final Set<UUID> toLoad = new HashSet<>();
 
-   public JoinEvent(OnyxShop plugin, boolean flag) {
+   public JoinEvent(OnyxShop plugin, boolean joinMessagesEnabled) {
       this.plugin = plugin;
-      this.joinMessage = flag;
+      this.joinMessage = joinMessagesEnabled;
    }
 
    @EventHandler

@@ -45,23 +45,28 @@ import com.onyxshop.providers.ScheduleManager;
 import com.onyxshop.util.SimplePair;
 import org.bukkit.Bukkit;
 
+/**
+ * SQLite {@link Database} using a single shared JDBC connection. Methods are synchronized because
+ * the connection is not thread-safe; callers are expected to route writes through the batch queue
+ * so the server thread does not block on file I/O.
+ */
 public class SQLite implements Database {
-   private static String quote(String value) {
-      return "'" + SQLQueries.escape(value) + "'";
+   private static String quote(String rawValue) {
+      return "'" + SQLQueries.escape(rawValue) + "'";
    }
 
-   private static String quote(UUID value) {
-      return value == null ? "''" : quote(value.toString());
+   private static String quote(UUID uniqueId) {
+      return uniqueId == null ? "''" : quote(uniqueId.toString());
    }
 
-   private static String quoteList(Iterable<String> values) {
+   private static String quoteList(Iterable<String> rawValues) {
       StringBuilder builder = new StringBuilder();
-      for (String value : values) {
+      for (String rawValue : rawValues) {
          if (builder.length() > 0) {
             builder.append("','");
          }
 
-         builder.append(SQLQueries.escape(value));
+         builder.append(SQLQueries.escape(rawValue));
       }
 
       return builder.toString();
@@ -86,20 +91,20 @@ public class SQLite implements Database {
    }
 
    @Override
-   public synchronized int removeExpiredPlayerData(long value) throws SQLException {
-      HashSet<String> values = new HashSet<>();
+   public synchronized int removeExpiredPlayerData(long expiryMillis) throws SQLException {
+      HashSet<String> expiredPlayers = new HashSet<>();
       Statement statement = this.conn.createStatement();
       ResultSet resultSet = statement.executeQuery("SELECT DISTINCT uuid FROM playerstock;");
-      int value2 = 0;
-      long time = new Date().getTime() - value;
+      int retainedPlayers = 0;
+      long time = new Date().getTime() - expiryMillis;
       SendMessage.logDebugMessage("Checking " + resultSet.getFetchSize() + " player stock entries...");
 
       while (resultSet.next()) {
-         String text = resultSet.getString("uuid");
-         if (Bukkit.getOfflinePlayer(UUID.fromString(text)).getLastPlayed() < time) {
-            values.add(text);
+         String playerUuid = resultSet.getString("uuid");
+         if (Bukkit.getOfflinePlayer(UUID.fromString(playerUuid)).getLastPlayed() < time) {
+            expiredPlayers.add(playerUuid);
          } else {
-            value2++;
+            retainedPlayers++;
          }
       }
 
@@ -107,30 +112,30 @@ public class SQLite implements Database {
       SendMessage.logDebugMessage("Checking " + resultSet.getFetchSize() + " player sell limit entries...");
 
       while (resultSet.next()) {
-         String text = resultSet.getString("uuid");
-         if (Bukkit.getOfflinePlayer(UUID.fromString(text)).getLastPlayed() < time) {
-            values.add(text);
+         String playerUuid = resultSet.getString("uuid");
+         if (Bukkit.getOfflinePlayer(UUID.fromString(playerUuid)).getLastPlayed() < time) {
+            expiredPlayers.add(playerUuid);
          } else {
-            value2++;
+            retainedPlayers++;
          }
       }
 
-      SendMessage.logDebugMessage("Found recent database entries for " + value2 + " players, skipping...");
+      SendMessage.logDebugMessage("Found recent database entries for " + retainedPlayers + " players, skipping...");
       SendMessage.logDebugMessage("Deleting expired entries...");
       statement = this.conn.createStatement();
 
-      for (String playerId : values) {
+      for (String playerId : expiredPlayers) {
          statement.executeUpdate("DELETE FROM playerstock WHERE uuid = " + quote(playerId) + ";");
          statement.executeUpdate("DELETE FROM playerSellLimits WHERE uuid = " + quote(playerId) + ";");
       }
 
-      SendMessage.logDebugMessage("Deleted " + values.size() + " expired unique player entries from database, vacuuming...");
+      SendMessage.logDebugMessage("Deleted " + expiredPlayers.size() + " expired unique player entries from database, vacuuming...");
       statement = this.conn.createStatement();
       statement.execute("VACUUM");
       SendMessage.logDebugMessage("Vacuum completed");
       resultSet.close();
       statement.close();
-      return values.size();
+      return expiredPlayers.size();
    }
 
    @Override
@@ -158,31 +163,31 @@ public class SQLite implements Database {
          }
       }
 
-      HashMap<String, Map<String, Set<String>>> map2 = new HashMap<>();
+      HashMap<String, Map<String, Set<String>>> expiredBySection = new HashMap<>();
 
       for (Entry<String, Set<String>> entry : map.entrySet()) {
-         map2.computeIfAbsent(entry.getKey().split("\\.")[0], key -> new HashMap<>())
+         expiredBySection.computeIfAbsent(entry.getKey().split("\\.")[0], key -> new HashMap<>())
             .put(entry.getKey().split("\\.", 2)[1], entry.getValue());
       }
 
       SendMessage.logDebugMessage("Checking if items still exist...");
 
-      for (String key : map2.keySet()) {
+      for (String key : expiredBySection.keySet()) {
          if (ConfigManager.getShops().contains(key)) {
             List<String> itemsRaw = OnyxShop.getInstance().getConfigManager().getItemsRaw(key);
-            HashMap<String, Set<String>> map3 = new HashMap<>();
+            HashMap<String, Set<String>> expiredItems = new HashMap<>();
 
-            for (String text : map2.get(key).keySet()) {
-               if (!itemsRaw.contains(text)) {
-                  map3.put(text, map2.get(key).get(text));
+            for (String itemId : expiredBySection.get(key).keySet()) {
+               if (!itemsRaw.contains(itemId)) {
+                  expiredItems.put(itemId, expiredBySection.get(key).get(itemId));
                }
             }
 
-            map2.put(key, map3);
+            expiredBySection.put(key, expiredItems);
          }
       }
 
-      return map2;
+      return expiredBySection;
    }
 
    @Override
@@ -191,13 +196,13 @@ public class SQLite implements Database {
       Statement statement = this.conn.createStatement();
 
       for (String itemId : map.keySet()) {
-         List<String> values = new ArrayList<>();
+         List<String> configuredItemIds = new ArrayList<>();
          if (ConfigManager.getShops().contains(itemId)) {
-            values = OnyxShop.getInstance().getConfigManager().getItemsRaw(itemId);
+            configuredItemIds = OnyxShop.getInstance().getConfigManager().getItemsRaw(itemId);
          }
 
          for (Entry<String, Set<String>> entry : map.get(itemId).entrySet()) {
-            if (!values.contains(entry.getKey())) {
+            if (!configuredItemIds.contains(entry.getKey())) {
                SendMessage.logDebugMessage(
                   "Removing data for item '"
                      + itemId
@@ -208,8 +213,8 @@ public class SQLite implements Database {
                      + " tables..."
                );
 
-               for (String text : entry.getValue()) {
-                  statement.executeUpdate("DELETE FROM " + text + " WHERE item = " + quote(itemId + "." + (String)entry.getKey()) + ";");
+               for (String tableName : entry.getValue()) {
+                  statement.executeUpdate("DELETE FROM " + tableName + " WHERE item = " + quote(itemId + "." + (String)entry.getKey()) + ";");
                }
             }
          }
@@ -289,28 +294,28 @@ public class SQLite implements Database {
 
    @Override
    public synchronized Integer getDynamicStock(String itemId) {
-      int value;
+      int stock;
       try {
          Statement statement = this.conn.createStatement();
          ResultSet resultSet = statement.executeQuery("SELECT stock FROM dynamicStock WHERE item = " + quote(itemId) + ";");
-         value = resultSet.getInt("stock");
+         stock = resultSet.getInt("stock");
          resultSet.close();
          statement.close();
       } catch (SQLException exception) {
          return null;
       }
 
-      return value;
+      return stock;
    }
 
    @Override
-   public synchronized Map<String, Integer> getDynamicStocks(Collection<String> values) throws SQLException {
+   public synchronized Map<String, Integer> getDynamicStocks(Collection<String> itemIds) throws SQLException {
       HashMap map = new HashMap();
-      if (values.isEmpty()) {
+      if (itemIds.isEmpty()) {
          return map;
       } else {
          Statement statement = this.conn.createStatement();
-         ResultSet resultSet = statement.executeQuery("SELECT item,stock FROM dynamicStock WHERE item IN ('" + String.join("','", values) + "');");
+         ResultSet resultSet = statement.executeQuery("SELECT item,stock FROM dynamicStock WHERE item IN ('" + String.join("','", itemIds) + "');");
 
          while (resultSet.next()) {
             map.put(resultSet.getString("item"), resultSet.getInt("stock"));
@@ -338,10 +343,10 @@ public class SQLite implements Database {
    }
 
    @Override
-   public synchronized void setDynamicMaxStock(String itemId, int value) {
+   public synchronized void setDynamicMaxStock(String itemId, int maxStock) {
       try {
          Statement statement = this.conn.createStatement();
-         statement.executeUpdate("REPLACE INTO maxStocks VALUES(" + quote(itemId) + "," + value + ");");
+         statement.executeUpdate("REPLACE INTO maxStocks VALUES(" + quote(itemId) + "," + maxStock + ");");
          statement.close();
       } catch (SQLException exception) {
          exception.printStackTrace();
@@ -363,8 +368,8 @@ public class SQLite implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -380,10 +385,10 @@ public class SQLite implements Database {
    }
 
    @Override
-   public synchronized void setDynamicStock(String itemId, int value) {
+   public synchronized void setDynamicStock(String itemId, int stock) {
       try {
          Statement statement = this.conn.createStatement();
-         statement.executeUpdate("REPLACE INTO dynamicStock VALUES(" + quote(itemId) + "," + value + ");");
+         statement.executeUpdate("REPLACE INTO dynamicStock VALUES(" + quote(itemId) + "," + stock + ");");
          statement.close();
       } catch (SQLException exception) {
          exception.printStackTrace();
@@ -405,10 +410,10 @@ public class SQLite implements Database {
    }
 
    @Override
-   public synchronized void setOriginalStock(String itemId, int value) {
+   public synchronized void setOriginalStock(String itemId, int stock) {
       try {
          Statement statement = this.conn.createStatement();
-         statement.executeUpdate("REPLACE INTO original_stocks VALUES(" + quote(itemId) + "," + value + ");");
+         statement.executeUpdate("REPLACE INTO original_stocks VALUES(" + quote(itemId) + "," + stock + ");");
          statement.close();
       } catch (SQLException exception) {
          exception.printStackTrace();
@@ -549,10 +554,10 @@ public class SQLite implements Database {
       HashMap<String, Map<String, SimplePair<Integer, Long>>> map = new HashMap<>();
 
       while (resultSet.next()) {
-         String text = resultSet.getString("item");
-         Map<String, SimplePair<Integer, Long>> orDefault = map.getOrDefault(text, new HashMap<>());
+         String itemId = resultSet.getString("item");
+         Map<String, SimplePair<Integer, Long>> orDefault = map.getOrDefault(itemId, new HashMap<>());
          orDefault.put(resultSet.getString("uuid"), new SimplePair<>(resultSet.getInt("amount"), resultSet.getLong("restock")));
-         map.put(text, orDefault);
+         map.put(itemId, orDefault);
       }
 
       resultSet.close();
@@ -595,19 +600,19 @@ public class SQLite implements Database {
    }
 
    @Override
-   public synchronized void executeBatch(SQLBatch.Type type, Set<Query> values) throws SQLException {
-      for (Query query : values) {
+   public synchronized void executeBatch(SQLBatch.Type type, Set<Query> queries) throws SQLException {
+      for (Query query : queries) {
          try (PreparedStatement statement = prepare(this.conn, query.format(this.getTable(type, query)), query.getValues())) {
             statement.executeUpdate();
          }
       }
    }
 
-   private static PreparedStatement prepare(Connection connection, String sql, List<Object> values) throws SQLException {
+   private static PreparedStatement prepare(Connection connection, String sql, List<Object> parameters) throws SQLException {
       PreparedStatement statement = connection.prepareStatement(sql);
 
-      for (int index = 0; index < values.size(); index++) {
-         statement.setObject(index + 1, values.get(index));
+      for (int index = 0; index < parameters.size(); index++) {
+         statement.setObject(index + 1, parameters.get(index));
       }
 
       return statement;
@@ -631,7 +636,7 @@ public class SQLite implements Database {
 
    @Override
    public List<TransactionEntry> loadTransactions(long from, long to) throws SQLException {
-      ArrayList<TransactionEntry> values = new ArrayList<>();
+      ArrayList<TransactionEntry> transactions = new ArrayList<>();
 
       try (PreparedStatement statement = this.conn.prepareStatement(
          "SELECT date,uuid,data,amount,action,type,method FROM transaction_log WHERE date >= ? AND date <= ? ORDER BY date DESC;"
@@ -641,7 +646,7 @@ public class SQLite implements Database {
 
          try (ResultSet resultSet = statement.executeQuery()) {
             while (resultSet.next()) {
-               values.add(
+               transactions.add(
                   new TransactionEntry(
                      resultSet.getLong(1),
                      resultSet.getString(2),
@@ -656,7 +661,7 @@ public class SQLite implements Database {
          }
       }
 
-      return values;
+      return transactions;
    }
 
    @Override
@@ -725,8 +730,8 @@ public class SQLite implements Database {
             if (resultSet != null) {
                try {
                   resultSet.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -740,8 +745,8 @@ public class SQLite implements Database {
          if (statement != null) {
             try {
                statement.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -767,8 +772,8 @@ public class SQLite implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -789,8 +794,8 @@ public class SQLite implements Database {
             if (statement != null) {
                try {
                   statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
             }
 
@@ -927,17 +932,17 @@ public class SQLite implements Database {
       HashMap<String, Map<UUID, Long>> map = new HashMap<>();
 
       while (resultSet.next()) {
-         Statement statement2 = this.conn.createStatement();
-         ResultSet resultSet2 = statement2.executeQuery("SELECT item,uuid,restock FROM playerstock WHERE restock IS NOT NULL AND item = '" + resultSet.getString("item") + "';");
-         HashMap<UUID, Long> map2 = new HashMap<>();
+         Statement stockStatement = this.conn.createStatement();
+         ResultSet stockResults = stockStatement.executeQuery("SELECT item,uuid,restock FROM playerstock WHERE restock IS NOT NULL AND item = '" + resultSet.getString("item") + "';");
+         HashMap<UUID, Long> playerStocks = new HashMap<>();
 
-         while (resultSet2.next()) {
-            map2.put(UUID.fromString(resultSet2.getString("uuid")), resultSet2.getLong("restock"));
+         while (stockResults.next()) {
+            playerStocks.put(UUID.fromString(stockResults.getString("uuid")), stockResults.getLong("restock"));
          }
 
-         resultSet2.close();
-         statement2.close();
-         map.put(resultSet.getString("item"), map2);
+         stockResults.close();
+         stockStatement.close();
+         map.put(resultSet.getString("item"), playerStocks);
       }
 
       resultSet.close();
@@ -952,8 +957,8 @@ public class SQLite implements Database {
       HashMap map = new HashMap();
 
       while (resultSet.next()) {
-         String text = resultSet.getString("uuid");
-         map.put(text, resultSet.getInt("amount"));
+         String playerUuid = resultSet.getString("uuid");
+         map.put(playerUuid, resultSet.getInt("amount"));
       }
 
       resultSet.close();
@@ -978,10 +983,10 @@ public class SQLite implements Database {
    }
 
    @Override
-   public synchronized int getOriginalLimit(String text) {
+   public synchronized int getOriginalLimit(String itemId) {
       try {
          Statement statement = this.conn.createStatement();
-         ResultSet resultSet = statement.executeQuery("SELECT * FROM original_limits WHERE item = " + quote(text) + ";");
+         ResultSet resultSet = statement.executeQuery("SELECT * FROM original_limits WHERE item = " + quote(itemId) + ";");
          int limit = resultSet.getInt("amount");
          resultSet.close();
          statement.close();
@@ -992,10 +997,10 @@ public class SQLite implements Database {
    }
 
    @Override
-   public synchronized void setOriginalLimit(String text, int limit) {
+   public synchronized void setOriginalLimit(String itemId, int limit) {
       try {
          Statement statement = this.conn.createStatement();
-         statement.executeUpdate("REPLACE INTO original_limits VALUES(" + quote(text) + "," + limit + ");");
+         statement.executeUpdate("REPLACE INTO original_limits VALUES(" + quote(itemId) + "," + limit + ");");
          statement.close();
       } catch (SQLException exception) {
          exception.printStackTrace();
@@ -1003,10 +1008,10 @@ public class SQLite implements Database {
    }
 
    @Override
-   public synchronized void setSellLimit(String text, int limit) {
+   public synchronized void setSellLimit(String itemId, int limit) {
       try {
          Statement statement = this.conn.createStatement();
-         statement.executeUpdate("REPLACE INTO sellLimits(item, amount) VALUES(" + quote(text) + ", '" + limit + "');");
+         statement.executeUpdate("REPLACE INTO sellLimits(item, amount) VALUES(" + quote(itemId) + ", '" + limit + "');");
          statement.close();
       } catch (SQLException exception) {
          exception.printStackTrace();
@@ -1036,9 +1041,9 @@ public class SQLite implements Database {
    }
 
    @Override
-   public synchronized Integer getSellLimit(String text) throws SQLException {
+   public synchronized Integer getSellLimit(String itemId) throws SQLException {
       Statement statement = this.conn.createStatement();
-      ResultSet resultSet = statement.executeQuery("SELECT amount FROM sellLimits WHERE item = " + quote(text) + ";");
+      ResultSet resultSet = statement.executeQuery("SELECT amount FROM sellLimits WHERE item = " + quote(itemId) + ";");
       if (!resultSet.next()) {
          resultSet.close();
          statement.close();
@@ -1052,13 +1057,13 @@ public class SQLite implements Database {
    }
 
    @Override
-   public synchronized Map<String, Integer> getSellLimits(Collection<String> values) throws SQLException {
+   public synchronized Map<String, Integer> getSellLimits(Collection<String> itemIds) throws SQLException {
       HashMap map = new HashMap();
-      if (values.isEmpty()) {
+      if (itemIds.isEmpty()) {
          return map;
       } else {
          Statement statement = this.conn.createStatement();
-         ResultSet resultSet = statement.executeQuery("SELECT item,amount FROM sellLimits WHERE item IN ('" + String.join("','", values) + "');");
+         ResultSet resultSet = statement.executeQuery("SELECT item,amount FROM sellLimits WHERE item IN ('" + String.join("','", itemIds) + "');");
 
          while (resultSet.next()) {
             map.put(resultSet.getString("item"), resultSet.getInt("amount"));
@@ -1101,10 +1106,10 @@ public class SQLite implements Database {
    }
 
    @Override
-   public synchronized void setPlayerSellLimit(UUID playerId, String text, Integer limit) {
+   public synchronized void setPlayerSellLimit(UUID playerId, String itemId, Integer limit) {
       try {
          Statement statement = this.conn.createStatement();
-         statement.executeUpdate("REPLACE INTO playerSellLimits(item,uuid,amount) VALUES(" + quote(text) + ", " + quote(playerId) + ", " + limit + ");");
+         statement.executeUpdate("REPLACE INTO playerSellLimits(item,uuid,amount) VALUES(" + quote(itemId) + ", " + quote(playerId) + ", " + limit + ");");
          statement.close();
       } catch (SQLException exception) {
          exception.printStackTrace();
@@ -1153,9 +1158,9 @@ public class SQLite implements Database {
    }
 
    @Override
-   public synchronized Integer getPlayerSellLimit(UUID playerId, String text) throws SQLException {
+   public synchronized Integer getPlayerSellLimit(UUID playerId, String itemId) throws SQLException {
       Statement statement = this.conn.createStatement();
-      ResultSet resultSet = statement.executeQuery("SELECT amount FROM playerSellLimits WHERE item = " + quote(text) + " AND uuid = " + quote(playerId) + ";");
+      ResultSet resultSet = statement.executeQuery("SELECT amount FROM playerSellLimits WHERE item = " + quote(itemId) + " AND uuid = " + quote(playerId) + ";");
       if (!resultSet.next()) {
          resultSet.close();
          statement.close();
@@ -1196,18 +1201,18 @@ public class SQLite implements Database {
       HashMap itemPaths = new HashMap();
 
       while (resultSet.next()) {
-         Statement statement2 = this.conn.createStatement();
-         ResultSet resultSet2 = statement2.executeQuery(
+         Statement stockStatement = this.conn.createStatement();
+         ResultSet stockResults = stockStatement.executeQuery(
             "SELECT item,uuid,restock FROM playerSellLimits WHERE restock IS NOT NULL AND item = '" + resultSet.getString("item") + "';"
          );
          HashMap map = new HashMap();
 
-         while (resultSet2.next()) {
-            map.put(UUID.fromString(resultSet2.getString("uuid")), resultSet2.getLong("restock"));
+         while (stockResults.next()) {
+            map.put(UUID.fromString(stockResults.getString("uuid")), stockResults.getLong("restock"));
          }
 
-         resultSet2.close();
-         statement2.close();
+         stockResults.close();
+         stockStatement.close();
          itemPaths.put(resultSet.getString("item"), map);
       }
 
@@ -1223,8 +1228,8 @@ public class SQLite implements Database {
       HashMap map = new HashMap();
 
       while (resultSet.next()) {
-         String text = resultSet.getString("uuid");
-         map.put(text, resultSet.getInt("amount"));
+         String playerUuid = resultSet.getString("uuid");
+         map.put(playerUuid, resultSet.getInt("amount"));
       }
 
       resultSet.close();
@@ -1330,9 +1335,9 @@ public class SQLite implements Database {
       return map;
    }
 
-   private synchronized void setGlobalLimit(String text, SimplePair<Integer, Long> simplePair) throws SQLException {
+   private synchronized void setGlobalLimit(String itemId, SimplePair<Integer, Long> simplePair) throws SQLException {
       Statement statement = this.conn.createStatement();
-      statement.executeUpdate("REPLACE INTO sellLimits VALUES(" + quote(text) + ", " + simplePair.key + ", " + simplePair.value + ");");
+      statement.executeUpdate("REPLACE INTO sellLimits VALUES(" + quote(itemId) + ", " + simplePair.key + ", " + simplePair.value + ");");
       statement.close();
    }
 
@@ -1342,10 +1347,10 @@ public class SQLite implements Database {
       HashMap<String, Map<String, SimplePair<Integer, Long>>> map = new HashMap<>();
 
       while (resultSet.next()) {
-         String text = resultSet.getString("item");
-         Map<String, SimplePair<Integer, Long>> orDefault = map.getOrDefault(text, new HashMap<>());
+         String itemId = resultSet.getString("item");
+         Map<String, SimplePair<Integer, Long>> orDefault = map.getOrDefault(itemId, new HashMap<>());
          orDefault.put(resultSet.getString("uuid"), new SimplePair<>(resultSet.getInt("amount"), resultSet.getLong("restock")));
-         map.put(text, orDefault);
+         map.put(itemId, orDefault);
       }
 
       resultSet.close();
@@ -1374,7 +1379,7 @@ public class SQLite implements Database {
    }
 
    @Override
-   public synchronized void setRotatingShopItems(String shopId, List<String> values, long value) {
+   public synchronized void setRotatingShopItems(String shopId, List<String> rotatingItemIds, long nextRotation) {
    }
 
    @Override

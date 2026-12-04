@@ -11,6 +11,12 @@ import com.onyxshop.util.scheduler.ScheduledTask;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.spigotmc.SpigotConfig;
 
+/**
+ * Periodically refreshes the in-memory stock/limit/price display caches off the main thread.
+ * The interval comes from the database display-cache setting; when it is invalid or disabled no
+ * task is scheduled and {@code plugin.displayCache} is cleared so providers stop reading stale
+ * snapshots.
+ */
 public class DisplayCacheProvider {
    private final OnyxShop plugin;
    private ScheduledTask task;
@@ -43,9 +49,9 @@ public class DisplayCacheProvider {
 
    private ScheduledTask setupTask() {
       try {
-         String text = ConfigManager.getConfig()
+         String cacheIntervalSpec = ConfigManager.getConfig()
             .getString((this.plugin.getProviderManager().getDatabase() instanceof PostgreSQL ? "postgresql" : "mysql") + ".display-cache", "AUTO");
-         long time = text.equals("AUTO") ? this.getBestInterval() : TimeUtils.getTime(text) / 1000L * 20L;
+         long time = cacheIntervalSpec.equals("AUTO") ? this.getBestInterval() : TimeUtils.getTime(cacheIntervalSpec) / 1000L * 20L;
          SendMessage.infoMessage("Successfully enabled database display cache with interval of " + TimeUtils.getReadableTime(time * 50L));
          return this.plugin.runTaskAsyncTimer(this::loadDisplayCache, 300L, time);
       } catch (ParseException exception) {
@@ -56,12 +62,12 @@ public class DisplayCacheProvider {
    }
 
    private long getBestInterval() {
-      long value = 72000L;
+      long intervalTicks = 72000L;
       if (this.isBehindNetwork()) {
-         value = 1200L;
+         intervalTicks = 1200L;
       }
 
-      return value;
+      return intervalTicks;
    }
 
    private boolean isBehindNetwork() {

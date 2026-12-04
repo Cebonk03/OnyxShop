@@ -2,6 +2,9 @@ package com.onyxshop.providers.priceModifiers.seasons;
 
 import java.util.Locale;
 
+/**
+ * Supported seasons; {@code DISABLED} turns seasonal pricing off.
+ */
 public enum SeasonType {
    SPRING,
    FALL,

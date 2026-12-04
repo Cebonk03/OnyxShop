@@ -129,6 +129,13 @@ import org.bukkit.permissions.PermissionDefault;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 
+/**
+ * Plugin bootstrap and global service locator: enabling loads configuration and item data, wires
+ * the economy/item providers and registers commands and listeners, while the getters expose those
+ * shared services to menus, commands and the public API. It also provides a scheduler facade that
+ * delegates to the Folia scheduler when present and to the Bukkit scheduler otherwise, so callers
+ * must keep the returned tasks and avoid blocking work.
+ */
 public final class OnyxShop extends JavaPlugin {
    public final int version = ServerInfo.getVersion().getVersion();
    public final boolean spigot = this.isSpigotServer();
@@ -295,9 +302,9 @@ public final class OnyxShop extends JavaPlugin {
       }
 
       if (this.checkForGson()) {
-         int id = ConfigManager.getConfig().getInt("metrics.bstats-id", 0);
-         if (id > 0) {
-            new Metrics(this, (short)id);
+         int bstatsId = ConfigManager.getConfig().getInt("metrics.bstats-id", 0);
+         if (bstatsId > 0) {
+            new Metrics(this, (short)bstatsId);
          }
       }
 
@@ -371,13 +378,13 @@ public final class OnyxShop extends JavaPlugin {
       return section == null ? null : section.getDisplayItem(itemId);
    }
 
-   public DisplayItem getDisplayItem(String itemId, String text) {
+   public DisplayItem getDisplayItem(String itemId, String itemIndex) {
       ShopSection section = this.sections.get(itemId);
-      return section == null ? null : section.getDisplayItem(itemId + "." + text);
+      return section == null ? null : section.getDisplayItem(itemId + "." + itemIndex);
    }
 
-   public void resetDynamicPricing(Object value) {
-      this.providerManager.resetDynamicPricing(value);
+   public void resetDynamicPricing(Object sender) {
+      this.providerManager.resetDynamicPricing(sender);
    }
 
    public TransactionLog getTransactionLog() {
@@ -416,8 +423,8 @@ public final class OnyxShop extends JavaPlugin {
       return this.sectionItems;
    }
 
-   public void setSectionItems(Map<String, SectionItem> map) {
-      this.sectionItems = map;
+   public void setSectionItems(Map<String, SectionItem> sectionItems) {
+      this.sectionItems = sectionItems;
    }
 
    public SectionItem getSectionItem(String sectionId) {
@@ -461,8 +468,8 @@ public final class OnyxShop extends JavaPlugin {
       return this.supportedItems;
    }
 
-   public void addSpawnerName(EntityType entityType, Translatable text) {
-      this.spawnerNames.put(entityType, text);
+   public void addSpawnerName(EntityType entityType, Translatable displayName) {
+      this.spawnerNames.put(entityType, displayName);
    }
 
    public Translatable getSpawnerName(EntityType entityType) {
@@ -543,44 +550,44 @@ public final class OnyxShop extends JavaPlugin {
       }
    }
 
-   public HashMap<String, Double> getDiscounts(String text) {
-      return this.discounts.get(text);
+   public HashMap<String, Double> getDiscounts(String sectionId) {
+      return this.discounts.get(sectionId);
    }
 
-   public void setDiscounts(HashMap<String, HashMap<String, Double>> map) {
+   public void setDiscounts(HashMap<String, HashMap<String, Double>> discountsBySection) {
       if (!this.discounts.isEmpty()) {
          this.discounts.clear();
       }
 
-      this.discounts.putAll(map);
+      this.discounts.putAll(discountsBySection);
    }
 
-   public boolean hasDiscount(String text) {
-      return this.discounts.containsKey(text);
+   public boolean hasDiscount(String sectionId) {
+      return this.discounts.containsKey(sectionId);
    }
 
-   public HashMap<String, Double> getMultipliers(String text) {
-      return this.sellMultipliers.get(text);
+   public HashMap<String, Double> getMultipliers(String sectionId) {
+      return this.sellMultipliers.get(sectionId);
    }
 
-   public boolean hasMultiplier(String text) {
-      return this.sellMultipliers.containsKey(text);
+   public boolean hasMultiplier(String sectionId) {
+      return this.sellMultipliers.containsKey(sectionId);
    }
 
-   public void setSellMultipliers(HashMap<String, HashMap<String, Double>> map) {
+   public void setSellMultipliers(HashMap<String, HashMap<String, Double>> multipliersBySection) {
       if (!this.sellMultipliers.isEmpty()) {
          this.sellMultipliers.clear();
       }
 
-      this.sellMultipliers.putAll(map);
+      this.sellMultipliers.putAll(multipliersBySection);
    }
 
    public Map<String, Translatable> getSectionTitles() {
       return this.sectionTitles;
    }
 
-   public void setSectionTitles(HashMap<String, Translatable> map) {
-      this.sectionTitles = map;
+   public void setSectionTitles(HashMap<String, Translatable> sectionTitles) {
+      this.sectionTitles = sectionTitles;
    }
 
    public Translatable getSectionTitle(String sectionId) {
@@ -591,8 +598,8 @@ public final class OnyxShop extends JavaPlugin {
       return this.bedrockSectionTitles;
    }
 
-   public void setBedrockSectionTitles(HashMap<String, Translatable> map) {
-      this.bedrockSectionTitles = map;
+   public void setBedrockSectionTitles(HashMap<String, Translatable> bedrockSectionTitles) {
+      this.bedrockSectionTitles = bedrockSectionTitles;
    }
 
    public Translatable getBedrockSectionTitle(String sectionId) {
@@ -706,38 +713,38 @@ public final class OnyxShop extends JavaPlugin {
       }
    }
 
-   private void registerPermission(String permission, String text) {
-      org.bukkit.permissions.Permission permission2 = new org.bukkit.permissions.Permission(
-         "OnyxShop." + permission + ".all", text, PermissionDefault.TRUE, this.getChildren(permission)
+   private void registerPermission(String permission, String description) {
+      org.bukkit.permissions.Permission registeredPermission = new org.bukkit.permissions.Permission(
+         "OnyxShop." + permission + ".all", description, PermissionDefault.TRUE, this.getChildren(permission)
       );
-      this.getServer().getPluginManager().addPermission(permission2);
+      this.getServer().getPluginManager().addPermission(registeredPermission);
    }
 
-   private Map<String, Boolean> getChildren(String text) {
-      HashMap map = new HashMap();
+   private Map<String, Boolean> getChildren(String permissionGroup) {
+      HashMap children = new HashMap();
 
       for (ShopSection section : this.sections.values()) {
-         map.put("OnyxShop." + text + "." + section.getSection().toLowerCase(Locale.ENGLISH), true);
+         children.put("OnyxShop." + permissionGroup + "." + section.getSection().toLowerCase(Locale.ENGLISH), true);
       }
 
-      return map;
+      return children;
    }
 
    private void registerItemPermissions(ShopSection section) {
       for (ShopItem shopItem : section.getShopItems()) {
          try {
             if (shopItem.getPermission() != null && !shopItem.getPermission().isEmpty()) {
-               HashMap itemIds = new HashMap();
+               HashMap childPermissions = new HashMap();
 
-               for (String text : new String[]{"sellall", "sellallitem", "sellallhand", "sellgui"}) {
-                  itemIds.put("OnyxShop." + text + "." + section.getSection().toLowerCase(Locale.ENGLISH) + ".item." + shopItem.getPermission(), true);
+               for (String commandName : new String[]{"sellall", "sellallitem", "sellallhand", "sellgui"}) {
+                  childPermissions.put("OnyxShop." + commandName + "." + section.getSection().toLowerCase(Locale.ENGLISH) + ".item." + shopItem.getPermission(), true);
                }
 
                this.getServer()
                   .getPluginManager()
                   .addPermission(
                      new org.bukkit.permissions.Permission(
-                        "OnyxShop.shop." + section.getSection().toLowerCase(Locale.ENGLISH) + ".item." + shopItem.getPermission(), PermissionDefault.FALSE, itemIds
+                        "OnyxShop.shop." + section.getSection().toLowerCase(Locale.ENGLISH) + ".item." + shopItem.getPermission(), PermissionDefault.FALSE, childPermissions
                      )
                   );
             }
@@ -796,27 +803,27 @@ public final class OnyxShop extends JavaPlugin {
          }
 
          if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.sellall", true)) {
-            List<String> values = ConfigManager.badYaml != null ? new ArrayList<>() : ConfigManager.getConfig().getStringList("sellall-commands");
-            if (values.isEmpty()) {
-               values.add("sellall");
+            List<String> sellallCommands = ConfigManager.badYaml != null ? new ArrayList<>() : ConfigManager.getConfig().getStringList("sellall-commands");
+            if (sellallCommands.isEmpty()) {
+               sellallCommands.add("sellall");
             }
 
             if (ConfigManager.badYaml == null && Bukkit.getPluginManager().isPluginEnabled("Essentials")) {
                this.overrideSellCommand(ConfigManager.getConfig().getBoolean("override-sell-command", true));
             }
 
-            Sellall sellall = new Sellall(this, (List<String>)values, this.getDisabledWorlds("sellall"));
+            Sellall sellall = new Sellall(this, (List<String>)sellallCommands, this.getDisabledWorlds("sellall"));
             this.commandMap.register("onyxshop", sellall);
             this.registeredCommands.add(sellall);
          }
 
          if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.sellgui", true)) {
-            List<String> values = ConfigManager.badYaml != null ? new ArrayList<>() : ConfigManager.getConfig().getStringList("sellgui-commands");
-            if (values.isEmpty()) {
-               values.add("sellgui");
+            List<String> sellguiCommands = ConfigManager.badYaml != null ? new ArrayList<>() : ConfigManager.getConfig().getStringList("sellgui-commands");
+            if (sellguiCommands.isEmpty()) {
+               sellguiCommands.add("sellgui");
             }
 
-            SellGUI sellGUI = new SellGUI(this, (List<String>)values, this.getDisabledWorlds("sellgui"));
+            SellGUI sellGUI = new SellGUI(this, (List<String>)sellguiCommands, this.getDisabledWorlds("sellgui"));
             this.commandMap.register("onyxshop", sellGUI);
             this.registeredCommands.add(sellGUI);
          }
@@ -840,9 +847,9 @@ public final class OnyxShop extends JavaPlugin {
       }
    }
 
-   private List<String> getDisabledWorlds(String text) {
+   private List<String> getDisabledWorlds(String commandName) {
       return (List<String>)(ConfigManager.badYaml == null && ConfigManager.getConfig().getBoolean("enable-disabled-worlds", false)
-         ? ConfigManager.getConfig().getStringList("disabled-worlds-per-command." + text)
+         ? ConfigManager.getConfig().getStringList("disabled-worlds-per-command." + commandName)
          : new ArrayList<>());
    }
 
@@ -872,11 +879,11 @@ public final class OnyxShop extends JavaPlugin {
    }
 
    public String initLore(String lore) {
-      ItemStack itemStack = new ItemStack(Material.BARRIER);
-      ItemMeta itemMeta = itemStack.getItemMeta();
-      itemMeta.setLore(Collections.singletonList(lore));
-      itemStack.setItemMeta(itemMeta);
-      return this.versionHandler.getLoreAsNBT(itemStack);
+      ItemStack barrierStack = new ItemStack(Material.BARRIER);
+      ItemMeta barrierMeta = barrierStack.getItemMeta();
+      barrierMeta.setLore(Collections.singletonList(lore));
+      barrierStack.setItemMeta(barrierMeta);
+      return this.versionHandler.getLoreAsNBT(barrierStack);
    }
 
    public YamlConfiguration loadConfiguration(File file) throws ConfigLoadException {
@@ -909,17 +916,17 @@ public final class OnyxShop extends JavaPlugin {
       return null;
    }
 
-   public YamlConfiguration loadConfiguration(File file, String text) {
-      return this.loadConfiguration(file, text, false);
+   public YamlConfiguration loadConfiguration(File file, String fileName) {
+      return this.loadConfiguration(file, fileName, false);
    }
 
-   public YamlConfiguration loadConfiguration(File file, String text, boolean flag) {
-      Validate.notNull(file, "Cannot load " + text + " config file.");
+   public YamlConfiguration loadConfiguration(File file, String fileName, boolean silent) {
+      Validate.notNull(file, "Cannot load " + fileName + " config file.");
       YamlConfiguration config = new YamlConfiguration();
 
       try {
          config.load(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8));
-         if (!flag && ConfigManager.badYaml != null && ConfigManager.badYaml.equals(text)) {
+         if (!silent && ConfigManager.badYaml != null && ConfigManager.badYaml.equals(fileName)) {
             ConfigManager.badYaml = null;
          }
 
@@ -928,34 +935,34 @@ public final class OnyxShop extends JavaPlugin {
       } catch (IOException exception) {
          exception.printStackTrace();
       } catch (InvalidConfigurationException exception) {
-         if (!flag) {
+         if (!silent) {
             SendMessage.errorMessage(
                "Cannot read "
-                  + text
+                  + fileName
                   + " config because it is mis-configured, use a online Yaml parser with the error underneath here to find out the cause of the problem and to solve it."
             );
             exception.printStackTrace();
          }
       }
 
-      if (!flag) {
-         ConfigManager.badYaml = text;
+      if (!silent) {
+         ConfigManager.badYaml = fileName;
       }
 
       return null;
    }
 
-   public YamlConfiguration loadConfiguration(BufferedReader bufferedReader, String text) {
-      return this.loadConfiguration(bufferedReader, text, false);
+   public YamlConfiguration loadConfiguration(BufferedReader bufferedReader, String fileName) {
+      return this.loadConfiguration(bufferedReader, fileName, false);
    }
 
-   public YamlConfiguration loadConfiguration(BufferedReader bufferedReader, String text, boolean flag) {
-      Validate.notNull(bufferedReader, "Cannot load " + text + " config file.");
+   public YamlConfiguration loadConfiguration(BufferedReader bufferedReader, String fileName, boolean silent) {
+      Validate.notNull(bufferedReader, "Cannot load " + fileName + " config file.");
       YamlConfiguration config = new YamlConfiguration();
 
       try {
          config.load(bufferedReader);
-         if (!flag && ConfigManager.badYaml != null && ConfigManager.badYaml.equals(text)) {
+         if (!silent && ConfigManager.badYaml != null && ConfigManager.badYaml.equals(fileName)) {
             ConfigManager.badYaml = null;
          }
 
@@ -964,25 +971,25 @@ public final class OnyxShop extends JavaPlugin {
       } catch (IOException exception) {
          exception.printStackTrace();
       } catch (InvalidConfigurationException exception) {
-         if (!flag) {
+         if (!silent) {
             SendMessage.errorMessage(
                "Cannot read "
-                  + text
+                  + fileName
                   + " config because it is mis-configured, use a online Yaml parser with the error underneath here to find out the cause of the problem and to solve it."
             );
             exception.printStackTrace();
          }
       }
 
-      if (!flag) {
-         ConfigManager.badYaml = text;
+      if (!silent) {
+         ConfigManager.badYaml = fileName;
       }
 
       return null;
    }
 
-   public void createConfigBackup(String text) {
-      SendMessage.infoMessage(Lang.CREATING_BACKUP.get().replace("%fileName%", text));
+   public void createConfigBackup(String fileName) {
+      SendMessage.infoMessage(Lang.CREATING_BACKUP.get().replace("%fileName%", fileName));
       DateTimeFormatter dateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm-ss");
       LocalDateTime localDateTime = LocalDateTime.now();
       Path path = Paths.get(getInstance().getDataFolder() + "/backups/");
@@ -995,12 +1002,12 @@ public final class OnyxShop extends JavaPlugin {
          }
       }
 
-      File file = new File(getInstance().getDataFolder(), text);
+      File file = new File(getInstance().getDataFolder(), fileName);
 
       try {
          try {
             Files.copy(
-               file.toPath(), Paths.get(getInstance().getDataFolder() + "/backups/", text.substring(0, text.indexOf(".")) + " " + dateTimeFormatter.format(localDateTime) + ".yml")
+               file.toPath(), Paths.get(getInstance().getDataFolder() + "/backups/", fileName.substring(0, fileName.indexOf(".")) + " " + dateTimeFormatter.format(localDateTime) + ".yml")
             );
          } catch (FileAlreadyExistsException exception) {
          }
@@ -1009,8 +1016,8 @@ public final class OnyxShop extends JavaPlugin {
       }
    }
 
-   public void createFileBackup(String text) {
-      SendMessage.logDebugMessage(Lang.CREATING_BACKUP.get().replace("%fileName%", text));
+   public void createFileBackup(String fileName) {
+      SendMessage.logDebugMessage(Lang.CREATING_BACKUP.get().replace("%fileName%", fileName));
       DateTimeFormatter dateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm-ss");
       LocalDateTime localDateTime = LocalDateTime.now();
       Path path = Paths.get(getInstance().getDataFolder() + "/backups/");
@@ -1023,13 +1030,13 @@ public final class OnyxShop extends JavaPlugin {
          }
       }
 
-      File file = new File(getInstance().getDataFolder(), text);
+      File file = new File(getInstance().getDataFolder(), fileName);
 
       try {
          try {
             Files.copy(
                file.toPath(),
-               Paths.get(getInstance().getDataFolder() + "/backups/", text.split("\\.")[0] + " " + dateTimeFormatter.format(localDateTime) + "." + text.split("\\.")[1])
+               Paths.get(getInstance().getDataFolder() + "/backups/", fileName.split("\\.")[0] + " " + dateTimeFormatter.format(localDateTime) + "." + fileName.split("\\.")[1])
             );
          } catch (FileAlreadyExistsException exception) {
          }
@@ -1062,24 +1069,24 @@ public final class OnyxShop extends JavaPlugin {
       return this.scheduler.runTaskFor(this, task, player);
    }
 
-   public ScheduledTask runTaskLater(Runnable task, long value) {
-      return this.scheduler.runTaskLater(this, task, value);
+   public ScheduledTask runTaskLater(Runnable task, long delayTicks) {
+      return this.scheduler.runTaskLater(this, task, delayTicks);
    }
 
-   public ScheduledTask runTaskLaterFor(Runnable task, Player player, long value) {
-      return this.scheduler.runTaskLaterFor(this, task, player, value);
+   public ScheduledTask runTaskLaterFor(Runnable task, Player player, long delayTicks) {
+      return this.scheduler.runTaskLaterFor(this, task, player, delayTicks);
    }
 
-   public ScheduledTask runTaskTimer(Runnable task, long time, long value) {
-      return this.scheduler.runTaskTimer(this, task, time, value);
+   public ScheduledTask runTaskTimer(Runnable task, long delayTicks, long periodTicks) {
+      return this.scheduler.runTaskTimer(this, task, delayTicks, periodTicks);
    }
 
-   public ScheduledTask runTaskAsyncTimer(Runnable task, long time, long value) {
-      return this.scheduler.runTaskAsyncTimer(this, task, time, value);
+   public ScheduledTask runTaskAsyncTimer(Runnable task, long delayTicks, long periodTicks) {
+      return this.scheduler.runTaskAsyncTimer(this, task, delayTicks, periodTicks);
    }
 
-   public ScheduledTask runTaskLaterAsync(Runnable task, long value) {
-      return this.scheduler.runTaskLaterAsync(this, task, value);
+   public ScheduledTask runTaskLaterAsync(Runnable task, long delayTicks) {
+      return this.scheduler.runTaskLaterAsync(this, task, delayTicks);
    }
 
    public ScheduledTask runTaskAsync(Runnable task) {
@@ -1090,33 +1097,41 @@ public final class OnyxShop extends JavaPlugin {
       this.scheduler.runKillableTask(task);
    }
 
-   public ScheduledTask runKillableTaskLater(Runnable task, long value) {
-      return this.scheduler.runKillableTaskLater(task, value);
+   public ScheduledTask runKillableTaskLater(Runnable task, long delayTicks) {
+      return this.scheduler.runKillableTaskLater(task, delayTicks);
    }
 
-   public ScheduledTask runKillableTaskTimer(Runnable task, long time, long value) {
-      return this.scheduler.runKillableTaskTimer(task, time, value);
+   public ScheduledTask runKillableTaskTimer(Runnable task, long delayTicks, long periodTicks) {
+      return this.scheduler.runKillableTaskTimer(task, delayTicks, periodTicks);
    }
 
-   public String formatPrices(String type, Set<EcoType> values, boolean flag) {
-      String text = "";
-      if (type != null) {
-         text = ChatUtil.getLastColor(type);
+   /**
+    * Formats a collection of economies as a localized price list.
+    *
+    * @param colorPrefix a colored string whose trailing color is reused for separators
+    * @param economyTypes the economies to list
+    * @param useAndSeparator when {@code true} uses the localized "and" separator, otherwise "or"
+    */
+   public String formatPrices(String colorPrefix, Set<EcoType> economyTypes, boolean useAndSeparator) {
+      String prefix = "";
+      if (colorPrefix != null) {
+         prefix = ChatUtil.getLastColor(colorPrefix);
       }
 
-      StringBuilder builder = new StringBuilder();
-      int size = values.size();
 
-      for (EcoType ecoType : values) {
+      StringBuilder builder = new StringBuilder();
+      int size = economyTypes.size();
+
+      for (EcoType ecoType : economyTypes) {
          if (size == 1) {
-            if (values.size() == 1) {
+            if (economyTypes.size() == 1) {
                return this.ecoHandler.getEcon(ecoType).getFriendly();
             }
 
-            builder.append(text).append(flag ? Lang.AND_PRICE_SEPARATOR_LONG.get() : Lang.OR_PRICE_SEPARATOR_LONG.get());
+            builder.append(prefix).append(useAndSeparator ? Lang.AND_PRICE_SEPARATOR_LONG.get() : Lang.OR_PRICE_SEPARATOR_LONG.get());
          } else {
-            if (size != values.size()) {
-               builder.append(text).append(flag ? Lang.AND_PRICE_SEPARATOR_SHORT.get() : Lang.OR_PRICE_SEPARATOR_SHORT.get());
+            if (size != economyTypes.size()) {
+               builder.append(prefix).append(useAndSeparator ? Lang.AND_PRICE_SEPARATOR_SHORT.get() : Lang.OR_PRICE_SEPARATOR_SHORT.get());
             }
 
             size--;
@@ -1128,38 +1143,45 @@ public final class OnyxShop extends JavaPlugin {
       return builder.toString();
    }
 
-   public String formatPrices(String type, Map<EcoType, Double> map, boolean flag) {
-      String text = "";
-      if (type != null) {
-         text = ChatUtil.getLastColor(type);
+   /**
+    * Formats per-economy amounts as a localized price list.
+    *
+    * @param colorPrefix a colored string whose trailing color is reused for separators
+    * @param prices the per-economy amounts to list
+    * @param useAndSeparator when {@code true} uses the localized "and" separator, otherwise "or"
+    */
+   public String formatPrices(String colorPrefix, Map<EcoType, Double> prices, boolean useAndSeparator) {
+      String prefix = "";
+      if (colorPrefix != null) {
+         prefix = ChatUtil.getLastColor(colorPrefix);
       }
 
       StringBuilder builder = new StringBuilder();
-      int size = map.size();
+      int size = prices.size();
 
-      for (Entry entry : map.entrySet()) {
+      for (Entry priceEntry : prices.entrySet()) {
          if (size == 1) {
-            if (map.size() == 1) {
-               return this.formatPrice((EcoType)entry.getKey(), (Double)entry.getValue());
+            if (prices.size() == 1) {
+               return this.formatPrice((EcoType)priceEntry.getKey(), (Double)priceEntry.getValue());
             }
 
-            builder.append(text).append(flag ? Lang.AND_PRICE_SEPARATOR_LONG.get() : Lang.OR_PRICE_SEPARATOR_LONG.get());
+            builder.append(prefix).append(useAndSeparator ? Lang.AND_PRICE_SEPARATOR_LONG.get() : Lang.OR_PRICE_SEPARATOR_LONG.get());
          } else {
-            if (size != map.size()) {
-               builder.append(text).append(flag ? Lang.AND_PRICE_SEPARATOR_SHORT.get() : Lang.OR_PRICE_SEPARATOR_SHORT.get());
+            if (size != prices.size()) {
+               builder.append(prefix).append(useAndSeparator ? Lang.AND_PRICE_SEPARATOR_SHORT.get() : Lang.OR_PRICE_SEPARATOR_SHORT.get());
             }
 
             size--;
          }
 
-         builder.append(text).append(this.formatPrice((EcoType)entry.getKey(), (Double)entry.getValue()));
+         builder.append(prefix).append(this.formatPrice((EcoType)priceEntry.getKey(), (Double)priceEntry.getValue()));
       }
 
       return builder.toString();
    }
 
-   public String formatNullablePrice(String price, double amount) {
-      EcoType ecoType = EconomyType.getFromString(price);
+   public String formatNullablePrice(String economyName, double amount) {
+      EcoType ecoType = EconomyType.getFromString(economyName);
       if (ecoType == null) {
          return null;
       } else {
@@ -1176,8 +1198,8 @@ public final class OnyxShop extends JavaPlugin {
       return economy.formatPrice(price);
    }
 
-   public String formatPrice(String price, double amount) {
-      return this.ecoHandler.getEcon(price).formatPrice(amount);
+   public String formatPrice(String economyName, double amount) {
+      return this.ecoHandler.getEcon(economyName).formatPrice(amount);
    }
 
    public double round(EcoType ecoType, double amount) {
@@ -1185,15 +1207,15 @@ public final class OnyxShop extends JavaPlugin {
    }
 
    private NumberFormat getCurrencyFormat() {
-      String text = ConfigManager.getConfig().getString("locale", "en-US");
-      this.locale = Locale.forLanguageTag(text);
-      String text2 = ConfigManager.getConfig().getString("currency-format", "#,##0.00");
+      String localeTag = ConfigManager.getConfig().getString("locale", "en-US");
+      this.locale = Locale.forLanguageTag(localeTag);
+      String currencyPattern = ConfigManager.getConfig().getString("currency-format", "#,##0.00");
 
       DecimalFormat decimalFormat;
       try {
-         decimalFormat = new DecimalFormat(text2, DecimalFormatSymbols.getInstance(this.locale));
+         decimalFormat = new DecimalFormat(currencyPattern, DecimalFormatSymbols.getInstance(this.locale));
       } catch (IllegalArgumentException exception) {
-         SendMessage.warnMessage("Could not load currency format of '" + text2 + "', with reason: " + exception.getMessage());
+         SendMessage.warnMessage("Could not load currency format of '" + currencyPattern + "', with reason: " + exception.getMessage());
          decimalFormat = new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(this.locale));
       }
 
@@ -1214,40 +1236,40 @@ public final class OnyxShop extends JavaPlugin {
       }
    }
 
-   private void overrideSellCommand(boolean flag) {
-      boolean flag2 = false;
+   private void overrideSellCommand(boolean enable) {
+      boolean changed = false;
       String absolutePath = new File("commands.yml").getAbsolutePath();
       YamlConfiguration config = this.loadConfiguration(new File(absolutePath), absolutePath);
-      List stringList = config.getStringList("aliases.sell");
-      if (flag) {
-         if (stringList.isEmpty()) {
+      List sellAliases = config.getStringList("aliases.sell");
+      if (enable) {
+         if (sellAliases.isEmpty()) {
             config.set("aliases.sell", Collections.singletonList("onyxshop:sellall $1-"));
-            flag2 = true;
+            changed = true;
          } else {
-            if (!stringList.contains("onyxshop:sellall $1-")) {
-               stringList.add("onyxshop:sellall $1-");
-               flag2 = true;
+            if (!sellAliases.contains("onyxshop:sellall $1-")) {
+               sellAliases.add("onyxshop:sellall $1-");
+               changed = true;
             }
 
-            if (stringList.remove("economyshopgui:sellall $1-")) {
-               flag2 = true;
+            if (sellAliases.remove("economyshopgui:sellall $1-")) {
+               changed = true;
             }
 
-            if (flag2) {
-               config.set("aliases.sell", stringList);
+            if (changed) {
+               config.set("aliases.sell", sellAliases);
             }
          }
-      } else if (stringList.contains("onyxshop:sellall $1-")) {
-         if (stringList.size() == 1) {
+      } else if (sellAliases.contains("onyxshop:sellall $1-")) {
+         if (sellAliases.size() == 1) {
             config.set("aliases.sell", null);
          } else {
-            stringList.remove("onyxshop:sellall $1-");
-            config.set("aliases.sell", stringList);
-            flag2 = true;
+            sellAliases.remove("onyxshop:sellall $1-");
+            config.set("aliases.sell", sellAliases);
+            changed = true;
          }
       }
 
-      if (flag2) {
+      if (changed) {
          try {
             config.save(absolutePath);
          } catch (IOException exception) {
@@ -1256,9 +1278,9 @@ public final class OnyxShop extends JavaPlugin {
       }
    }
 
-   public String getPost(String text) {
+   public String getPost(String url) {
       try {
-         HttpURLConnection httpURLConnection = (HttpURLConnection)new URL(text).openConnection();
+         HttpURLConnection httpURLConnection = (HttpURLConnection)new URL(url).openConnection();
          httpURLConnection.setConnectTimeout(5000);
          httpURLConnection.connect();
          return new BufferedReader(new InputStreamReader(httpURLConnection.getInputStream())).readLine();
@@ -1305,26 +1327,33 @@ public final class OnyxShop extends JavaPlugin {
       );
    }
 
-   public boolean isSimilar(ItemStack itemStack, ItemStack itemStack2) {
-      return itemStack == itemStack2 ? true : this.versionHandler.isSimilar(itemStack, itemStack2, this.ignoredNBTData);
+   public boolean isSimilar(ItemStack itemStack, ItemStack otherItemStack) {
+      return itemStack == otherItemStack ? true : this.versionHandler.isSimilar(itemStack, otherItemStack, this.ignoredNBTData);
    }
 
-   public boolean isSimilar(ItemStack itemStack, ItemStack itemStack2, List<String> itemIds) {
-      if (itemStack == itemStack2) {
+   /**
+    * Compares two items for shop identity, ignoring the configured NBT data plus {@code itemIds}.
+    *
+    * @param itemStack the first item
+    * @param otherItemStack the second item
+    * @param itemIds additional NBT keys to ignore
+    */
+   public boolean isSimilar(ItemStack itemStack, ItemStack otherItemStack, List<String> itemIds) {
+      if (itemStack == otherItemStack) {
          return true;
       } else {
-         List<String> values = new ArrayList<>(itemIds);
-         values.addAll(this.ignoredNBTData);
-         return this.versionHandler.isSimilar(itemStack, itemStack2, values);
+         List<String> ignoredKeys = new ArrayList<>(itemIds);
+         ignoredKeys.addAll(this.ignoredNBTData);
+         return this.versionHandler.isSimilar(itemStack, otherItemStack, ignoredKeys);
       }
    }
 
    public String getMaterialName(String materialName) {
-      String[] names = materialName.toLowerCase().replace("_", " ").split(" ");
+      String[] words = materialName.toLowerCase().replace("_", " ").split(" ");
       StringBuffer stringBuffer = new StringBuffer();
 
-      for (int index = 0; index < names.length; index++) {
-         stringBuffer.append(Character.toUpperCase(names[index].charAt(0))).append(names[index].substring(1)).append(" ");
+      for (int wordIndex = 0; wordIndex < words.length; wordIndex++) {
+         stringBuffer.append(Character.toUpperCase(words[wordIndex].charAt(0))).append(words[wordIndex].substring(1)).append(" ");
       }
 
       return stringBuffer.toString().trim();
@@ -1335,66 +1364,66 @@ public final class OnyxShop extends JavaPlugin {
    }
 
    private List<String> setSupportedMatNames() {
-      ArrayList values = new ArrayList();
+      ArrayList materialNames = new ArrayList();
 
       for (XMaterial xMaterial : XMaterial.values()) {
          if (xMaterial.isSupported()) {
-            values.add(xMaterial.name());
+            materialNames.add(xMaterial.name());
          }
       }
 
-      return values;
+      return materialNames;
    }
 
    private List<ItemStack> setSupportedItems() {
-      ArrayList values = new ArrayList();
+      ArrayList supportedItemStacks = new ArrayList();
 
       for (XMaterial xMaterial : XMaterial.values()) {
          if (xMaterial.isSupported() && xMaterial.parseItem() != null && xMaterial.parseMaterial() != Material.AIR) {
-            values.add(xMaterial.parseItem());
+            supportedItemStacks.add(xMaterial.parseItem());
          }
       }
 
       if (this.version <= 113) {
-         values = new ArrayList(new LinkedHashSet(values));
+         supportedItemStacks = new ArrayList(new LinkedHashSet(supportedItemStacks));
       }
 
-      return values;
+      return supportedItemStacks;
    }
 
    private List<ItemStack> setSupportedEntities() {
-      ArrayList values = new ArrayList();
+      ArrayList spawnEggs = new ArrayList();
 
       for (EntityType entityType : EntityType.values()) {
          if (entityType.isSpawnable() && entityType.isAlive()) {
-            Optional optional = XMaterial.matchXMaterial(entityType.toString().toUpperCase() + "_SPAWN_EGG");
-            if (optional.isPresent() && ((XMaterial)optional.get()).isSupported()) {
-               ItemStack itemStack = ((XMaterial)optional.get()).parseItem();
-               if (itemStack == null) {
-                  itemStack = XMaterial.SHEEP_SPAWN_EGG.parseItem();
+            Optional spawnEggMaterial = XMaterial.matchXMaterial(entityType.toString().toUpperCase() + "_SPAWN_EGG");
+            if (spawnEggMaterial.isPresent() && ((XMaterial)spawnEggMaterial.get()).isSupported()) {
+               ItemStack spawnEgg = ((XMaterial)spawnEggMaterial.get()).parseItem();
+               if (spawnEgg == null) {
+                  spawnEgg = XMaterial.SHEEP_SPAWN_EGG.parseItem();
                }
 
-               ItemMeta itemMeta = itemStack.getItemMeta();
-               itemMeta.setDisplayName(entityType.toString().toUpperCase());
-               itemStack.setItemMeta(itemMeta);
-               values.add(itemStack);
+               ItemMeta spawnEggMeta = spawnEgg.getItemMeta();
+               spawnEggMeta.setDisplayName(entityType.toString().toUpperCase());
+               spawnEgg.setItemMeta(spawnEggMeta);
+               spawnEggs.add(spawnEgg);
             }
          }
       }
 
-      return values;
+      return spawnEggs;
    }
 
    private List<Enchantment> setSupportedEnchantments() {
-      ArrayList values = new ArrayList();
+      ArrayList supportedEnchantments = new ArrayList();
 
       for (XEnchantment xEnchantment : XEnchantment.values()) {
          if (xEnchantment.isSupported()) {
-            values.add(xEnchantment.parseEnchantment());
+            supportedEnchantments.add(xEnchantment.parseEnchantment());
          }
       }
 
-      return values;
+      return supportedEnchantments;
    }
 
    public void closeOpenGUIS() {

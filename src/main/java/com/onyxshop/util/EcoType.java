@@ -3,6 +3,10 @@ package com.onyxshop.util;
 import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Economy identity: the provider type plus an optional currency name (for
+ * multi-currency providers). Value object — usable as a map key.
+ */
 public class EcoType {
    private final EconomyType type;
    private final String currency;
@@ -12,9 +16,9 @@ public class EcoType {
       this.currency = null;
    }
 
-   public EcoType(EconomyType economyType, String type) {
+   public EcoType(EconomyType economyType, String currency) {
       this.type = economyType;
-      this.currency = type;
+      this.currency = currency;
    }
 
    public EconomyType getType() {
@@ -32,11 +36,11 @@ public class EcoType {
    }
 
    @Override
-   public boolean equals(Object value) {
-      if (this == value) {
+   public boolean equals(Object other) {
+      if (this == other) {
          return true;
-      } else if (value != null && this.getClass() == value.getClass()) {
-         EcoType ecoType = (EcoType)value;
+      } else if (other != null && this.getClass() == other.getClass()) {
+         EcoType ecoType = (EcoType)other;
          return this.type.equals(ecoType.type) && Objects.equals(this.currency, ecoType.currency);
       } else {
          return false;

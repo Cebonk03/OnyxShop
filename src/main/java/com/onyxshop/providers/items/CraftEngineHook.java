@@ -19,6 +19,12 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * Item provider bridging the CraftEngine plugin API.
+ *
+ * Resolves items by namespaced id and re-applies CraftEngine tagging when an item
+ * is generated. Registers a reload listener that clears itself once ready.
+ */
 public class CraftEngineHook implements ItemProvider, Listener {
    private static final ItemType TYPE = new ItemType(ItemProviderType.CRAFT_ENGINE);
    private final OnyxShop plugin;
@@ -60,15 +66,15 @@ public class CraftEngineHook implements ItemProvider, Listener {
                return bukkitItemDefinition.buildBukkitItem();
             }
          } catch (Exception exception) {
-            String text;
+            String errorMessage;
             if (!(exception instanceof ItemLoadException)) {
-               text = Lang.ERROR_CREATING_THIRD_PARTY_ITEM.get().getLegacy().replace("%id%", itemId).replace("%plugin%", "CraftEngine");
+               errorMessage = Lang.ERROR_CREATING_THIRD_PARTY_ITEM.get().getLegacy().replace("%id%", itemId).replace("%plugin%", "CraftEngine");
                exception.printStackTrace();
             } else {
-               text = exception.getMessage();
+               errorMessage = exception.getMessage();
             }
 
-            throw new ItemLoadException("Failed to load CraftEngine item with reason: " + text);
+            throw new ItemLoadException("Failed to load CraftEngine item with reason: " + errorMessage);
          }
       }
    }

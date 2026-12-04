@@ -12,6 +12,12 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * Item provider bridging the Slimefun4 plugin API.
+ *
+ * Waits for the registry-finalized event before resolving ids, then maps item
+ * stacks back to their Slimefun id. Item generation must run on the server thread.
+ */
 public class SlimefunHook implements ItemProvider, Listener {
    private static final ItemType TYPE = new ItemType(ItemProviderType.EXECUTEABLE_ITEMS);
    private final OnyxShop plugin;

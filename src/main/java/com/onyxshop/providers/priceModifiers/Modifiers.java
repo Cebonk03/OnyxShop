@@ -3,6 +3,9 @@ package com.onyxshop.providers.priceModifiers;
 import java.util.concurrent.CopyOnWriteArrayList;
 import com.onyxshop.providers.priceModifiers.seasons.SeasonModifier;
 
+/**
+ * Thread-safe list of active price modifiers with class-based lookup by {@link ModifierType}.
+ */
 public class Modifiers extends CopyOnWriteArrayList<PriceModifier> {
    public Modifiers() {
    }
@@ -18,9 +21,9 @@ public class Modifiers extends CopyOnWriteArrayList<PriceModifier> {
    }
 
    public PriceModifier putIfAbsent(ModifierType modifierType, PriceModifier priceModifier) {
-      for (PriceModifier priceModifier2 : this) {
-         if (priceModifier2.getClass() == modifierType.getClazz()) {
-            return priceModifier2;
+      for (PriceModifier candidateModifier : this) {
+         if (candidateModifier.getClass() == modifierType.getClazz()) {
+            return candidateModifier;
          }
       }
 
@@ -48,9 +51,9 @@ public class Modifiers extends CopyOnWriteArrayList<PriceModifier> {
       return false;
    }
 
-   public boolean hasSeasonModifier(String text) {
+   public boolean hasSeasonModifier(String worldName) {
       for (PriceModifier priceModifier : this) {
-         if (priceModifier instanceof SeasonModifier && ((SeasonModifier)priceModifier).getWorld().equals(text)) {
+         if (priceModifier instanceof SeasonModifier && ((SeasonModifier)priceModifier).getWorld().equals(worldName)) {
             return true;
          }
       }

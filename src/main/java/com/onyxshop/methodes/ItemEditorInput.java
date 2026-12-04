@@ -1,5 +1,9 @@
 package com.onyxshop.methodes;
 
+/**
+ * Parses the raw anvil/GUI text entered in the item editor, returning {@code null} for invalid input.
+ * Stateless helpers only.
+ */
 public final class ItemEditorInput {
    private ItemEditorInput() {
    }
@@ -10,9 +14,9 @@ public final class ItemEditorInput {
       }
 
       try {
-         double amount = Double.parseDouble(input.trim());
-         if (amount == -1.0 || (Double.isFinite(amount) && amount >= 0.0)) {
-            return amount;
+         double price = Double.parseDouble(input.trim());
+         if (price == -1.0 || (Double.isFinite(price) && price >= 0.0)) {
+            return price;
          }
       } catch (NumberFormatException exception) {
       }
@@ -26,9 +30,9 @@ public final class ItemEditorInput {
       }
 
       try {
-         int value = Integer.parseInt(input.trim());
-         if (value >= min && value <= max) {
-            return value;
+         int parsedValue = Integer.parseInt(input.trim());
+         if (parsedValue >= min && parsedValue <= max) {
+            return parsedValue;
          }
       } catch (NumberFormatException exception) {
       }

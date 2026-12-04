@@ -29,13 +29,23 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.StringUtil;
 
+/**
+ * {@code /shop} command. Opens the main menu for a player, or for console/command-block
+ * senders opens a section, page, item transaction or the anvil-based search GUI on behalf
+ * of a named player.
+ *
+ * <p>Permission flow: the base {@code OnyxShop.shop} node gates tab completion and normal
+ * use, {@code OnyxShop.shop.search} gates the search GUI and {@code OnyxShop.shop.<section>}
+ * gates each section. Tab completion and section opening only offer sections the sender may
+ * access.</p>
+ */
 public class Shop extends PluginCommands {
-   public Shop(OnyxShop plugin, List<String> shopIds, List<String> values) {
-      super(plugin, (String)shopIds.get(0), "Opens the server shop", "/" + (String)shopIds.remove(0) + " <section/search>", "OnyxShop.shop", shopIds, values);
+   public Shop(OnyxShop plugin, List<String> shopIds, List<String> disabledWorlds) {
+      super(plugin, (String)shopIds.get(0), "Opens the server shop", "/" + (String)shopIds.remove(0) + " <section/search>", "OnyxShop.shop", shopIds, disabledWorlds);
    }
 
    @Override
-   public boolean execute(CommandSender sender, String command, String[] values) {
+   public boolean execute(CommandSender sender, String command, String[] args) {
       if (ConfigManager.badYaml != null) {
          SendMessage.sendMessage(sender, ChatColor.DARK_RED + "This command cannot be executed now, please fix the configuration formatting first!");
          return true;
@@ -43,45 +53,46 @@ public class Shop extends PluginCommands {
          if (sender instanceof Player) {
             Player player = (Player)sender;
             if (this.canUse(player)) {
-               if (values.length == 0) {
+               if (args.length == 0) {
                   MainMenu.open(player);
                   this.plugin.getSoundEffects().openMainMenu(player);
-               } else if (this.plugin.shopSearch && values[0].equalsIgnoreCase("search")) {
+               } else if (this.plugin.shopSearch && args[0].equalsIgnoreCase("search")) {
                   if (PermissionsCache.hasPermission(player, "OnyxShop.shop.search")) {
-                     if (values.length == 1) {
+                     if (args.length == 1) {
                         new AnvilGUI.Builder()
-                           .onComplete((player2, input) -> {
-                              new ShopSearch(player2, input);
+                           .onComplete((viewer, input) -> {
+                              new ShopSearch(viewer, input);
                               return AnvilGUI.Response.close();
                            })
-                           .onClose(player2 -> OnyxShop.getInstance().runTaskLaterFor(player::updateInventory, player, 1L))
+                           // Refresh one tick after close: the server is still mid-close, so an immediate update can be discarded.
+                           .onClose(viewer -> OnyxShop.getInstance().runTaskLaterFor(player::updateInventory, player, 1L))
                            .itemLeft(new ItemStack(Material.NAME_TAG))
                            .text(Lang.SHOPSEARCH_PRE_ENTERED_VALUE.get(player).getLegacy())
                            .title(TitleManager.get(TitleManager.Menu.SHOPSEARCH, player).getLegacy())
                            .plugin(OnyxShop.getInstance())
                            .open(player);
                      } else {
-                        new ShopSearch(player, values[1]);
+                        new ShopSearch(player, args[1]);
                      }
                   } else {
                      SendMessage.chatToPlayer(player, Lang.NO_PERMISSIONS.get(player));
                   }
-               } else if (this.plugin.getShopSections().contains(values[0]) && !this.plugin.getSection(values[0]).isSubSection()) {
-                  if (PermissionsCache.hasPermission(player, "OnyxShop.shop." + values[0])) {
-                     if (values.length == 2) {
+               } else if (this.plugin.getShopSections().contains(args[0]) && !this.plugin.getSection(args[0]).isSubSection()) {
+                  if (PermissionsCache.hasPermission(player, "OnyxShop.shop." + args[0])) {
+                     if (args.length == 2) {
                         try {
-                           int value = Integer.parseInt(values[1]);
-                           ShopSection section = this.plugin.getSection(values[0]);
-                           if (section.getShopPageItems(value) == null) {
+                           int pageNumber = Integer.parseInt(args[1]);
+                           ShopSection section = this.plugin.getSection(args[0]);
+                           if (section.getShopPageItems(pageNumber) == null) {
                               throw new NumberFormatException();
                            }
 
-                           section.openShopSection(player, value, BackButton.DIRECT);
+                           section.openShopSection(player, pageNumber, BackButton.DIRECT);
                         } catch (NumberFormatException exception) {
-                           SendMessage.warnMessage(player, Lang.NO_SHOP_PAGE_FOUND.get(player).replace("%page%", values[1]));
+                           SendMessage.warnMessage(player, Lang.NO_SHOP_PAGE_FOUND.get(player).replace("%page%", args[1]));
                         }
                      } else {
-                        this.plugin.getSection(values[0]).openShopSection(player, BackButton.DIRECT);
+                        this.plugin.getSection(args[0]).openShopSection(player, BackButton.DIRECT);
                      }
                   } else {
                      SendMessage.chatToPlayer(player, Lang.NO_PERMISSIONS_TO_OPEN_SHOP.get(player));
@@ -91,10 +102,10 @@ public class Shop extends PluginCommands {
                }
             }
          } else if (sender instanceof ConsoleCommandSender || sender instanceof BlockCommandSender || sender instanceof RemoteConsoleCommandSender) {
-            if (values.length == 0) {
+            if (args.length == 0) {
                SendMessage.warnMessage(sender, ChatColor.RED + "Not enough params: /shop <section/search> <player> [page/searchParam]");
-            } else if (values.length == 1) {
-               Player player = this.plugin.getServer().getPlayer(values[0]);
+            } else if (args.length == 1) {
+               Player player = this.plugin.getServer().getPlayer(args[0]);
                if (player != null) {
                   MainMenu.open(player);
                   this.plugin.getSoundEffects().openMainMenu(player);
@@ -102,49 +113,50 @@ public class Shop extends PluginCommands {
                   SendMessage.warnMessage(sender, Lang.PLAYER_NOT_ONLINE.get());
                }
             } else {
-               if (values.length < 2) {
+               if (args.length < 2) {
                   return false;
                }
 
-               Player player = this.plugin.getServer().getPlayer(values[1]);
+               Player player = this.plugin.getServer().getPlayer(args[1]);
                if (player != null) {
-                  if (this.plugin.shopSearch && values[0].equalsIgnoreCase("search")) {
-                     if (values.length == 2) {
+                  if (this.plugin.shopSearch && args[0].equalsIgnoreCase("search")) {
+                     if (args.length == 2) {
                         new AnvilGUI.Builder()
-                           .onComplete((player2, input) -> {
-                              new ShopSearch(player2, input);
+                           .onComplete((viewer, input) -> {
+                              new ShopSearch(viewer, input);
                               return AnvilGUI.Response.close();
                            })
-                           .onClose(player2 -> OnyxShop.getInstance().runTaskLaterFor(player2::updateInventory, player2, 1L))
+                           // Refresh one tick after close: the server is still mid-close, so an immediate update can be discarded.
+                           .onClose(viewer -> OnyxShop.getInstance().runTaskLaterFor(viewer::updateInventory, viewer, 1L))
                            .itemLeft(new ItemStack(Material.NAME_TAG))
                            .text(Lang.SHOPSEARCH_PRE_ENTERED_VALUE.get(player).getLegacy())
                            .title(TitleManager.get(TitleManager.Menu.SHOPSEARCH, player).getLegacy())
                            .plugin(OnyxShop.getInstance())
                            .open(player);
                      } else {
-                        new ShopSearch(player, values[2]);
+                        new ShopSearch(player, args[2]);
                      }
-                  } else if (this.plugin.getShopSections().contains(values[0])) {
-                     if (values.length >= 3) {
-                        if (values[2].matches("-?\\d+")) {
+                  } else if (this.plugin.getShopSections().contains(args[0])) {
+                     if (args.length >= 3) {
+                        if (args[2].matches("-?\\d+")) {
                            try {
-                              int value = Integer.parseInt(values[2]);
-                              ShopSection section = this.plugin.getSection(values[0]);
-                              if (section.getShopPageItems(value) == null) {
+                              int pageNumber = Integer.parseInt(args[2]);
+                              ShopSection section = this.plugin.getSection(args[0]);
+                              if (section.getShopPageItems(pageNumber) == null) {
                                  throw new NumberFormatException();
                               }
 
-                              section.openShopSection(player, value, BackButton.DIRECT_CONSOLE);
+                              section.openShopSection(player, pageNumber, BackButton.DIRECT_CONSOLE);
                            } catch (NumberFormatException exception) {
-                              SendMessage.warnMessage(sender, Lang.NO_SHOP_PAGE_FOUND.get().replace("%page%", values[2]));
+                              SendMessage.warnMessage(sender, Lang.NO_SHOP_PAGE_FOUND.get().replace("%page%", args[2]));
                            }
-                        } else if (this.plugin.getSection(values[0]).getItemLocs().contains(values[2])) {
-                           if (values.length >= 4) {
+                        } else if (this.plugin.getSection(args[0]).getItemLocs().contains(args[2])) {
+                           if (args.length >= 4) {
                               try {
-                                 Transaction.Mode mode = Transaction.Mode.valueOf(values[3].toUpperCase());
+                                 Transaction.Mode mode = Transaction.Mode.valueOf(args[3].toUpperCase());
                                  new TransactionMenu(
                                        player,
-                                       this.plugin.getShopItem(values[0], values[2]),
+                                       this.plugin.getShopItem(args[0], args[2]),
                                        null,
                                        BackButton.DIRECT_CONSOLE,
                                        mode,
@@ -160,11 +172,11 @@ public class Shop extends PluginCommands {
                            }
                         } else {
                            SendMessage.warnMessage(
-                              sender, Lang.SECTION_DOES_NOT_CONTAIN_ITEM.get().replace("%shopsection%", values[0]).replace("%itemLoc%", values[2])
+                              sender, Lang.SECTION_DOES_NOT_CONTAIN_ITEM.get().replace("%shopsection%", args[0]).replace("%itemLoc%", args[2])
                            );
                         }
                      } else {
-                        this.plugin.getSection(values[0]).openShopSection(player, BackButton.DIRECT_CONSOLE);
+                        this.plugin.getSection(args[0]).openShopSection(player, BackButton.DIRECT_CONSOLE);
                      }
                   } else {
                      SendMessage.warnMessage(sender, Lang.NO_SHOP_FOUND.get());
@@ -180,34 +192,34 @@ public class Shop extends PluginCommands {
    }
 
    @Override
-   public List<String> tabComplete(CommandSender sender, String command, String[] values) {
+   public List<String> tabComplete(CommandSender sender, String command, String[] args) {
       if (!PermissionsCache.hasPermission(sender, "OnyxShop.shop")) {
          return Collections.emptyList();
-      } else if (values.length == 1) {
-         List values2 = this.plugin
+      } else if (args.length == 1) {
+         List suggestions = this.plugin
             .getSections()
             .values()
             .stream()
             .filter(
-               element -> !element.isSubSection() && !element.isCommandItem() && PermissionsCache.hasPermission(sender, "OnyxShop.shop." + element.getSection())
+               shopSection -> !shopSection.isSubSection() && !shopSection.isCommandItem() && PermissionsCache.hasPermission(sender, "OnyxShop.shop." + shopSection.getSection())
             )
             .map(ShopSection::getSection)
             .collect(Collectors.toList());
          if (this.plugin.shopSearch) {
-            values2.add("search");
+            suggestions.add("search");
          }
 
-         if (!values[0].isEmpty()) {
-            ArrayList values3 = new ArrayList();
-            StringUtil.copyPartialMatches(values[0], values2, values3);
-            Collections.sort(values3);
-            return values3;
+         if (!args[0].isEmpty()) {
+            ArrayList partialMatches = new ArrayList();
+            StringUtil.copyPartialMatches(args[0], suggestions, partialMatches);
+            Collections.sort(partialMatches);
+            return partialMatches;
          } else {
-            return values2;
+            return suggestions;
          }
       } else {
-         if (values.length == 2 && !values[0].equalsIgnoreCase("search")) {
-            ShopSection section = this.plugin.getSection(values[0]);
+         if (args.length == 2 && !args[0].equalsIgnoreCase("search")) {
+            ShopSection section = this.plugin.getSection(args[0]);
             if (section != null) {
                return IntStream.rangeClosed(1, section.getPages()).mapToObj(String::valueOf).collect(Collectors.toList());
             }

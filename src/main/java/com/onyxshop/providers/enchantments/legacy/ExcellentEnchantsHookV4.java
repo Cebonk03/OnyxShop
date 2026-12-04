@@ -16,16 +16,22 @@ import org.jetbrains.annotations.Nullable;
 import su.nightexpress.excellentenchants.api.EnchantRegistry;
 import su.nightexpress.excellentenchants.api.enchantment.CustomEnchantment;
 
+/**
+ * Enchantment provider for the ExcellentEnchants static registry API.
+ *
+ * Uses {@code EnchantRegistry} static lookups and delegates item mutation to
+ * {@link BukkitEnch}. Must run on the server thread.
+ */
 public class ExcellentEnchantsHookV4 extends BukkitEnch implements EnchantProvider {
    public ExcellentEnchantsHookV4() {
    }
 
    @Override
-   public SimpleEnchantment getEnchant(String itemId, int value) throws ItemLoadException {
+   public SimpleEnchantment getEnchant(String itemId, int level) throws ItemLoadException {
       Enchantment enchantment = Enchantment.getByKey(new NamespacedKey("excellentenchants", itemId));
       if (enchantment != null) {
-         value = OnyxShop.getInstance().allowUnsafeEnchants ? value : (value > enchantment.getMaxLevel() ? enchantment.getMaxLevel() : value);
-         return new SimpleEnchantment(EnchantsProvider.Provider.EXCELLENT_ENCHANTS, enchantment, itemId, value);
+         level = OnyxShop.getInstance().allowUnsafeEnchants ? level : (level > enchantment.getMaxLevel() ? enchantment.getMaxLevel() : level);
+         return new SimpleEnchantment(EnchantsProvider.Provider.EXCELLENT_ENCHANTS, enchantment, itemId, level);
       } else {
          throw new ItemLoadException("ExcelentEnchants could not find a enchantment with name '" + itemId + "'");
       }

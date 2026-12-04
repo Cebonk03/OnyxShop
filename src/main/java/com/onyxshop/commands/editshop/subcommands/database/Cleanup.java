@@ -25,6 +25,10 @@ import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+/**
+ * {@code /editshop database cleanup <player/item/all>} — backs up the SQLite database (when
+ * applicable) and deletes expired player and item data, after chat confirmation.
+ */
 public class Cleanup extends SubCommad {
    private final OnyxShop plugin;
 
@@ -53,14 +57,14 @@ public class Cleanup extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
+   public void perform(Object sender, String[] args) {
       if (ConfigManager.getConfig().getString("storage-type", "SQLite").equals("SQLite") && !new File(this.plugin.getDataFolder(), "database.db").exists()) {
-         SendMessage.errorMessage(value, "Database file does not exist, no database to cleanup...");
+         SendMessage.errorMessage(sender, "Database file does not exist, no database to cleanup...");
       } else {
-         if (values.length > 2) {
-            Cleanup.DataType dataType = Cleanup.DataType.get(values[2]);
+         if (args.length > 2) {
+            Cleanup.DataType dataType = Cleanup.DataType.get(args[2]);
             if (dataType == null) {
-               SendMessage.warnMessage(value, "Invalid data type for '" + values[2] + "'");
+               SendMessage.warnMessage(sender, "Invalid data type for '" + args[2] + "'");
                return;
             }
 
@@ -78,19 +82,19 @@ public class Cleanup extends SubCommad {
                   )
                   + ChatColor.GREEN
                   + "\nEnter 'yes' or 'no' in chat to continue.",
-               (Player)value,
-               element -> {
-                  if (element) {
-                     boolean flag = true;
+               (Player)sender,
+               confirmed -> {
+                  if (confirmed) {
+                     boolean usingExistingDatabase = true;
                      Database database;
                      if (this.plugin.getProviderManager().getDatabase() == null) {
                         SendMessage.logDebugMessage("Database driver not running, starting temporarily connection now...");
-                        flag = false;
+                        usingExistingDatabase = false;
 
                         try {
                            database = this.getTemporarilyDBConnection();
                         } catch (IllegalArgumentException exception) {
-                           SendMessage.errorMessage(value, "Failed to establish temporarily database connection");
+                           SendMessage.errorMessage(sender, "Failed to establish temporarily database connection");
                            SendMessage.errorMessage("Failed to establish temporarily database connection");
                            exception.printStackTrace();
                            return;
@@ -99,61 +103,61 @@ public class Cleanup extends SubCommad {
                         database = this.plugin.getProviderManager().getDatabase();
                      }
 
-                     this.plugin.runTaskAsync(() -> this.cleanExpiredData((Player)value, database, dataType));
-                     if (!flag) {
+                     this.plugin.runTaskAsync(() -> this.cleanExpiredData((Player)sender, database, dataType));
+                     if (!usingExistingDatabase) {
                         SendMessage.logDebugMessage("Closing temporarily database connection...");
                         database.closeConnection();
                      }
                   } else {
-                     SendMessage.warnMessage(value, "Action cancelled");
+                     SendMessage.warnMessage(sender, "Action cancelled");
                   }
                }
             );
          } else {
-            SendMessage.sendMessage(value, this.getSyntax());
+            SendMessage.sendMessage(sender, this.getSyntax());
          }
       }
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
-      return values.length == 3 ? Arrays.stream(Cleanup.DataType.values()).map(Enum::name).collect(Collectors.toList()) : null;
+   public List<String> getTabCompletion(String[] args) {
+      return args.length == 3 ? Arrays.stream(Cleanup.DataType.values()).map(Enum::name).collect(Collectors.toList()) : null;
    }
 
    private Database getTemporarilyDBConnection() {
-      String text = ConfigManager.getConfig().getString("storage-type", "");
-      Object value;
-      switch (text) {
+      String storageType = ConfigManager.getConfig().getString("storage-type", "");
+      Object database;
+      switch (storageType) {
          case "MySQL":
-            value = new MySQL();
+            database = new MySQL();
             break;
          case "PostgreSQL":
-            value = new PostgreSQL();
+            database = new PostgreSQL();
             break;
          case "SQLite":
-            value = new SQLite();
+            database = new SQLite();
             break;
          default:
-            SendMessage.warnMessage(Lang.INVALID_STORAGE_TYPE.get().replace("%type%", text));
-            value = new SQLite();
+            SendMessage.warnMessage(Lang.INVALID_STORAGE_TYPE.get().replace("%type%", storageType));
+            database = new SQLite();
       }
 
-      ((Database)value).connect();
-      return (Database)value;
+      ((Database)database).connect();
+      return (Database)database;
    }
 
    private void cleanExpiredData(Player player, Database database, Cleanup.DataType dataType) {
       ConfigUtil.createBackup("database.db", false);
       if (dataType == Cleanup.DataType.ALL || dataType == Cleanup.DataType.PLAYER) {
          SendMessage.infoMessage(player, "Starting cleanup of expired player data...");
-         String text = ConfigManager.getConfig().getString("database-cleanup.remove-player-data-after");
+         String expiryText = ConfigManager.getConfig().getString("database-cleanup.remove-player-data-after");
 
          try {
-            long time = TimeUtils.getTime(text);
-            int value = database.removeExpiredPlayerData(time);
-            SendMessage.infoMessage(player, "Removed " + value + " unique expired player entries from database");
+            long time = TimeUtils.getTime(expiryText);
+            int removedPlayerCount = database.removeExpiredPlayerData(time);
+            SendMessage.infoMessage(player, "Removed " + removedPlayerCount + " unique expired player entries from database");
          } catch (IllegalArgumentException exception) {
-            SendMessage.errorMessage(player, "Failed to remove expired player data, failed to parse expire date for player data from config as '" + text + "'");
+            SendMessage.errorMessage(player, "Failed to remove expired player data, failed to parse expire date for player data from config as '" + expiryText + "'");
             exception.printStackTrace();
             return;
          } catch (Exception exception) {
@@ -169,12 +173,12 @@ public class Cleanup extends SubCommad {
 
          try {
             Map<String, Map<String, Set<String>>> expiredItemData = database.getExpiredItemData();
-            long value = expiredItemData.entrySet()
+            long expiredItemCount = expiredItemData.entrySet()
                .stream()
-               .flatMap(entry -> entry.getValue().keySet().stream().map(element -> entry.getKey() + "." + element))
+               .flatMap(entry -> entry.getValue().keySet().stream().map(itemId -> entry.getKey() + "." + itemId))
                .distinct()
                .count();
-            if (value < 1L) {
+            if (expiredItemCount < 1L) {
                SendMessage.warnMessage(player, "No expired item data found in database to remove");
                return;
             }
@@ -183,16 +187,16 @@ public class Cleanup extends SubCommad {
                this.plugin,
                ChatColor.RED
                   + "Found "
-                  + value
+                  + expiredItemCount
                   + " unique shop items which aren't loaded and can be removed. Are you sure you want to remove this data from the database for limited stock, sell limits and/or dynamic pricing?"
                   + ChatColor.GREEN
                   + "\nEnter 'yes' or 'no' in chat to continue.",
                player,
-               element -> {
+               confirmed -> {
                   try {
-                     if (element) {
+                     if (confirmed) {
                         database.removeExpiredItemData(expiredItemData);
-                        SendMessage.infoMessage(player, "Successfully removed " + value + " unique expired item entries from database");
+                        SendMessage.infoMessage(player, "Successfully removed " + expiredItemCount + " unique expired item entries from database");
                      } else {
                         SendMessage.warnMessage(player, "Action cancelled");
                      }

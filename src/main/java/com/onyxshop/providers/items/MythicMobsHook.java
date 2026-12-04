@@ -17,6 +17,12 @@ import com.onyxshop.util.exceptions.ItemLoadException;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * Item provider bridging the MythicMobs plugin API.
+ *
+ * Builds Mythic items and can tag a stack with a player-context drop so skill-bound
+ * metadata is applied. Item generation must run on the server thread.
+ */
 public class MythicMobsHook implements ItemProvider {
    private static final ItemType TYPE = new ItemType(ItemProviderType.MYTHIC_MOBS);
    private final OnyxShop plugin;

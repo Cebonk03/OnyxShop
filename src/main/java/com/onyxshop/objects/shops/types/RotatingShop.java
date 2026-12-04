@@ -41,6 +41,10 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Shop section whose displayed items rotate on a timer and are tracked per rotation window.
+ * Rotation runs through the shared scheduler, so updates are applied on the server thread.
+ */
 public class RotatingShop implements ShopSection {
    private final String section;
    public final ShopTitle title;
@@ -96,8 +100,8 @@ public class RotatingShop implements ShopSection {
    }
 
    @Override
-   public boolean isActionItem(String itemId, String text) {
-      return this.displayItems.get(itemId + "." + text) instanceof ActionItem;
+   public boolean isActionItem(String itemId, String subKey) {
+      return this.displayItems.get(itemId + "." + subKey) instanceof ActionItem;
    }
 
    @Override
@@ -126,8 +130,8 @@ public class RotatingShop implements ShopSection {
       return this.provider.getPage(page);
    }
 
-   public Map<Integer, DisplayItem> getStaticItems(int value) {
-      return this.staticItems.get(value);
+   public Map<Integer, DisplayItem> getStaticItems(int page) {
+      return this.staticItems.get(page);
    }
 
    @Override
@@ -189,13 +193,13 @@ public class RotatingShop implements ShopSection {
       if (this.provider.getCurrentItems() == null) {
          return null;
       } else {
-         ArrayList values = new ArrayList();
+         ArrayList rotatedItems = new ArrayList();
 
-         for (String text : this.provider.getCurrentItems()) {
-            values.add((ShopItem)this.displayItems.get(text));
+         for (String itemLoc : this.provider.getCurrentItems()) {
+            rotatedItems.add((ShopItem)this.displayItems.get(itemLoc));
          }
 
-         return values;
+         return rotatedItems;
       }
    }
 
@@ -203,8 +207,8 @@ public class RotatingShop implements ShopSection {
       this.provider.stopCurrent();
    }
 
-   public void forceRotate(boolean flag) {
-      this.provider.loadNextRotation(flag);
+   public void forceRotate(boolean silent) {
+      this.provider.loadNextRotation(silent);
    }
 
    public String getNextRotation() {
@@ -218,7 +222,7 @@ public class RotatingShop implements ShopSection {
 
    @Override
    public List<ShopItem> getPageItems(int page) {
-      List values = this.provider
+      List pageItems = this.provider
          .getPage(page)
          .getItemOrder()
          .stream()
@@ -228,10 +232,10 @@ public class RotatingShop implements ShopSection {
          .map(element -> (ShopItem)element)
          .collect(Collectors.toCollection(ArrayList::new));
       if (this.staticItems.containsKey(page)) {
-         this.staticItems.get(page).values().stream().filter(element -> element instanceof ShopItem).map(element -> (ShopItem)element).forEach(values::add);
+         this.staticItems.get(page).values().stream().filter(element -> element instanceof ShopItem).map(element -> (ShopItem)element).forEach(pageItems::add);
       }
 
-      return values;
+      return pageItems;
    }
 
    private void loadShopItems() {
@@ -239,7 +243,7 @@ public class RotatingShop implements ShopSection {
          ArrayList shopIds = new ArrayList();
 
          for (String itemId : this.itemLocs) {
-            Object value = ConfigManager.getShop(this.section).contains(itemId + ".action")
+            Object displayItem = ConfigManager.getShop(this.section).contains(itemId + ".action")
                ? new ActionItem(this.plugin, this, itemId)
                : new ShopItem(this.plugin, this, itemId);
             if (ConfigManager.getShop(this.section).contains(itemId + ".slot")) {
@@ -247,11 +251,11 @@ public class RotatingShop implements ShopSection {
 
                for (Integer amount : this.plugin.calculateAmount.getSlots(ConfigManager.getShop(this.section).getString(itemId + ".slot"))) {
                   Map map = this.staticItems.computeIfAbsent(amount / 54 + 1, key -> new HashMap<>());
-                  map.put(amount - amount / 54 * 54, value);
+                  map.put(amount - amount / 54 * 54, displayItem);
                }
             }
 
-            this.displayItems.put(this.section + "." + itemId, (DisplayItem)value);
+            this.displayItems.put(this.section + "." + itemId, (DisplayItem)displayItem);
          }
 
          this.itemLocs.removeAll(shopIds);
@@ -265,12 +269,12 @@ public class RotatingShop implements ShopSection {
    }
 
    private long loadUpdateInterval() {
-      String text = ConfigManager.getSection(this.section).getString("update-interval");
-      if (text == null) {
+      String intervalSetting = ConfigManager.getSection(this.section).getString("update-interval");
+      if (intervalSetting == null) {
          return 0L;
       } else {
          try {
-            return TimeUtils.getTime(text) / 1000L * 20L;
+            return TimeUtils.getTime(intervalSetting) / 1000L * 20L;
          } catch (Exception exception) {
             SendMessage.warnMessage("Invalid update-interval for shop '" + this.section + "', disabling periodic item updates...");
             return 0L;
@@ -288,47 +292,47 @@ public class RotatingShop implements ShopSection {
    }
 
    @Override
-   public void openShopSection(Player player, boolean flag) {
-      this.openShopSection(player, 1, flag);
+   public void openShopSection(Player player, boolean backButtonDisabled) {
+      this.openShopSection(player, 1, backButtonDisabled);
    }
 
    @Override
-   public void openShopSection(Player player, boolean flag, String shopId) {
-      this.openShopSection(player, 1, flag, shopId);
+   public void openShopSection(Player player, boolean backButtonDisabled, String shopId) {
+      this.openShopSection(player, 1, backButtonDisabled, shopId);
    }
 
    @Override
-   public void openShopSection(Player player, int value, boolean flag) {
-      this.openShopSection(player, value, flag, null);
+   public void openShopSection(Player player, int page, boolean backButtonDisabled) {
+      this.openShopSection(player, page, backButtonDisabled, null);
    }
 
    @Override
-   public void openShopSection(Player player, int value, boolean flag, @Nullable String shopId) {
-      ShopPageItems shopPageItems = this.provider.getPage(value);
+   public void openShopSection(Player player, int page, boolean backButtonDisabled, @Nullable String shopId) {
+      ShopPageItems shopPageItems = this.provider.getPage(page);
       Map items = shopPageItems.getItems();
-      if (this.staticItems.containsKey(value)) {
-         this.staticItems.get(value).forEach((key, value2) -> items.put(key, value2.getShopItem()));
+      if (this.staticItems.containsKey(page)) {
+         this.staticItems.get(page).forEach((key, displayItem) -> items.put(key, displayItem.getShopItem()));
       }
 
       User user = UserManager.getUser(player);
       boolean permission = PermissionsCache.hasPermission(player, "OnyxShop.itemindexes");
-      boolean flag2 = this.plugin.discountsActive && this.plugin.hasDiscount(this.section);
-      boolean flag3 = this.plugin.multipliers && this.plugin.hasMultiplier(this.section);
+      boolean discountsActive = this.plugin.discountsActive && this.plugin.hasDiscount(this.section);
+      boolean multipliersActive = this.plugin.multipliers && this.plugin.hasMultiplier(this.section);
       this.updateLore(
-         items, player, user.isPr(), user.isBedrock(), flag2, flag3, this.plugin.itemStockLore, this.plugin.sellLimits, false, permission, this.plugin.seasonalLore, value
+         items, player, user.isPr(), user.isBedrock(), discountsActive, multipliersActive, this.plugin.itemStockLore, this.plugin.sellLimits, false, permission, this.plugin.seasonalLore, page
       );
       if (this.plugin.bedrock && this.plugin.bedrockMenus && user.isBedrock() && this.plugin.getBedrockInventorys().isEnabledFor(player)) {
          this.plugin
             .getBedrockInventorys()
-            .openShopSection(player, this, value, flag, shopId, items, shopPageItems.getItemOrder(), this.fillItem, this.getTitle(player, value), shopPageItems.getSize(), this.navBar);
+            .openShopSection(player, this, page, backButtonDisabled, shopId, items, shopPageItems.getItemOrder(), this.fillItem, this.getTitle(player, page), shopPageItems.getSize(), this.navBar);
       } else {
          int size = this.plugin.resizeGUI && user.isBedrock() ? 54 : shopPageItems.getSize();
          InventoryHolder holder = InventoryUtil.getTopHolder(player);
          if (holder instanceof ShopPage) {
             ShopPage shopPage = (ShopPage)holder;
             if (this.section.equals(shopPage.getSection()) && size == shopPage.getSize()) {
-               shopPage.updateContents(this.plugin, player, items, shopPageItems.getItemOrder(), this.fillItem, value, this.navBar);
-               this.plugin.versionHandler.updateInventoryTitle(player, this.getTitle(player, value));
+               shopPage.updateContents(this.plugin, player, items, shopPageItems.getItemOrder(), this.fillItem, page, this.navBar);
+               this.plugin.versionHandler.updateInventoryTitle(player, this.getTitle(player, page));
                return;
             }
          }
@@ -341,11 +345,11 @@ public class RotatingShop implements ShopSection {
                   shopPageItems.getItemOrder(),
                   this.fillItem,
                   player,
-                  this.getTitle(player, value),
+                  this.getTitle(player, page),
                   this.section,
-                  value,
+                  page,
                   this.provider.getPageSize(),
-                  flag,
+                  backButtonDisabled,
                   this.navBar,
                   size,
                   shopId
@@ -381,32 +385,32 @@ public class RotatingShop implements ShopSection {
    private void updateLore(
       Map<Integer, ItemStack> map,
       Player player,
-      boolean flag,
-      boolean flag2,
-      boolean flag3,
-      boolean flag4,
-      boolean flag5,
-      boolean flag6,
-      boolean flag7,
-      boolean flag8,
-      boolean flag9,
-      int value
+      boolean isPr,
+      boolean isBedrock,
+      boolean discountsActive,
+      boolean multipliersActive,
+      boolean itemStockLore,
+      boolean sellLimits,
+      boolean editorPermission,
+      boolean itemIndexesPermission,
+      boolean seasonalLore,
+      int page
    ) {
-      LoreFormatter.PageIndex pageIndex = new LoreFormatter.PageIndex(this.section, value);
+      LoreFormatter.PageIndex pageIndex = new LoreFormatter.PageIndex(this.section, page);
       map.replaceAll(
-         (key, value2) -> {
-            if (value2.getType().equals(Material.AIR)) {
-               return (ItemStack)value2;
+         (key, itemStack) -> {
+            if (itemStack.getType().equals(Material.AIR)) {
+               return (ItemStack)itemStack;
             } else {
-               String item = this.provider.getPage(value).getItem(key);
+               String item = this.provider.getPage(page).getItem(key);
                if (item != null) {
                   DisplayItem displayItem = this.displayItems.get(this.section + "." + item);
                   return displayItem instanceof ShopItem
-                     ? this.updateLore(pageIndex, (ShopItem)displayItem, value2, player, flag, flag2, flag3, flag4, flag5, flag6, flag7, flag8, flag9, value)
-                     : this.updateLore((ActionItem)displayItem, value2, player, flag || flag2, false, flag8, value);
+                     ? this.updateLore(pageIndex, (ShopItem)displayItem, itemStack, player, isPr, isBedrock, discountsActive, multipliersActive, itemStockLore, sellLimits, editorPermission, itemIndexesPermission, seasonalLore, page)
+                     : this.updateLore((ActionItem)displayItem, itemStack, player, isPr || isBedrock, false, itemIndexesPermission, page);
                } else {
                   return this.updateLore(
-                     pageIndex, (ShopItem)this.staticItems.get(value).get(key), value2, player, flag, flag2, flag3, flag4, flag5, flag6, flag7, flag8, flag9, value
+                     pageIndex, (ShopItem)this.staticItems.get(page).get(key), itemStack, player, isPr, isBedrock, discountsActive, multipliersActive, itemStockLore, sellLimits, editorPermission, itemIndexesPermission, seasonalLore, page
                   );
                }
             }
@@ -419,16 +423,16 @@ public class RotatingShop implements ShopSection {
       ShopItem shopItem,
       ItemStack itemStack,
       Player player,
-      boolean flag,
-      boolean flag2,
-      boolean flag3,
-      boolean flag4,
-      boolean flag5,
-      boolean flag6,
-      boolean flag7,
-      boolean flag8,
-      boolean flag9,
-      int value
+      boolean isPr,
+      boolean isBedrock,
+      boolean discountsActive,
+      boolean multipliersActive,
+      boolean itemStockLore,
+      boolean sellLimits,
+      boolean editorPermission,
+      boolean itemIndexesPermission,
+      boolean seasonalLore,
+      int page
    ) {
       try {
          return this.plugin
@@ -440,18 +444,18 @@ public class RotatingShop implements ShopSection {
                player,
                this.section,
                this.nms && !shopItem.rgb,
-               flag,
-               flag2,
-               flag3,
-               flag4,
-               flag5,
-               flag6,
-               flag7,
-               flag8,
+               isPr,
+               isBedrock,
+               discountsActive,
+               multipliersActive,
+               itemStockLore,
+               sellLimits,
+               editorPermission,
+               itemIndexesPermission,
                shopItem.hasPermission(player, "shop", true),
                this.dynamicLore,
-               flag9 && shopItem.hasSeasonModifier(player.getWorld().getName()),
-               value,
+               seasonalLore && shopItem.hasSeasonModifier(player.getWorld().getName()),
+               page,
                this.getPages()
             );
       } catch (Exception exception) {
@@ -461,12 +465,12 @@ public class RotatingShop implements ShopSection {
       }
    }
 
-   private ItemStack updateLore(ActionItem actionItem, ItemStack itemStack, Player player, boolean flag, boolean flag2, boolean flag3, int value) {
+   private ItemStack updateLore(ActionItem actionItem, ItemStack itemStack, Player player, boolean forcePlainLore, boolean showItemEditorLore, boolean editorPermission, int page) {
       try {
          return this.plugin
             .getLoreFormatter()
             .format(
-               actionItem, itemStack, player, this.plugin.getEcoHandler().getEcon(this.section).getType(), this.section, this.nms, flag, flag2, flag3, value, this.getPages()
+               actionItem, itemStack, player, this.plugin.getEcoHandler().getEcon(this.section).getType(), this.section, this.nms, forcePlainLore, showItemEditorLore, editorPermission, page, this.getPages()
             );
       } catch (Exception exception) {
          SendMessage.logDebugMessage("Error occurred while updating shop lore of action item '" + actionItem.getItemPath() + "'");
@@ -475,17 +479,17 @@ public class RotatingShop implements ShopSection {
       }
    }
 
-   private Translatable getTitle(Player player, int value) {
-      return this.pageTitles.get(value).getTitle(player, value, this.provider.getPageSize());
+   private Translatable getTitle(Player player, int page) {
+      return this.pageTitles.get(page).getTitle(player, page, this.provider.getPageSize());
    }
 
    @Override
    public ItemStack updateItem(Player player, ShopItem shopItem) {
       ItemStack itemStack = new ItemStack(shopItem.getShopItem());
       boolean permission = PermissionsCache.hasPermission(player, "OnyxShop.itemindexes");
-      boolean permission2 = PermissionsCache.hasPermission(player, "OnyxShop.editshop.editor");
-      boolean flag = this.plugin.discountsActive && this.plugin.hasDiscount(this.section);
-      boolean flag2 = this.plugin.multipliers && this.plugin.hasMultiplier(this.section);
+      boolean editorPermission = PermissionsCache.hasPermission(player, "OnyxShop.editshop.editor");
+      boolean discountsActive = this.plugin.discountsActive && this.plugin.hasDiscount(this.section);
+      boolean multipliersActive = this.plugin.multipliers && this.plugin.hasMultiplier(this.section);
       return this.updateLore(
          (LoreFormatter.PageIndex)null,
          shopItem,
@@ -493,11 +497,11 @@ public class RotatingShop implements ShopSection {
          player,
          UserManager.getUser(player).isPr(),
          UserManager.getUser(player).isBedrock(),
-         flag,
-         flag2,
+         discountsActive,
+         multipliersActive,
          this.plugin.itemStockLore,
          this.plugin.sellLimits,
-         permission2,
+         editorPermission,
          permission,
          this.plugin.seasonalLore,
          this.getPageForShopItem(shopItem.itemLoc)

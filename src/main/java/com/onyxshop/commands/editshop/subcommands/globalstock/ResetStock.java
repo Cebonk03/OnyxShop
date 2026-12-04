@@ -13,6 +13,10 @@ import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.util.StringUtil;
 
+/**
+ * {@code /editshop globalstock reset <section> [item]} — clears the server-wide stock
+ * counters of one item, a section, or all items. A {@code *} argument widens the scope.
+ */
 public class ResetStock extends SubCommad {
    private final Methods methods;
    private final OnyxShop plugin;
@@ -46,11 +50,11 @@ public class ResetStock extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
-      if (values.length > 2) {
-         String text = values[2].equals("*") ? null : values[2];
-         if (text != null) {
-            this.section = this.methods.getSection(value, text);
+   public void perform(Object sender, String[] args) {
+      if (args.length > 2) {
+         String selection = args[2].equals("*") ? null : args[2];
+         if (selection != null) {
+            this.section = this.methods.getSection(sender, selection);
             if (this.section == null) {
                return;
             }
@@ -59,20 +63,20 @@ public class ResetStock extends SubCommad {
          }
 
          if (this.section != null) {
-            if (values.length <= 3) {
-               SendMessage.sendMessage(value, this.getSyntax());
+            if (args.length <= 3) {
+               SendMessage.sendMessage(sender, this.getSyntax());
                return;
             }
 
-            text = values[3].equals("*") ? null : values[3];
-            if (text != null) {
-               this.itemLoc = this.methods.getShopItemLoc(value, this.section, text);
+            selection = args[3].equals("*") ? null : args[3];
+            if (selection != null) {
+               this.itemLoc = this.methods.getShopItemLoc(sender, this.section, selection);
                if (this.itemLoc == null) {
                   return;
                }
 
                if (this.plugin.getLimitedStockProvider().getItemStockMode(this.section + "." + this.itemLoc) != 1) {
-                  SendMessage.warnMessage(value, "This item does not have any global stock limits");
+                  SendMessage.warnMessage(sender, "This item does not have any global stock limits");
                   return;
                }
             } else {
@@ -85,44 +89,44 @@ public class ResetStock extends SubCommad {
             this.plugin
                .getLimitedStockProvider()
                .resetItemStock(this.section, this.itemLoc, this.playerName == null ? null : Bukkit.getOfflinePlayer(this.playerName).getUniqueId(), 1);
-            SendMessage.infoMessage(value, Lang.STOCK_LIMIT_RESET_SUCCESSFUL.get().replace("%time%", String.valueOf(System.currentTimeMillis() - startTime)));
+            SendMessage.infoMessage(sender, Lang.STOCK_LIMIT_RESET_SUCCESSFUL.get().replace("%time%", String.valueOf(System.currentTimeMillis() - startTime)));
          } catch (Exception exception) {
-            SendMessage.warnMessage(value, "Failed to reset stock limit, see console for details");
+            SendMessage.warnMessage(sender, "Failed to reset stock limit, see console for details");
             exception.printStackTrace();
          }
       } else {
-         SendMessage.sendMessage(value, this.getSyntax());
+         SendMessage.sendMessage(sender, this.getSyntax());
       }
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
-      switch (values.length) {
+   public List<String> getTabCompletion(String[] args) {
+      switch (args.length) {
          case 3:
-            if (!values[2].isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[2], this.plugin.getShopSections(), values2);
-               Collections.sort(values2);
-               values2.add("*");
-               return values2;
+            if (!args[2].isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[2], this.plugin.getShopSections(), suggestions);
+               Collections.sort(suggestions);
+               suggestions.add("*");
+               return suggestions;
             }
 
-            ArrayList values2 = new ArrayList<>(this.plugin.getShopSections());
-            values2.add("*");
-            return values2;
+            ArrayList suggestions = new ArrayList<>(this.plugin.getShopSections());
+            suggestions.add("*");
+            return suggestions;
          case 4:
-            if (values[2].equals("*") && !this.plugin.getShopSections().contains(values[2])) {
+            if (args[2].equals("*") && !this.plugin.getShopSections().contains(args[2])) {
                return null;
             } else {
-               if (!values[3].isEmpty()) {
-                  ArrayList values3 = new ArrayList();
-                  StringUtil.copyPartialMatches(values[3], this.plugin.getSection(values[2]).getShopItemLocs(), values3);
-                  Collections.sort(values3);
-                  values3.add("*");
-                  return values3;
+               if (!args[3].isEmpty()) {
+                  ArrayList partialMatches = new ArrayList();
+                  StringUtil.copyPartialMatches(args[3], this.plugin.getSection(args[2]).getShopItemLocs(), partialMatches);
+                  Collections.sort(partialMatches);
+                  partialMatches.add("*");
+                  return partialMatches;
                }
 
-               List shopItemLocs = this.plugin.getSection(values[2]).getShopItemLocs();
+               List shopItemLocs = this.plugin.getSection(args[2]).getShopItemLocs();
                shopItemLocs.add("*");
                return shopItemLocs;
             }

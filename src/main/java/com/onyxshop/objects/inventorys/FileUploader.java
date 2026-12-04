@@ -24,6 +24,9 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
+/**
+* GUI for selecting which layout files to upload and confirming the selection.
+*/
 public class FileUploader extends ShopInventory {
    private final Inventory inv;
    private final FileUploader.Listen listener = new FileUploader.Listen();
@@ -117,9 +120,9 @@ public class FileUploader extends ShopInventory {
       if (file.exists() && file.isDirectory()) {
          Arrays.stream(file.listFiles()).forEach(entry -> {
             if (entry.isDirectory()) {
-               for (File file2 : entry.listFiles()) {
-                  if (shops.contains(file2.getName().split("\\.")[0])) {
-                     shopIds.add(entry.getName() + "/" + file2.getName().split("\\.")[0]);
+               for (File shopFile : entry.listFiles()) {
+                  if (shops.contains(shopFile.getName().split("\\.")[0])) {
+                     shopIds.add(entry.getName() + "/" + shopFile.getName().split("\\.")[0]);
                   }
                }
             } else if (shops.contains(entry.getName().split("\\.")[0])) {
@@ -187,9 +190,9 @@ public class FileUploader extends ShopInventory {
 
                   FileUploader.this.quit();
 
-                  for (String text : FileUploader.this.shops) {
-                     FileUploader.this.files.add("shops/" + text + ".yml");
-                     FileUploader.this.files.add("sections/" + text + ".yml");
+                  for (String shopName : FileUploader.this.shops) {
+                     FileUploader.this.files.add("shops/" + shopName + ".yml");
+                     FileUploader.this.files.add("sections/" + shopName + ".yml");
                   }
 
                   FileUploader.this.onComplete.accept(FileUploader.this.files);
@@ -239,18 +242,18 @@ public class FileUploader extends ShopInventory {
       }
 
       private void update() {
-         for (String text : FileUploader.this.originalShops) {
+         for (String shopName : FileUploader.this.originalShops) {
             ItemBuilder itemBuilder;
-            if (FileUploader.this.shops.contains(text)) {
+            if (FileUploader.this.shops.contains(shopName)) {
                itemBuilder = new ItemBuilder(XMaterial.FILLED_MAP.parseMaterial());
                itemBuilder.withEnchantGlint();
                itemBuilder.hideFlags();
-               itemBuilder.withDisplayName("§a§l" + text);
+               itemBuilder.withDisplayName("§a§l" + shopName);
                itemBuilder.withLore("§6Click to deselect");
             } else {
                itemBuilder = new ItemBuilder(XMaterial.PAPER.parseMaterial());
                itemBuilder.hideFlags();
-               itemBuilder.withDisplayName("§c§l" + text);
+               itemBuilder.withDisplayName("§c§l" + shopName);
                itemBuilder.withLore("§6Click to select");
             }
 
@@ -263,14 +266,14 @@ public class FileUploader extends ShopInventory {
          this.inv.setItem(53, new ItemBuilder(Material.BARRIER).withDisplayName(Lang.BACK.get()).build());
       }
 
-      public void toggle(int value) {
-         ItemStack itemStack = this.inv.getItem(value);
+      public void toggle(int slot) {
+         ItemStack itemStack = this.inv.getItem(slot);
          String itemId = ChatColor.stripColor(itemStack.getItemMeta().getDisplayName());
          if (FileUploader.this.shops.contains(itemId)) {
             ItemBuilder itemBuilder = new ItemBuilder(XMaterial.PAPER.parseMaterial());
             itemBuilder.withDisplayName("§c§l" + itemId);
             itemBuilder.withLore("§6Click to select");
-            this.inv.setItem(value, itemBuilder.build());
+            this.inv.setItem(slot, itemBuilder.build());
             FileUploader.this.shops.remove(itemId);
          } else {
             ItemBuilder itemBuilder = new ItemBuilder(XMaterial.FILLED_MAP.parseMaterial());
@@ -278,7 +281,7 @@ public class FileUploader extends ShopInventory {
             itemBuilder.hideFlags();
             itemBuilder.withDisplayName("§a§l" + itemId);
             itemBuilder.withLore("§6Click to deselect");
-            this.inv.setItem(value, itemBuilder.build());
+            this.inv.setItem(slot, itemBuilder.build());
             FileUploader.this.shops.add(itemId);
          }
       }

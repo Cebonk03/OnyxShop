@@ -30,26 +30,49 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.configuration.serialization.ConfigurationSerializable;
 import org.yaml.snakeyaml.Yaml;
 
+/**
+ * Yaml persistence helpers: copying configs into {@code backups/} and saving a
+ * {@link FileConfiguration} while preserving the comments and key order of the
+ * file already on disk.
+ *
+ * <p>All work is blocking file I/O and must run off the main thread when the
+ * server is live. Instances carry no state; every method is static.</p>
+ */
 public class ConfigUtil {
    public ConfigUtil() {
    }
 
-   public static void createBackup(String text, boolean flag) {
-      createBackup(Paths.get(OnyxShop.getInstance().getDataFolder().toURI().getPath(), text), flag);
+   /**
+    * Backs up a file located relative to the plugin data folder.
+    *
+    * @param fileName file name relative to {@code plugins/OnyxShop/}
+    * @param skipIfExists when true, do nothing if a backup of the same name
+    *     already exists; otherwise a numeric suffix is appended
+    */
+   public static void createBackup(String fileName, boolean skipIfExists) {
+      createBackup(Paths.get(OnyxShop.getInstance().getDataFolder().toURI().getPath(), fileName), skipIfExists);
    }
 
    public static void createBackup(Path path) {
       createBackup(path, false);
    }
 
-   public static void createBackup(Path path, boolean flag) {
-      String name = path.getFileName().toString();
+   /**
+    * Copies {@code path} into {@code backups/} with a timestamped name
+    * ({@code <base> yyyy-MM-dd HH-mm-ss[ n].yml}). Failures to create the backup
+    * directory or copy a file are logged, not thrown.
+    *
+    * @param skipIfExists when true, an existing target aborts silently instead
+    *     of falling back to a counter suffix
+    */
+   public static void createBackup(Path path, boolean skipIfExists) {
+      String fileName = path.getFileName().toString();
       DateTimeFormatter dateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm-ss");
       LocalDateTime localDateTime = LocalDateTime.now();
-      Path path2 = Paths.get(OnyxShop.getInstance().getDataFolder() + "/backups/");
-      if (!Files.exists(path2) || !Files.isDirectory(path2)) {
+      Path backupDir = Paths.get(OnyxShop.getInstance().getDataFolder() + "/backups/");
+      if (!Files.exists(backupDir) || !Files.isDirectory(backupDir)) {
          try {
-            Files.createDirectory(path2);
+            Files.createDirectory(backupDir);
          } catch (FileAlreadyExistsException exception) {
          } catch (IOException exception) {
             exception.printStackTrace();
@@ -58,27 +81,35 @@ public class ConfigUtil {
 
       try {
          try {
-            Files.copy(path, Paths.get(path2.toString(), name.split("\\.")[0] + " " + dateTimeFormatter.format(localDateTime) + ".yml"));
-            SendMessage.infoMessage(Lang.CREATING_BACKUP.get().replace("%fileName%", name));
+            Files.copy(path, Paths.get(backupDir.toString(), fileName.split("\\.")[0] + " " + dateTimeFormatter.format(localDateTime) + ".yml"));
+            SendMessage.infoMessage(Lang.CREATING_BACKUP.get().replace("%fileName%", fileName));
          } catch (FileAlreadyExistsException exception) {
-            if (flag) {
+            if (skipIfExists) {
                return;
             }
 
-            int value = 1;
-            String text = name.split("\\.")[0] + " " + dateTimeFormatter.format(localDateTime) + " " + value + "." + name.split("\\.")[1];
+            int suffixCounter = 1;
+            String backupName = fileName.split("\\.")[0] + " " + dateTimeFormatter.format(localDateTime) + " " + suffixCounter + "." + fileName.split("\\.")[1];
 
-            while (new File(path2.toString(), text).exists()) {
-               value++;
+            while (new File(backupDir.toString(), backupName).exists()) {
+               suffixCounter++;
             }
 
-            Files.copy(path, Paths.get(path2.toString(), text));
+            Files.copy(path, Paths.get(backupDir.toString(), backupName));
          }
       } catch (Exception exception) {
          exception.printStackTrace();
       }
    }
 
+   /**
+    * Ensures {@code config.yml} exists and merges the keys of the shipped
+    * resource version over the on-disk values, then reloads the plugin config.
+    * An unreadable config is marked through {@link ConfigManager#badYaml} and
+    * reported in chat instead of being replaced.
+    *
+    * @return true when the config is usable, false when it could not be read
+    */
    public static boolean loadConfig() {
       if (new File(OnyxShop.getInstance().getDataFolder(), "config.yml").exists()) {
          try {
@@ -89,12 +120,12 @@ public class ConfigUtil {
             }
 
             BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(OnyxShop.getInstance().getResource("config.yml"), StandardCharsets.UTF_8));
-            List<String> values = bufferedReader.lines().collect(Collectors.toList());
+            List<String> defaultLines = bufferedReader.lines().collect(Collectors.toList());
             bufferedReader.close();
             StringBuilder builder = new StringBuilder();
 
-            for (String text : values) {
-               builder.append(text).append("\n");
+            for (String line : defaultLines) {
+               builder.append(line).append("\n");
             }
 
             Files.write(
@@ -104,13 +135,13 @@ public class ConfigUtil {
                StandardOpenOption.TRUNCATE_EXISTING
             );
             File file = new File(OnyxShop.getInstance().getDataFolder(), "config.yml");
-            YamlConfiguration config2 = OnyxShop.getInstance().loadConfiguration(file, "config.yml");
+            YamlConfiguration mergedConfig = OnyxShop.getInstance().loadConfiguration(file, "config.yml");
 
-            for (String text : config.getKeys(false)) {
-               config2.set(text, config.get(text));
+            for (String key : config.getKeys(false)) {
+               mergedConfig.set(key, config.get(key));
             }
 
-            save(config2, file);
+            save(mergedConfig, file);
             OnyxShop.getInstance().reloadConfig();
             if (ConfigManager.badYaml != null && ConfigManager.badYaml.equals("config.yml")) {
                ConfigManager.badYaml = null;
@@ -130,6 +161,11 @@ public class ConfigUtil {
       return true;
    }
 
+   /**
+    * Writes {@code fileConfiguration} to {@code file} key by key, re-attaching
+    * the comments parsed from the file's previous contents. A null
+    * configuration only emits an error message.
+    */
    public static void save(FileConfiguration fileConfiguration, File file) {
       if (fileConfiguration == null) {
          SendMessage.errorMessage(Lang.COULD_NOT_SAVE_CONFIG.get().replace("%fileName%", file.getName()));
@@ -140,42 +176,42 @@ public class ConfigUtil {
             bufferedReader.close();
             BufferedWriter bufferedWriter = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8));
 
-            for (String text : fileConfiguration.getKeys(true)) {
-               String[] values = text.split("\\.");
-               String text2 = values[values.length - 1];
-               String text3 = (String)comments.remove(text);
+            for (String keyPath : fileConfiguration.getKeys(true)) {
+               String[] keyParts = keyPath.split("\\.");
+               String leafKey = keyParts[keyParts.length - 1];
+               String comment = (String)comments.remove(keyPath);
                StringBuilder builder = new StringBuilder();
-               int value = values.length - 1;
-               appendPrefixSpaces(builder, value);
-               String text4 = builder.toString();
-               if (text3 != null) {
-                  bufferedWriter.write(text3);
+               int depth = keyParts.length - 1;
+               appendPrefixSpaces(builder, depth);
+               String indentPrefix = builder.toString();
+               if (comment != null) {
+                  bufferedWriter.write(comment);
                }
 
-               Object value2 = fileConfiguration.get(text);
-               if (value2 instanceof ConfigurationSerializable) {
-                  bufferedWriter.write(text4 + text2 + ": " + new Yaml().dump(((ConfigurationSerializable)value2).serialize()));
-               } else if (!(value2 instanceof String) && !(value2 instanceof Character)) {
-                  if (value2 instanceof List) {
-                     bufferedWriter.write(getListAsString((List)value2, text2, text4));
-                  } else if (value2 instanceof MemorySection) {
-                     bufferedWriter.write(text4 + text2 + ":\n");
+               Object configValue = fileConfiguration.get(keyPath);
+               if (configValue instanceof ConfigurationSerializable) {
+                  bufferedWriter.write(indentPrefix + leafKey + ": " + new Yaml().dump(((ConfigurationSerializable)configValue).serialize()));
+               } else if (!(configValue instanceof String) && !(configValue instanceof Character)) {
+                  if (configValue instanceof List) {
+                     bufferedWriter.write(getListAsString((List)configValue, leafKey, indentPrefix));
+                  } else if (configValue instanceof MemorySection) {
+                     bufferedWriter.write(indentPrefix + leafKey + ":\n");
                   } else {
-                     bufferedWriter.write(text4 + text2 + ": " + new Yaml().dump(value2));
+                     bufferedWriter.write(indentPrefix + leafKey + ": " + new Yaml().dump(configValue));
                   }
                } else {
-                  if (value2 instanceof String) {
-                     String text5 = (String)value2;
-                     value2 = text5.replace("\n", "\\n");
+                  if (configValue instanceof String) {
+                     String rawString = (String)configValue;
+                     configValue = rawString.replace("\n", "\\n");
                   }
 
-                  bufferedWriter.write(text4 + text2 + ": " + new Yaml().dump(value2).replace("\n ", ""));
+                  bufferedWriter.write(indentPrefix + leafKey + ": " + new Yaml().dump(configValue).replace("\n ", ""));
                }
             }
 
-            String text = (String)comments.get(null);
-            if (text != null) {
-               bufferedWriter.write(text);
+            String trailingComment = (String)comments.get(null);
+            if (trailingComment != null) {
+               bufferedWriter.write(trailingComment);
             }
 
             bufferedWriter.close();
@@ -186,88 +222,97 @@ public class ConfigUtil {
       }
    }
 
-   private static Map<String, String> getComments(List<String> values) {
-      HashMap map = new HashMap();
-      StringBuilder builder = new StringBuilder();
-      StringBuilder builder2 = new StringBuilder();
-      int value = 0;
+   /**
+    * Rebuilds the comment blocks of a yaml file and keys them by their dotted
+    * configuration path. Comments preceding the first key are stored under a
+    * null key.
+    */
+   private static Map<String, String> getComments(List<String> lines) {
+      HashMap commentsByPath = new HashMap();
+      StringBuilder pendingComment = new StringBuilder();
+      StringBuilder keyBuilder = new StringBuilder();
+      int indentLevel = 0;
 
-      for (String text : values) {
-         if (text == null || !text.trim().startsWith("-")) {
-            if (text != null && !text.trim().equals("") && !text.trim().startsWith("#")) {
-               value = setFullKey(builder2, text, value);
-               if (builder2.length() > 0) {
-                  map.put(builder2.toString(), builder.toString());
-                  builder.setLength(0);
+      for (String line : lines) {
+         if (line == null || !line.trim().startsWith("-")) {
+            if (line != null && !line.trim().equals("") && !line.trim().startsWith("#")) {
+               indentLevel = setFullKey(keyBuilder, line, indentLevel);
+               if (keyBuilder.length() > 0) {
+                  commentsByPath.put(keyBuilder.toString(), pendingComment.toString());
+                  pendingComment.setLength(0);
                }
             } else {
-               builder.append(text).append("\n");
+               pendingComment.append(line).append("\n");
             }
          }
       }
 
-      if (builder.length() > 0) {
-         map.put(null, builder.toString());
+      if (pendingComment.length() > 0) {
+         commentsByPath.put(null, pendingComment.toString());
       }
 
-      return map;
+      return commentsByPath;
    }
 
-   private static int setFullKey(StringBuilder builder, String key, int value) {
-      int amount = countIndents(key);
-      String text = key.trim().split(":")[0];
-      if (builder.length() == 0) {
-         builder.append(text);
-      } else if (amount == value) {
-         removeLastKey(builder);
-         if (builder.length() > 0) {
-            builder.append(".");
+   /**
+    * Updates the dotted path in {@code keyBuilder} for one yaml line according
+    * to its indentation, and returns that indentation level.
+    */
+   private static int setFullKey(StringBuilder keyBuilder, String line, int parentIndent) {
+      int indent = countIndents(line);
+      String leafKey = line.trim().split(":")[0];
+      if (keyBuilder.length() == 0) {
+         keyBuilder.append(leafKey);
+      } else if (indent == parentIndent) {
+         removeLastKey(keyBuilder);
+         if (keyBuilder.length() > 0) {
+            keyBuilder.append(".");
          }
 
-         builder.append(text);
-      } else if (amount > value) {
-         builder.append(".").append(text);
+         keyBuilder.append(leafKey);
+      } else if (indent > parentIndent) {
+         keyBuilder.append(".").append(leafKey);
       } else {
-         int value2 = value - amount;
+         int parentsToDrop = parentIndent - indent;
 
-         for (int index = 0; index < value2 + 1; index++) {
-            removeLastKey(builder);
+         for (int level = 0; level < parentsToDrop + 1; level++) {
+            removeLastKey(keyBuilder);
          }
 
-         if (builder.length() > 0) {
-            builder.append(".");
+         if (keyBuilder.length() > 0) {
+            keyBuilder.append(".");
          }
 
-         builder.append(text);
+         keyBuilder.append(leafKey);
       }
 
-      return amount;
+      return indent;
    }
 
-   private static String getListAsString(List values, String text, String text2) {
-      StringBuilder builder = new StringBuilder(text2).append(text).append(":");
-      if (values.isEmpty()) {
+   private static String getListAsString(List entries, String key, String indentPrefix) {
+      StringBuilder builder = new StringBuilder(indentPrefix).append(key).append(":");
+      if (entries.isEmpty()) {
          builder.append(" []\n");
          return builder.toString();
       } else {
          builder.append("\n");
 
-         for (int size = 0; size < values.size(); size++) {
-            Object value = values.get(size);
-            if (value instanceof String || value instanceof Character) {
-               String text3 = value.toString();
-               if (text3.contains("\"") || text3.contains("'")) {
-                  text3 = text3.replace("'", "''");
+         for (int elementIndex = 0; elementIndex < entries.size(); elementIndex++) {
+            Object entry = entries.get(elementIndex);
+            if (entry instanceof String || entry instanceof Character) {
+               String elementText = entry.toString();
+               if (elementText.contains("\"") || elementText.contains("'")) {
+                  elementText = elementText.replace("'", "''");
                }
 
-               builder.append(text2).append("- '").append(text3).append("'");
-            } else if (value instanceof List) {
-               builder.append(text2).append("- ").append(new Yaml().dump(value));
+               builder.append(indentPrefix).append("- '").append(elementText).append("'");
+            } else if (entry instanceof List) {
+               builder.append(indentPrefix).append("- ").append(new Yaml().dump(entry));
             } else {
-               builder.append(text2).append("- ").append(value);
+               builder.append(indentPrefix).append("- ").append(entry);
             }
 
-            if (size != values.size()) {
+            if (elementIndex != entries.size()) {
                builder.append("\n");
             }
          }
@@ -276,42 +321,44 @@ public class ConfigUtil {
       }
    }
 
-   private static int countIndents(String text) {
-      int amount = 0;
+   /** Counts leading spaces and converts them to two-space indent levels. */
+   private static int countIndents(String line) {
+      int indentChars = 0;
 
-      for (char character : text.toCharArray()) {
+      for (char character : line.toCharArray()) {
          if (character != ' ') {
             break;
          }
 
-         amount++;
+         indentChars++;
       }
 
-      return amount / 2;
+      return indentChars / 2;
    }
 
+   /** Removes the last dotted segment from {@code builder}, or clears it. */
    private static void removeLastKey(StringBuilder builder) {
-      String key = builder.toString();
-      String[] values = key.split("\\.");
-      if (values.length == 1) {
+      String path = builder.toString();
+      String[] segments = path.split("\\.");
+      if (segments.length == 1) {
          builder.setLength(0);
       } else {
-         key = key.substring(0, key.length() - values[values.length - 1].length() - 1);
-         builder.setLength(key.length());
+         path = path.substring(0, path.length() - segments[segments.length - 1].length() - 1);
+         builder.setLength(path.length());
       }
    }
 
-   private static String getPrefixSpaces(int value) {
+   private static String getPrefixSpaces(int depth) {
       StringBuilder builder = new StringBuilder();
 
-      for (int index = 0; index < value; index++) {
+      for (int level = 0; level < depth; level++) {
          builder.append("  ");
       }
 
       return builder.toString();
    }
 
-   private static void appendPrefixSpaces(StringBuilder builder, int value) {
-      builder.append(getPrefixSpaces(value));
+   private static void appendPrefixSpaces(StringBuilder builder, int depth) {
+      builder.append(getPrefixSpaces(depth));
    }
 }

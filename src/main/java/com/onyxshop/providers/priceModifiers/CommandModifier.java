@@ -5,6 +5,10 @@ import java.util.Map;
 import java.util.UUID;
 import org.bukkit.entity.Player;
 
+/**
+ * Applies per-player percentage modifiers granted by shop commands. Values are percentages:
+ * {@code 100} means unchanged price.
+ */
 public class CommandModifier extends PriceModifier {
    private final Map<UUID, Double> modifiers = new HashMap<>();
 

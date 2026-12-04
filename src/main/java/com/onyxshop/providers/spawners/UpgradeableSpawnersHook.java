@@ -19,6 +19,13 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Spawner provider bridging the UpgradeableSpawners plugin.
+ *
+ * Item entity type and upgrade settings are encoded in {@code PublicBukkitValues}
+ * NBT; {@code SpawnerData} compares those settings so differently upgraded spawners
+ * are not treated as the same shop item.
+ */
 public class UpgradeableSpawnersHook implements SpawnerProvider {
    private static final String AMOUNT = "PublicBukkitValues::upgradeablespawners:uspawners";
    private static final String OWNER = "PublicBukkitValues::upgradeablespawners:o";
@@ -90,9 +97,9 @@ public class UpgradeableSpawnersHook implements SpawnerProvider {
    }
 
    @Override
-   public boolean isShopSpawner(ItemStack itemStack, ItemStack itemStack2, List<String> shopIds) {
+   public boolean isShopSpawner(ItemStack candidateItem, ItemStack shopSpawnerItem, List<String> ignoredTags) {
       try {
-         List values = NBTMaps.getTags(
+         List tagsToIgnore = NBTMaps.getTags(
             false,
             "PublicBukkitValues::upgradeablespawners:l",
             "PublicBukkitValues::upgradeablespawners:bought",
@@ -103,8 +110,8 @@ public class UpgradeableSpawnersHook implements SpawnerProvider {
             "display::Lore",
             "HideFlags"
          );
-         values.addAll(shopIds);
-         return new UpgradeableSpawnersHook.SpawnerData(itemStack).equals(new UpgradeableSpawnersHook.SpawnerData(itemStack2)) && this.plugin.isSimilar(itemStack, itemStack2, values);
+         tagsToIgnore.addAll(ignoredTags);
+         return new UpgradeableSpawnersHook.SpawnerData(candidateItem).equals(new UpgradeableSpawnersHook.SpawnerData(shopSpawnerItem)) && this.plugin.isSimilar(candidateItem, shopSpawnerItem, tagsToIgnore);
       } catch (IllegalArgumentException exception) {
          exception.printStackTrace();
          return false;
@@ -128,6 +135,7 @@ public class UpgradeableSpawnersHook implements SpawnerProvider {
       }
    }
 
+   /** Snapshot of the upgrade settings encoded on a spawner item. */
    private class SpawnerData {
       private int NEARBY_ENTITIES = 0;
       private int PLAYER_RANGE = 0;
@@ -140,35 +148,35 @@ public class UpgradeableSpawnersHook implements SpawnerProvider {
          if (nbtString == null) {
             throw new IllegalArgumentException("Data cannot be null");
          } else {
-            String[] values = nbtString.replace("\"", "").split(",");
+            String[] settingPairs = nbtString.replace("\"", "").split(",");
 
-            for (String text : values) {
-               switch (UpgradeableSpawnersHook.SpawnerSettings.valueOf(text.split(":")[0])) {
+            for (String settingPair : settingPairs) {
+               switch (UpgradeableSpawnersHook.SpawnerSettings.valueOf(settingPair.split(":")[0])) {
                   case NEARBY_ENTITIES:
-                     this.NEARBY_ENTITIES = Integer.parseInt(text.split(":")[1]);
+                     this.NEARBY_ENTITIES = Integer.parseInt(settingPair.split(":")[1]);
                      break;
                   case PLAYER_RANGE:
-                     this.PLAYER_RANGE = Integer.parseInt(text.split(":")[1]);
+                     this.PLAYER_RANGE = Integer.parseInt(settingPair.split(":")[1]);
                      break;
                   case PERIOD_AMOUNT:
-                     this.PERIOD_AMOUNT = Integer.parseInt(text.split(":")[1]);
+                     this.PERIOD_AMOUNT = Integer.parseInt(settingPair.split(":")[1]);
                      break;
                   case SPAWN_AMOUNT:
-                     this.SPAWN_AMOUNT = Integer.parseInt(text.split(":")[1]);
+                     this.SPAWN_AMOUNT = Integer.parseInt(settingPair.split(":")[1]);
                      break;
                   case SPAWN_INTERVAL:
-                     this.SPAWN_INTERVAL = Integer.parseInt(text.split(":")[1]);
+                     this.SPAWN_INTERVAL = Integer.parseInt(settingPair.split(":")[1]);
                }
             }
          }
       }
 
       @Override
-      public boolean equals(Object value) {
-         if (this == value) {
+      public boolean equals(Object other) {
+         if (this == other) {
             return true;
-         } else if (value != null && this.getClass() == value.getClass()) {
-            UpgradeableSpawnersHook.SpawnerData spawnerData = (UpgradeableSpawnersHook.SpawnerData)value;
+         } else if (other != null && this.getClass() == other.getClass()) {
+            UpgradeableSpawnersHook.SpawnerData spawnerData = (UpgradeableSpawnersHook.SpawnerData)other;
             return this.NEARBY_ENTITIES == spawnerData.NEARBY_ENTITIES
                && this.PLAYER_RANGE == spawnerData.PLAYER_RANGE
                && this.PERIOD_AMOUNT == spawnerData.PERIOD_AMOUNT
@@ -185,6 +193,7 @@ public class UpgradeableSpawnersHook implements SpawnerProvider {
       }
    }
 
+   /** Keys accepted in the encoded upgrade settings string. */
    private static enum SpawnerSettings {
       NEARBY_ENTITIES,
       PLAYER_RANGE,

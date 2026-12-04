@@ -24,6 +24,16 @@ import net.kyori.adventure.text.serializer.legacy.CharacterAndFormat;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.Builder;
 
+/**
+ * Adventure/MiniMessage conversion layer with legacy-color support. Wraps
+ * {@link LegacyComponentSerializer} and {@link MiniMessage} so the rest of the
+ * plugin can pass either {@code §}-coded strings or MiniMessage around.
+ *
+ * <p>The serializers are built once in the static initializer and are immutable
+ * afterwards, so conversion methods are safe to call from any thread. When the
+ * server lacks the Adventure API pieces (older or Bedrock-flavored setups) the
+ * initializer falls back to standard legacy colors and logs the failure.</p>
+ */
 public class AdventureUtil extends AdventureUtils {
    private static final Pattern tagPattern;
    private static final Pattern rgbSerializer = Pattern.compile("(?<![:/<&{])(#([0-9a-fA-F]{6}))");
@@ -42,13 +52,13 @@ public class AdventureUtil extends AdventureUtils {
    }
 
    @Override
-   public String formatMiniToLegacy(String text) {
-      return legacyDeserializer.serialize(this.formatMini(text));
+   public String formatMiniToLegacy(String message) {
+      return legacyDeserializer.serialize(this.formatMini(message));
    }
 
    @Override
-   public Component formatMini(String text) {
-      return miniMessage.deserialize(text.replace('§', '&'));
+   public Component formatMini(String message) {
+      return miniMessage.deserialize(message.replace('§', '&'));
    }
 
    public static String serialize(Component component) {
@@ -56,8 +66,8 @@ public class AdventureUtil extends AdventureUtils {
    }
 
    @Override
-   public String formatLegacyToMini(String text) {
-      return ((String)miniMessage.serialize(legacySerializer.deserialize(rgbSerializer.matcher(text.replace('§', '&')).replaceAll("<$1>"))))
+   public String formatLegacyToMini(String message) {
+      return ((String)miniMessage.serialize(legacySerializer.deserialize(rgbSerializer.matcher(message.replace('§', '&')).replaceAll("<$1>"))))
          .replace("\\<", "<");
    }
 
@@ -65,31 +75,37 @@ public class AdventureUtil extends AdventureUtils {
       return legacyDeserializer.serialize(component);
    }
 
+   /**
+    * Renders a component to a Bedrock-compatible legacy string. On color changes
+    * an explicit {@code §r} is inserted so colors do not bleed, and active
+    * decorations are re-applied after every newline, since Bedrock does not keep
+    * formatting across line breaks.
+    */
    public static String toBedrockLegacy(Component component) {
-      String text = bedrockLegacySerializer.serialize(component);
-      int value = text.length();
-      StringBuilder builder = new StringBuilder(value);
-      int value2 = 0;
-      boolean flag = false;
+      String legacyText = bedrockLegacySerializer.serialize(component);
+      int textLength = legacyText.length();
+      StringBuilder builder = new StringBuilder(textLength);
+      int formatBits = 0;
+      boolean sawReset = false;
 
-      for (int index = 0; index < value; index++) {
-         char character = text.charAt(index);
-         if (character == 167 && index != value - 1) {
-            char character2 = text.charAt(++index);
-            if (!flag || character2 != 'r') {
-               if (!flag && BEDROCK_COLORS.indexOf(character2) != -1 && value2 != 0) {
+      for (int index = 0; index < textLength; index++) {
+         char character = legacyText.charAt(index);
+         if (character == 167 && index != textLength - 1) {
+            char codeChar = legacyText.charAt(++index);
+            if (!sawReset || codeChar != 'r') {
+               if (!sawReset && BEDROCK_COLORS.indexOf(codeChar) != -1 && formatBits != 0) {
                   builder.append("§r");
                }
 
-               builder.append("§").append(character2);
-               flag = character2 == 'r';
-               value2 = setBedrockFormattingFlag(value2, character2);
+               builder.append("§").append(codeChar);
+               sawReset = codeChar == 'r';
+               formatBits = setBedrockFormattingFlag(formatBits, codeChar);
             }
          } else {
             builder.append(character);
-            flag = false;
-            if (character == '\n' && value2 != 0) {
-               applyBedrockFormattingFlags(value2, builder);
+            sawReset = false;
+            if (character == '\n' && formatBits != 0) {
+               applyBedrockFormattingFlags(formatBits, builder);
             }
          }
       }
@@ -97,146 +113,157 @@ public class AdventureUtil extends AdventureUtils {
       return builder.toString();
    }
 
-   private static int setBedrockFormattingFlag(int value, char character) {
-      if (character == 'r') {
+   /** Sets the color/decoration bit for a legacy code and returns the new mask. */
+   private static int setBedrockFormattingFlag(int formatBits, char codeChar) {
+      if (codeChar == 'r') {
          return 0;
       } else {
-         int index = BEDROCK_COLORS.indexOf(character);
+         int index = BEDROCK_COLORS.indexOf(codeChar);
          if (index == -1) {
-            index = BEDROCK_DECORATIONS.indexOf(character);
-            return index == -1 ? value : value | 1 << BEDROCK_COLORS.length() + index;
+            index = BEDROCK_DECORATIONS.indexOf(codeChar);
+            return index == -1 ? formatBits : formatBits | 1 << BEDROCK_COLORS.length() + index;
          } else {
             return 1 << index;
          }
       }
    }
 
-   private static void applyBedrockFormattingFlags(int value, StringBuilder builder) {
-      int value2 = BEDROCK_COLORS.length();
+   private static void applyBedrockFormattingFlags(int formatBits, StringBuilder builder) {
+      int colorsLength = BEDROCK_COLORS.length();
 
-      for (int index = 0; index < value2; index++) {
-         if ((value >> index & 1) == 1) {
+      for (int index = 0; index < colorsLength; index++) {
+         if ((formatBits >> index & 1) == 1) {
             builder.append("§").append(BEDROCK_COLORS.charAt(index));
          }
       }
 
       for (int index = 0; index < BEDROCK_DECORATIONS.length(); index++) {
-         if ((value >> index + value2 & 1) == 1) {
+         if ((formatBits >> index + colorsLength & 1) == 1) {
             builder.append("§").append(BEDROCK_DECORATIONS.charAt(index));
          }
       }
    }
 
    @Override
-   public Component formatLegacyAndMini(String text) {
-      return this.formatMini(this.formatLegacyToMini(text));
+   public Component formatLegacyAndMini(String message) {
+      return this.formatMini(this.formatLegacyToMini(message));
    }
 
    @Override
-   public String formatJsonString(String text) {
-      return (String)gsonSerializer.serialize(this.formatLegacyAndMini(text));
+   public String formatJsonString(String message) {
+      return (String)gsonSerializer.serialize(this.formatLegacyAndMini(message));
    }
 
    @Override
-   public String getAsJson(String text) {
-      return (String)gsonSerializer.serialize(legacySerializer.deserialize(text));
+   public String getAsJson(String message) {
+      return (String)gsonSerializer.serialize(legacySerializer.deserialize(message));
    }
 
-   public static Component fromGson(String text) {
-      return gsonSerializer.deserialize(text);
+   public static Component fromGson(String json) {
+      return gsonSerializer.deserialize(json);
    }
 
    @Override
-   public String getGsonComponent(String text) {
-      return (String)gsonSerializer.serialize(this.formatMini(this.formatLegacyToMini(text)));
+   public String getGsonComponent(String message) {
+      return (String)gsonSerializer.serialize(this.formatMini(this.formatLegacyToMini(message)));
    }
 
    public static String asGson(Component component) {
       return (String)gsonSerializer.serialize(component);
    }
 
-   public static String toMinecraftComponentRaw(String text) {
-      return (String)MinecraftComponentSerializer.get().serialize(miniMessage.deserialize(text));
+   public static String toMinecraftComponentRaw(String serializedComponent) {
+      return (String)MinecraftComponentSerializer.get().serialize(miniMessage.deserialize(serializedComponent));
    }
 
-   public static Object toMinecraftComponent(String text) {
-      return MinecraftComponentSerializer.get().deserialize(toMinecraftComponentRaw(text));
+   public static Object toMinecraftComponent(String serializedComponent) {
+      return MinecraftComponentSerializer.get().deserialize(toMinecraftComponentRaw(serializedComponent));
    }
 
-   public static String fromComponent(Object value) {
-      return (String)MinecraftComponentSerializer.get().serialize((Component)value);
+   public static String fromComponent(Object componentObject) {
+      return (String)MinecraftComponentSerializer.get().serialize((Component)componentObject);
    }
 
-   public static Object asVanilla(Translatable text) {
+   /**
+    * Converts a translatable component through Paper's native Adventure bridge.
+    * Uses reflection because the bridge only exists on Paper; falls back to the
+    * Bukkit component serializer on any failure.
+    */
+   public static Object asVanilla(Translatable translatable) {
       try {
-         return ReflectUtil.invokeStaticLegacyMethod("asVanilla", "io.papermc.paper.adventure.PaperAdventure", new Class[]{Component.class}, text.get());
+         return ReflectUtil.invokeStaticLegacyMethod("asVanilla", "io.papermc.paper.adventure.PaperAdventure", new Class[]{Component.class}, translatable.get());
       } catch (Exception exception) {
-         return MinecraftComponentSerializer.get().serialize((Component)text.get());
+         return MinecraftComponentSerializer.get().serialize((Component)translatable.get());
       }
    }
 
    @Override
-   public String stripColor(String text) {
-      return tagPattern.matcher(text).replaceAll("");
+   public String stripColor(String message) {
+      return tagPattern.matcher(message).replaceAll("");
    }
 
+   /**
+    * Scans a legacy/MiniMessage string from the end and returns the currently
+    * active formatting as {@code <tag><tag>...}. Returns an empty string when a
+    * closing color tag is found, since the effective color is then reset.
+    */
    @Override
-   public String getLastColors(String text) {
-      int value = text.length();
+   public String getLastColors(String message) {
+      int cursor = message.length();
       LinkedHashMap<String, Boolean> map = new LinkedHashMap<>();
-      String text2 = null;
-      boolean flag = false;
+      String lastColorTag = null;
+      boolean sawClosingColor = false;
 
-      while (value > 0) {
-         int index = text.lastIndexOf(60, value - 1);
+      while (cursor > 0) {
+         int index = message.lastIndexOf(60, cursor - 1);
          if (index == -1) {
             break;
          }
 
-         int value2 = text.indexOf(62, index);
-         if (value2 == -1) {
-            value = index;
+         int closingIndex = message.indexOf(62, index);
+         if (closingIndex == -1) {
+            cursor = index;
          } else {
-            String text3 = text.substring(index + 1, value2);
-            if (text3.startsWith("/")) {
-               String text4 = text3.substring(1);
-               if (text4.isEmpty() || AdventureUtil.Color.isValid(text4) || text3.substring(1).matches("#[0-9a-fA-F]{6}")) {
-                  flag = true;
-               } else if (AdventureUtil.Format.isValid(text4)) {
-                  map.put(text4.toLowerCase(), false);
+            String tagContent = message.substring(index + 1, closingIndex);
+            if (tagContent.startsWith("/")) {
+               String closingName = tagContent.substring(1);
+               if (closingName.isEmpty() || AdventureUtil.Color.isValid(closingName) || tagContent.substring(1).matches("#[0-9a-fA-F]{6}")) {
+                  sawClosingColor = true;
+               } else if (AdventureUtil.Format.isValid(closingName)) {
+                  map.put(closingName.toLowerCase(), false);
                }
-            } else if (text2 == null && AdventureUtil.Format.isValid(text3)) {
-               String text4 = text3.toLowerCase();
-               if (!map.containsKey(text4)) {
-                  map.put(text4, true);
+            } else if (lastColorTag == null && AdventureUtil.Format.isValid(tagContent)) {
+               String formatName = tagContent.toLowerCase();
+               if (!map.containsKey(formatName)) {
+                  map.put(formatName, true);
                }
-            } else if (text3.startsWith("#") && text3.matches("#[0-9a-fA-F]{6}") || AdventureUtil.Color.isValid(text3)) {
-               text2 = text3;
+            } else if (tagContent.startsWith("#") && tagContent.matches("#[0-9a-fA-F]{6}") || AdventureUtil.Color.isValid(tagContent)) {
+               lastColorTag = tagContent;
                break;
             }
 
-            value = index;
+            cursor = index;
          }
       }
 
-      if (text2 == null) {
+      if (lastColorTag == null) {
          return "";
-      } else if (flag) {
+      } else if (sawClosingColor) {
          return "";
       } else {
-         StringBuilder builder = new StringBuilder("<").append(text2).append(">");
-         ArrayList<String> values = new ArrayList<>();
+         StringBuilder builder = new StringBuilder("<").append(lastColorTag).append(">");
+         ArrayList<String> activeFormats = new ArrayList<>();
 
          for (Entry<String, Boolean> entry : map.entrySet()) {
             if ((Boolean)entry.getValue()) {
-               values.add((String)entry.getKey());
+               activeFormats.add((String)entry.getKey());
             }
          }
 
-         Collections.reverse(values);
+         Collections.reverse(activeFormats);
 
-         for (String text3 : values) {
-            builder.append("<").append(text3).append(">");
+         for (String formatName : activeFormats) {
+            builder.append("<").append(formatName).append(">");
          }
 
          return builder.toString();
@@ -286,32 +313,33 @@ public class AdventureUtil extends AdventureUtils {
       }
 
       bedrockLegacySerializer = legacyComponentSerializer;
-      StringBuilder builder2 = new StringBuilder();
-      StringBuilder builder3 = new StringBuilder();
+      StringBuilder colorChars = new StringBuilder();
+      StringBuilder decorationChars = new StringBuilder();
 
       for (CharacterAndFormat characterAndFormat : values) {
          if (characterAndFormat.format() instanceof TextColor) {
-            builder2.append(characterAndFormat.character());
+            colorChars.append(characterAndFormat.character());
          }
 
          if (characterAndFormat.format() instanceof TextDecoration) {
-            builder3.append(characterAndFormat.character());
+            decorationChars.append(characterAndFormat.character());
          }
       }
 
-      BEDROCK_COLORS = builder2.toString();
-      BEDROCK_DECORATIONS = builder3.toString();
-      net.kyori.adventure.text.minimessage.MiniMessage.Builder builder4 = MiniMessage.builder();
-      builder4.tags(TagResolver.standard());
-      builder4.strict(false);
-      miniMessage = builder4.build();
-      HashSet values2 = new HashSet();
-      values2.addAll(AdventureUtil.Color.names());
-      values2.addAll(AdventureUtil.Format.names());
-      values2.addAll(AdventureUtil.Special.names());
-      tagPattern = Pattern.compile("</?!?(?:(" + String.join("|", values2) + ")(?::[^>]+)?|#[0-9a-fA-F]{6})>");
+      BEDROCK_COLORS = colorChars.toString();
+      BEDROCK_DECORATIONS = decorationChars.toString();
+      net.kyori.adventure.text.minimessage.MiniMessage.Builder miniMessageBuilder = MiniMessage.builder();
+      miniMessageBuilder.tags(TagResolver.standard());
+      miniMessageBuilder.strict(false);
+      miniMessage = miniMessageBuilder.build();
+      HashSet tagNames = new HashSet();
+      tagNames.addAll(AdventureUtil.Color.names());
+      tagNames.addAll(AdventureUtil.Format.names());
+      tagNames.addAll(AdventureUtil.Special.names());
+      tagPattern = Pattern.compile("</?!?(?:(" + String.join("|", tagNames) + ")(?::[^>]+)?|#[0-9a-fA-F]{6})>");
    }
 
+   /** Named legacy chat colors with their enum constant names. */
    private static enum Color {
       BLACK("black"),
       DARK_BLUE("dark_blue"),
@@ -332,8 +360,8 @@ public class AdventureUtil extends AdventureUtils {
 
       private final String name;
 
-      private Color(String text) {
-         this.name = text;
+      private Color(String name) {
+         this.name = name;
       }
 
       public static List<String> names() {
@@ -344,9 +372,9 @@ public class AdventureUtil extends AdventureUtils {
          return this.name;
       }
 
-      private static boolean isValid(String text) {
+      private static boolean isValid(String candidate) {
          for (AdventureUtil.Color color : values()) {
-            if (color.name.equals(text.toLowerCase(Locale.ENGLISH))) {
+            if (color.name.equals(candidate.toLowerCase(Locale.ENGLISH))) {
                return true;
             }
          }
@@ -355,6 +383,7 @@ public class AdventureUtil extends AdventureUtils {
       }
    }
 
+   /** Legacy formatting decorations and their MiniMessage aliases. */
    private static enum Format {
       BOLD("bold", "b"),
       ITALIC("italic", "i", "em"),
@@ -364,24 +393,24 @@ public class AdventureUtil extends AdventureUtils {
 
       private final String[] names;
 
-      private Format(String... values) {
-         this.names = values;
+      private Format(String... formatNames) {
+         this.names = formatNames;
       }
 
       public static List<String> names() {
-         return Arrays.stream(values()).flatMap(element -> Arrays.stream(element.getNames())).collect(Collectors.toList());
+         return Arrays.stream(values()).flatMap(format -> Arrays.stream(format.getNames())).collect(Collectors.toList());
       }
 
       public String[] getNames() {
          return this.names;
       }
 
-      private static boolean isValid(String text) {
-         text = text.toLowerCase(Locale.ROOT);
+      private static boolean isValid(String candidate) {
+         candidate = candidate.toLowerCase(Locale.ROOT);
 
          for (AdventureUtil.Format format : values()) {
-            for (String text2 : format.names) {
-               if (text2.equals(text)) {
+            for (String alias : format.names) {
+               if (alias.equals(candidate)) {
                   return true;
                }
             }
@@ -391,6 +420,7 @@ public class AdventureUtil extends AdventureUtils {
       }
    }
 
+   /** MiniMessage special tags (color, hover, click, gradient, ...). */
    private static enum Special {
       COLOR("color", "colour", "c"),
       HOVER("hover"),
@@ -411,24 +441,24 @@ public class AdventureUtil extends AdventureUtils {
 
       private final String[] names;
 
-      private Special(String... values) {
-         this.names = values;
+      private Special(String... specialNames) {
+         this.names = specialNames;
       }
 
       public static List<String> names() {
-         return Arrays.stream(values()).flatMap(element -> Arrays.stream(element.getNames())).collect(Collectors.toList());
+         return Arrays.stream(values()).flatMap(special -> Arrays.stream(special.getNames())).collect(Collectors.toList());
       }
 
       public String[] getNames() {
          return this.names;
       }
 
-      private static boolean isValid(String text) {
-         text = text.toLowerCase(Locale.ROOT);
+      private static boolean isValid(String candidate) {
+         candidate = candidate.toLowerCase(Locale.ROOT);
 
          for (AdventureUtil.Special special : values()) {
-            for (String text2 : special.names) {
-               if (text2.equals(text)) {
+            for (String alias : special.names) {
+               if (alias.equals(candidate)) {
                   return true;
                }
             }

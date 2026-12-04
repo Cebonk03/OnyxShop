@@ -37,6 +37,15 @@ import org.bukkit.command.RemoteConsoleCommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.util.StringUtil;
 
+/**
+ * Root {@code /editshop} command. Dispatches the first argument to the matching
+ * {@link SubCommad} when the sender has that sub-command's permission, and otherwise lists
+ * the sub-commands the sender may use. Console and command-block senders are refused for
+ * player-only sub-commands.
+ *
+ * <p>Requires {@code OnyxShop.editshop} as the base node; each sub-command checks its own
+ * {@code OnyxShop.editshop.<name>} node. Command-block senders are always rejected.</p>
+ */
 public class CommandManager extends PluginCommands {
    private final ArrayList<SubCommad> subCommands = new ArrayList<>();
 
@@ -75,7 +84,7 @@ public class CommandManager extends PluginCommands {
    }
 
    @Override
-   public boolean execute(CommandSender sender, String command, String[] values) {
+   public boolean execute(CommandSender sender, String command, String[] args) {
       if (ConfigManager.badYaml != null) {
          SendMessage.sendMessage(sender, ChatColor.DARK_RED + "This command cannot be executed now, please fix the configuration formatting first!");
          return true;
@@ -83,11 +92,11 @@ public class CommandManager extends PluginCommands {
          if (sender instanceof Player) {
             Player player = (Player)sender;
             if (this.hasAccessInWorld(player)) {
-               if (values.length > 0) {
+               if (args.length > 0) {
                   for (SubCommad subCommad : this.subCommands) {
-                     if (values[0].equalsIgnoreCase(subCommad.getName())) {
+                     if (args[0].equalsIgnoreCase(subCommad.getName())) {
                         if (subCommad.hasPermission(sender)) {
-                           subCommad.perform(sender, values);
+                           subCommad.perform(sender, args);
                         } else {
                            SendMessage.chatToPlayer(player, Lang.NO_PERMISSIONS.get());
                         }
@@ -109,20 +118,20 @@ public class CommandManager extends PluginCommands {
                return true;
             }
 
-            if (values.length > 0) {
-               if (values[0].equalsIgnoreCase("addhanditem")
-                  || values[0].equalsIgnoreCase("update")
-                  || values[0].equalsIgnoreCase("uploadLayout")
-                  || values[0].equalsIgnoreCase("installLayout")
-                  || values[0].equalsIgnoreCase("database")) {
+            if (args.length > 0) {
+               if (args[0].equalsIgnoreCase("addhanditem")
+                  || args[0].equalsIgnoreCase("update")
+                  || args[0].equalsIgnoreCase("uploadLayout")
+                  || args[0].equalsIgnoreCase("installLayout")
+                  || args[0].equalsIgnoreCase("database")) {
                   SendMessage.warnMessage(sender, Lang.REAL_PLAYER.get());
                   return true;
                }
 
                for (SubCommad subCommad : this.subCommands) {
-                  if (values[0].equalsIgnoreCase(subCommad.getName())) {
+                  if (args[0].equalsIgnoreCase(subCommad.getName())) {
                      if (subCommad.hasPermission(sender)) {
-                        subCommad.perform(sender, values);
+                        subCommad.perform(sender, args);
                      } else {
                         SendMessage.warnMessage(sender, Lang.NO_PERMISSIONS.get());
                      }
@@ -140,35 +149,35 @@ public class CommandManager extends PluginCommands {
    }
 
    private boolean hasPermission(CommandSender sender) {
-      return this.subCommands.stream().anyMatch(element -> element.hasPermission(sender));
+      return this.subCommands.stream().anyMatch(subCommand -> subCommand.hasPermission(sender));
    }
 
    @Override
-   public List<String> tabComplete(CommandSender sender, String command, String[] values) {
+   public List<String> tabComplete(CommandSender sender, String command, String[] args) {
       if (!this.hasPermission(sender)) {
          return Collections.emptyList();
       } else {
-         ArrayList values2 = new ArrayList();
-         if (values.length == 1) {
+         ArrayList suggestions = new ArrayList();
+         if (args.length == 1) {
             for (SubCommad subCommad : this.subCommands) {
                if (subCommad.hasPermission(sender)) {
-                  values2.add(subCommad.getName());
+                  suggestions.add(subCommad.getName());
                }
             }
 
-            if (!values[0].isEmpty()) {
-               ArrayList values3 = new ArrayList();
-               StringUtil.copyPartialMatches(values[0], values2, values3);
-               Collections.sort(values3);
-               return values3;
+            if (!args[0].isEmpty()) {
+               ArrayList partialMatches = new ArrayList();
+               StringUtil.copyPartialMatches(args[0], suggestions, partialMatches);
+               Collections.sort(partialMatches);
+               return partialMatches;
             } else {
-               return values2;
+               return suggestions;
             }
          } else {
-            if (values.length >= 2) {
+            if (args.length >= 2) {
                for (SubCommad subCommad : this.subCommands) {
-                  if (values[0].equalsIgnoreCase(subCommad.getName()) && subCommad.hasPermission(sender)) {
-                     return subCommad.getTabCompletion(values);
+                  if (args[0].equalsIgnoreCase(subCommad.getName()) && subCommad.hasPermission(sender)) {
+                     return subCommad.getTabCompletion(args);
                   }
                }
             }
@@ -178,15 +187,15 @@ public class CommandManager extends PluginCommands {
       }
    }
 
-   private void sendAllSyntaxes(Object value) {
-      SendMessage.sendMessage(value, Lang.SELLALL_COMMAND_USAGES.get());
+   private void sendAllSyntaxes(Object sender) {
+      SendMessage.sendMessage(sender, Lang.SELLALL_COMMAND_USAGES.get());
       StringBuilder builder = new StringBuilder();
 
       for (int size = 0; size < this.subCommands.size(); size++) {
          SubCommad subCommad = this.subCommands.get(size);
-         if (subCommad.hasPermission((CommandSender)value)
+         if (subCommad.hasPermission((CommandSender)sender)
             && (
-               !(value instanceof ConsoleCommandSender)
+               !(sender instanceof ConsoleCommandSender)
                   || !(subCommad instanceof AddHandItem) && !(subCommad instanceof Update) && !(subCommad instanceof InstallLayout) && !(subCommad instanceof UploadLayout)
             )) {
             builder.append(ChatColor.WHITE + " - " + ChatColor.RESET);
@@ -197,6 +206,6 @@ public class CommandManager extends PluginCommands {
          }
       }
 
-      SendMessage.sendMessage(value, builder.toString());
+      SendMessage.sendMessage(sender, builder.toString());
    }
 }

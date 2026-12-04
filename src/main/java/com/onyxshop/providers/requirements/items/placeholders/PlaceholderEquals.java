@@ -11,19 +11,22 @@ import com.onyxshop.providers.RequirementManager;
 import com.onyxshop.providers.requirements.items.PlaceholderRequirement;
 import org.bukkit.entity.Player;
 
+/**
+ * Requires a placeholder value to equal a configured value.
+ */
 public class PlaceholderEquals extends PlaceholderRequirement {
    private final String value;
    private final boolean staticValue;
    private final String customMSG;
    private final RequirementManager.RequirementLore lore;
 
-   public PlaceholderEquals(PlaceholderRequirement.ComparisonOperator comparisonOperator, String itemId, List<String> values, String text) throws ItemRequirementLoadException {
-      super(itemId.split(comparisonOperator.symbol)[0]);
-      this.value = itemId.split(comparisonOperator.symbol)[1];
+   public PlaceholderEquals(PlaceholderRequirement.ComparisonOperator comparisonOperator, String requirementSpec, List<String> loreLines, String customMessage) throws ItemRequirementLoadException {
+      super(requirementSpec.split(comparisonOperator.symbol)[0]);
+      this.value = requirementSpec.split(comparisonOperator.symbol)[1];
       Pattern pattern = Pattern.compile("%([^% ]+)%");
       this.staticValue = !pattern.matcher(this.value).find();
-      this.lore = RequirementManager.getLore(values, Lang.PLACEHOLDER_EQUALS_REQUIREMENT_LORE.get().toString());
-      this.customMSG = text;
+      this.lore = RequirementManager.getLore(loreLines, Lang.PLACEHOLDER_EQUALS_REQUIREMENT_LORE.get().toString());
+      this.customMSG = customMessage;
    }
 
    @Override
@@ -36,15 +39,15 @@ public class PlaceholderEquals extends PlaceholderRequirement {
    }
 
    @Override
-   public String[] getLore(Player player, boolean flag, boolean flag2) {
-      return this.lore.get(player, flag, flag2, "%requirement%", this.getValue(player), "%progress%", this.getFormatted(player));
+   public String[] getLore(Player player, boolean useFastLore, boolean forcePlainLore) {
+      return this.lore.get(player, useFastLore, forcePlainLore, "%requirement%", this.getValue(player), "%progress%", this.getFormatted(player));
    }
 
    @Override
    public void sendNotMetMessage(Player player) {
-      Translatable text = this.customMSG != null ? SendMessage.fromConfig(this.customMSG) : Lang.PLACEHOLDER_EQUALS_REQUIREMENT_NOT_MET.get(player);
-      if (!text.isEmpty()) {
-         SendMessage.chatToPlayer(player, text.replace("%requirement%", this.getValue(player)).replace("%progress%", this.getFormatted(player)));
+      Translatable notMetMessage = this.customMSG != null ? SendMessage.fromConfig(this.customMSG) : Lang.PLACEHOLDER_EQUALS_REQUIREMENT_NOT_MET.get(player);
+      if (!notMetMessage.isEmpty()) {
+         SendMessage.chatToPlayer(player, notMetMessage.replace("%requirement%", this.getValue(player)).replace("%progress%", this.getFormatted(player)));
       }
    }
 }

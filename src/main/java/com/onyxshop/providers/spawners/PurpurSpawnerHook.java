@@ -20,6 +20,12 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Spawner provider bridging Purpur's silk-touch spawner support.
+ *
+ * Rebuilds spawner display name/lore from the Purpur config and stamps the
+ * {@code Purpur.SpawnData} NBT path. All item access happens on the server thread.
+ */
 public class PurpurSpawnerHook implements SpawnerProvider {
    private String itemName = ChatColor.WHITE + "Monster Spawner";
    private List<String> itemLore = new ArrayList<>();
@@ -46,16 +52,16 @@ public class PurpurSpawnerHook implements SpawnerProvider {
 
    @Override
    public ItemStack setSpawnedType(@Nullable ShopItem shopItem, ItemStack itemStack, EntityType entityType) throws ItemLoadException {
-      String type = null;
-      List values = null;
+      String displayName = null;
+      List lore = null;
       if (shopItem != null) {
          ItemMeta itemMeta = itemStack.getItemMeta();
          if (itemMeta.hasDisplayName()) {
-            type = itemMeta.getDisplayName();
+            displayName = itemMeta.getDisplayName();
          }
 
          if (itemMeta.hasLore()) {
-            values = itemMeta.getLore();
+            lore = itemMeta.getLore();
          }
       }
 
@@ -64,23 +70,23 @@ public class PurpurSpawnerHook implements SpawnerProvider {
          itemMeta.setDisplayName(this.itemName);
          List<String> lores = itemMeta.hasLore() ? itemMeta.getLore() : new ArrayList<>();
          lores.addAll(this.itemLore);
-         lores.replaceAll(entry -> entry.replace("<mob>", this.serializedName(entityType)));
+         lores.replaceAll(line -> line.replace("<mob>", this.serializedName(entityType)));
          itemMeta.setLore((List)lores);
          itemStack.setItemMeta(itemMeta);
       }
 
       if (shopItem != null) {
          ItemMeta itemMeta = itemStack.getItemMeta();
-         if (type != null) {
-            itemMeta.setDisplayName(type);
+         if (displayName != null) {
+            itemMeta.setDisplayName(displayName);
          }
 
          if (this.itemName == null || this.itemName.isEmpty()) {
             OnyxShop.getInstance().getMetaUtils().setDisplayName(itemMeta, SpawnerManager.getDefaultName(entityType));
          }
 
-         if (values != null) {
-            itemMeta.setLore(values);
+         if (lore != null) {
+            itemMeta.setLore(lore);
          }
 
          itemStack.setItemMeta(itemMeta);
@@ -95,10 +101,10 @@ public class PurpurSpawnerHook implements SpawnerProvider {
    }
 
    @Override
-   public boolean isShopSpawner(ItemStack itemStack, ItemStack itemStack2, List<String> shopIds) {
-      List tags = NBTMaps.getTags(false, "display::Name", "display::Lore", "HideFlags");
-      tags.addAll(shopIds);
-      return OnyxShop.getInstance().isSimilar(itemStack, itemStack2, tags);
+   public boolean isShopSpawner(ItemStack candidateItem, ItemStack shopSpawnerItem, List<String> ignoredTags) {
+      List tagsToIgnore = NBTMaps.getTags(false, "display::Name", "display::Lore", "HideFlags");
+      tagsToIgnore.addAll(ignoredTags);
+      return OnyxShop.getInstance().isSimilar(candidateItem, shopSpawnerItem, tagsToIgnore);
    }
 
    @Override

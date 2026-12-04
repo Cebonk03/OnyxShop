@@ -24,6 +24,10 @@ import org.geysermc.floodgate.api.FloodgateApi;
 import protocolsupport.api.ProtocolSupportAPI;
 import protocolsupport.api.ProtocolVersion;
 
+/**
+ * Loads and caches per-player shop data and resolves player locales across paper/bedrock clients.
+ * Users are held in an expiring Guava cache; reloads refresh live entries in place.
+ */
 public class UserManager {
    private final OnyxShop plugin;
    private static final ArrayList<Integer> versions = new ArrayList<>();
@@ -103,8 +107,8 @@ public class UserManager {
       return fAPI != null ? fAPI.isFloodgatePlayer(player.getUniqueId()) : player.getName().startsWith(prefix);
    }
 
-   public static Locale getLocale(Player player, boolean flag) {
-      return getLocale(player, flag ? getBedrockLocale(player) : player.getLocale());
+   public static Locale getLocale(Player player, boolean useBedrockLocale) {
+      return getLocale(player, useBedrockLocale ? getBedrockLocale(player) : player.getLocale());
    }
 
    public static Locale getLocale(Player player, String languageTag) {
@@ -113,26 +117,26 @@ public class UserManager {
          SendMessage.warnMessage("Failed to parse locale of player " + player.getName() + " for '" + languageTag + "', using server default...");
          return Lang.getDefaultLocale();
       } else {
-         Locale locale2 = null;
+         Locale fallbackLocale = null;
 
-         for (Locale locale3 : Lang.getLocales()) {
-            if (locale3.equals(locale)) {
+         for (Locale candidateLocale : Lang.getLocales()) {
+            if (candidateLocale.equals(locale)) {
                return locale;
             }
 
-            if (locale3.getCountry().isEmpty() && locale3.getLanguage().equals(locale.getLanguage())) {
-               locale2 = locale3;
+            if (candidateLocale.getCountry().isEmpty() && candidateLocale.getLanguage().equals(locale.getLanguage())) {
+               fallbackLocale = candidateLocale;
             }
          }
 
-         if (locale2 != null) {
+         if (fallbackLocale != null) {
             if (OnyxShop.getInstance().perPlayerLanguages) {
                SendMessage.logDevDebugMessage(
-                  "Locale of player " + player.getName() + " for '" + locale + "' is not supported by plugin, using lang-" + locale2 + ".yml as fallback instead..."
+                  "Locale of player " + player.getName() + " for '" + locale + "' is not supported by plugin, using lang-" + fallbackLocale + ".yml as fallback instead..."
                );
             }
 
-            return locale2;
+            return fallbackLocale;
          } else {
             if (OnyxShop.getInstance().perPlayerLanguages) {
                SendMessage.logDebugMessage("Locale of player " + player.getName() + " for '" + locale + "' is not supported by plugin, using plugin default...");

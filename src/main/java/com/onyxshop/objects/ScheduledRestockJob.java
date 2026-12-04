@@ -2,17 +2,21 @@ package com.onyxshop.objects;
 
 import com.onyxshop.methodes.SendMessage;
 
+/**
+* A queued restock action for one shop item, carrying the runnable to execute and the next
+* fire time. Instances are immutable; scheduling state lives in the restock provider.
+*/
 public class ScheduledRestockJob {
    private final Runnable onExecute;
    private final String item;
    private final int mode;
    private final long nextFire;
 
-   public ScheduledRestockJob(Runnable task, String text, int restockTime, long value) {
+   public ScheduledRestockJob(Runnable task, String itemId, int restockTime, long nextFireTime) {
       this.onExecute = task;
-      this.item = text;
+      this.item = itemId;
       this.mode = restockTime;
-      this.nextFire = value;
+      this.nextFire = nextFireTime;
    }
 
    public void execute() {

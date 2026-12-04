@@ -11,6 +11,10 @@ import com.onyxshop.providers.requirements.items.quest.QuestManager;
 import com.onyxshop.providers.requirements.items.quest.QuestProvider;
 import org.bukkit.entity.Player;
 
+/**
+ * Integration for the Quests plugin by LMBishop; quest display names come from its item-stack
+ * registry.
+ */
 public class QuestsIntegration implements QuestProvider {
    private final Quests questsAPI;
 
@@ -48,8 +52,8 @@ public class QuestsIntegration implements QuestProvider {
    }
 
    @Override
-   public boolean isLoaded(String text) {
-      return this.questsAPI.getQuestManager().getQuestById(text) != null;
+   public boolean isLoaded(String questId) {
+      return this.questsAPI.getQuestManager().getQuestById(questId) != null;
    }
 
    @Override

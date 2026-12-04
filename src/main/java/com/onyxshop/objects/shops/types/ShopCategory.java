@@ -45,6 +45,10 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Shop section organized as pages of items and optional sub-sections, with the usual
+ * navigation, pricing, and requirement handling.
+ */
 public class ShopCategory implements ShopSection {
    private final String section;
    private final ShopTitle title;
@@ -99,8 +103,8 @@ public class ShopCategory implements ShopSection {
    }
 
    @Override
-   public boolean isActionItem(String itemId, String text) {
-      return this.displayItems.get(itemId + "." + text) instanceof ActionItem;
+   public boolean isActionItem(String itemId, String subKey) {
+      return this.displayItems.get(itemId + "." + subKey) instanceof ActionItem;
    }
 
    @Override
@@ -241,34 +245,34 @@ public class ShopCategory implements ShopSection {
 
    private void loadPages() {
       try {
-         int value = 1;
+         int pageNumber = 1;
 
-         for (String text : this.pages) {
-            Integer pageSize = this.getPageSize(text);
-            int value2 = this.plugin.navBar.isEnabled(this.section) ? (pageSize == null ? 45 : pageSize) : (pageSize == null ? 54 : pageSize);
-            ItemLayout itemLayout = this.getItemLayout(text, value2);
-            List values = this.plugin
+         for (String pageId : this.pages) {
+            Integer pageSize = this.getPageSize(pageId);
+            int slotCount = this.plugin.navBar.isEnabled(this.section) ? (pageSize == null ? 45 : pageSize) : (pageSize == null ? 54 : pageSize);
+            ItemLayout itemLayout = this.getItemLayout(pageId, slotCount);
+            List loadedItemIds = this.plugin
                .calculateAmount
-               .loadItemsInOrder((ItemLayout)(itemLayout == null ? new PageLayout(this.section) : itemLayout), this.section, text, pageSize, value2);
+               .loadItemsInOrder((ItemLayout)(itemLayout == null ? new PageLayout(this.section) : itemLayout), this.section, pageId, pageSize, slotCount);
             if (pageSize == null) {
-               pageSize = values.size() <= 45 && !values.isEmpty() ? CalculateAmount.getSlots(values.size()) : 54;
+               pageSize = loadedItemIds.size() <= 45 && !loadedItemIds.isEmpty() ? CalculateAmount.getSlots(loadedItemIds.size()) : 54;
             }
 
-            ArrayList values2 = new ArrayList();
+            ArrayList itemOrder = new ArrayList();
             LinkedHashMap map = new LinkedHashMap();
 
-            for (int size = 0; size < values.size(); size++) {
-               String text2 = (String)values.get(size);
-               if (text2 != null) {
-                  map.put(size, this.displayItems.get(this.section + "." + text2).getShopItem());
+            for (int size = 0; size < loadedItemIds.size(); size++) {
+               String itemLoc = (String)loadedItemIds.get(size);
+               if (itemLoc != null) {
+                  map.put(size, this.displayItems.get(this.section + "." + itemLoc).getShopItem());
                }
 
-               values2.add(text2);
+               itemOrder.add(itemLoc);
             }
 
-            this.shopPages.put(value, new ShopPageItems(map, values2, this.section, pageSize));
-            this.pageTitles.put(value, this.getPageTitle(text));
-            value++;
+            this.shopPages.put(pageNumber, new ShopPageItems(map, itemOrder, this.section, pageSize));
+            this.pageTitles.put(pageNumber, this.getPageTitle(pageId));
+            pageNumber++;
          }
       } catch (Exception exception) {
          SendMessage.warnMessage("Error occurred while loading shop items for section " + this.section);
@@ -276,29 +280,29 @@ public class ShopCategory implements ShopSection {
       }
    }
 
-   private ItemLayout getItemLayout(String itemId, int value) {
+   private ItemLayout getItemLayout(String itemId, int slotCount) {
       List stringList = ConfigManager.getSection(this.section).getStringList("item-layout");
       if (stringList.isEmpty()) {
          return null;
-      } else if (stringList.size() < value / 9) {
+      } else if (stringList.size() < slotCount / 9) {
          SendMessage.errorMessage(
-            "Invalid item layout for " + this.section + " page '" + itemId + "': Expected " + value / 9 + " rows of values, but got " + stringList.size() + " instead"
+            "Invalid item layout for " + this.section + " page '" + itemId + "': Expected " + slotCount / 9 + " rows of values, but got " + stringList.size() + " instead"
          );
          return null;
       } else {
          try {
-            ArrayList values = new ArrayList();
+            ArrayList reserved = new ArrayList();
 
-            for (int index = 0; index < value / 9; index++) {
-               String[] values2 = ((String)stringList.get(index)).split(" ");
-               if (values2.length != 9) {
+            for (int index = 0; index < slotCount / 9; index++) {
+               String[] rowCells = ((String)stringList.get(index)).split(" ");
+               if (rowCells.length != 9) {
                   SendMessage.errorMessage(
                      "Invalid item layout for " + this.section + " page '" + itemId + "': Row " + (index + 1) + " contains less or more symbols, expected 9"
                   );
                   return null;
                }
 
-               if (Arrays.stream(values2).anyMatch(element -> !element.equals("0") && !element.equals("1"))) {
+               if (Arrays.stream(rowCells).anyMatch(element -> !element.equals("0") && !element.equals("1"))) {
                   SendMessage.errorMessage(
                      "Invalid item layout for "
                         + this.section
@@ -311,16 +315,16 @@ public class ShopCategory implements ShopSection {
                   return null;
                }
 
-               Arrays.stream(values2).forEach(entry -> values.add(entry.equals("1")));
+               Arrays.stream(rowCells).forEach(entry -> reserved.add(entry.equals("1")));
             }
 
             ReservedLayout reservedLayout = new ReservedLayout(this.section);
 
-            for (int index = 0; index < value / 9; index++) {
-               for (int index2 = 0; index2 < 9; index2++) {
-                  int value4 = index * 9 + index2;
-                  if ((Boolean)values.get(value4)) {
-                     reservedLayout.reserve(value4);
+            for (int index = 0; index < slotCount / 9; index++) {
+               for (int column = 0; column < 9; column++) {
+                  int slotIndex = index * 9 + column;
+                  if ((Boolean)reserved.get(slotIndex)) {
+                     reservedLayout.reserve(slotIndex);
                   }
                }
             }
@@ -335,12 +339,12 @@ public class ShopCategory implements ShopSection {
    }
 
    private long loadUpdateInterval() {
-      String text = ConfigManager.getSection(this.section).getString("update-interval");
-      if (text == null) {
+      String intervalSetting = ConfigManager.getSection(this.section).getString("update-interval");
+      if (intervalSetting == null) {
          return 0L;
       } else {
          try {
-            return TimeUtils.getTime(text) / 1000L * 20L;
+            return TimeUtils.getTime(intervalSetting) / 1000L * 20L;
          } catch (ParseException exception) {
             SendMessage.warnMessage("Invalid update-interval for shop '" + this.section + "', disabling periodic item updates...");
             return 0L;
@@ -348,19 +352,19 @@ public class ShopCategory implements ShopSection {
       }
    }
 
-   private Integer getPageSize(String text) {
-      if (!ConfigManager.getShop(this.section).contains("pages." + text + ".gui-rows")) {
+   private Integer getPageSize(String pageId) {
+      if (!ConfigManager.getShop(this.section).contains("pages." + pageId + ".gui-rows")) {
          return null;
       } else {
          try {
-            int page = Integer.parseInt(ConfigManager.getShop(this.section).getString("pages." + text + ".gui-rows"));
+            int page = Integer.parseInt(ConfigManager.getShop(this.section).getString("pages." + pageId + ".gui-rows"));
             if (page >= 1 && page <= 6) {
                return CalculateAmount.getScreenSlots(page, this.plugin.navBar.isEnabled(this.section));
             }
 
-            SendMessage.warnMessage("Inventory size for page '" + text + "' from shop '" + this.section + "' has to be in range from 1-6, using default...");
+            SendMessage.warnMessage("Inventory size for page '" + pageId + "' from shop '" + this.section + "' has to be in range from 1-6, using default...");
          } catch (NumberFormatException exception) {
-            SendMessage.warnMessage("Invalid inventory size for page '" + text + "' from shop '" + this.section + "', using default...");
+            SendMessage.warnMessage("Invalid inventory size for page '" + pageId + "' from shop '" + this.section + "', using default...");
          }
 
          return null;
@@ -368,16 +372,16 @@ public class ShopCategory implements ShopSection {
    }
 
    private ShopTitle getPageTitle(String title) {
-      Translatable text = null;
+      Translatable bedrockTitle = null;
       if (ConfigManager.getShop(this.section).contains("pages." + title + ".bedrock-title")) {
-         text = SendMessage.fromConfig(this.plugin.getInvTitle(ConfigManager.getShop(this.section).getString("pages." + title + ".bedrock-title")));
+         bedrockTitle = SendMessage.fromConfig(this.plugin.getInvTitle(ConfigManager.getShop(this.section).getString("pages." + title + ".bedrock-title")));
       }
 
       if (ConfigManager.getShop(this.section).contains("pages." + title + ".title")) {
-         String text2 = ConfigManager.getShop(this.section).getString("pages." + title + ".title");
-         return new ShopTitle(SendMessage.fromConfig(this.plugin.getInvTitle(text2)), text);
+         String chestTitle = ConfigManager.getShop(this.section).getString("pages." + title + ".title");
+         return new ShopTitle(SendMessage.fromConfig(this.plugin.getInvTitle(chestTitle)), bedrockTitle);
       } else {
-         return text != null ? new ShopTitle(this.title.getTitle(), text) : this.title;
+         return bedrockTitle != null ? new ShopTitle(this.title.getTitle(), bedrockTitle) : this.title;
       }
    }
 
@@ -394,31 +398,31 @@ public class ShopCategory implements ShopSection {
    }
 
    @Override
-   public void openShopSection(Player player, boolean flag) {
-      this.openShopSection(player, 1, flag);
+   public void openShopSection(Player player, boolean backButtonDisabled) {
+      this.openShopSection(player, 1, backButtonDisabled);
    }
 
    @Override
-   public void openShopSection(Player player, boolean flag, String shopId) {
-      this.openShopSection(player, 1, flag, shopId);
+   public void openShopSection(Player player, boolean backButtonDisabled, String shopId) {
+      this.openShopSection(player, 1, backButtonDisabled, shopId);
    }
 
    @Override
-   public void openShopSection(Player player, int value, boolean flag) {
-      this.openShopSection(player, value, flag, null);
+   public void openShopSection(Player player, int page, boolean backButtonDisabled) {
+      this.openShopSection(player, page, backButtonDisabled, null);
    }
 
    @Override
-   public void openShopSection(Player player, int value, boolean flag, @Nullable String shopId) {
-      ShopPageItems shopPageItems = this.shopPages.get(value);
+   public void openShopSection(Player player, int page, boolean backButtonDisabled, @Nullable String shopId) {
+      ShopPageItems shopPageItems = this.shopPages.get(page);
       Map items = shopPageItems.getItems();
       User user = UserManager.getUser(player);
       boolean permission = PermissionsCache.hasPermission(player, "OnyxShop.itemindexes");
-      boolean permission2 = PermissionsCache.hasPermission(player, "OnyxShop.editshop.editor");
-      boolean flag2 = this.plugin.discountsActive && this.plugin.hasDiscount(this.section);
-      boolean flag3 = this.plugin.multipliers && this.plugin.hasMultiplier(this.section);
+      boolean editorPermission = PermissionsCache.hasPermission(player, "OnyxShop.editshop.editor");
+      boolean discountsActive = this.plugin.discountsActive && this.plugin.hasDiscount(this.section);
+      boolean multipliersActive = this.plugin.multipliers && this.plugin.hasMultiplier(this.section);
       this.updateLore(
-         items, player, user.isPr(), user.isBedrock(), flag2, flag3, this.plugin.itemStockLore, this.plugin.sellLimits, permission2, permission, this.plugin.seasonalLore, value
+         items, player, user.isPr(), user.isBedrock(), discountsActive, multipliersActive, this.plugin.itemStockLore, this.plugin.sellLimits, editorPermission, permission, this.plugin.seasonalLore, page
       );
       if (this.plugin.bedrock && this.plugin.bedrockMenus && user.isBedrock() && this.plugin.getBedrockInventorys().isEnabledFor(player)) {
          this.plugin
@@ -426,13 +430,13 @@ public class ShopCategory implements ShopSection {
             .openShopSection(
                player,
                this,
-               value,
-               flag,
+               page,
+               backButtonDisabled,
                shopId,
                items,
                shopPageItems.getItemOrder(),
                this.fillItem,
-               this.pageTitles.get(value).getTitle(player, value, this.pages.size()),
+               this.pageTitles.get(page).getTitle(player, page, this.pages.size()),
                shopPageItems.getSize(),
                this.navBar
             );
@@ -442,9 +446,9 @@ public class ShopCategory implements ShopSection {
          if (holder instanceof ShopPage) {
             ShopPage shopPage = (ShopPage)holder;
             if (this.section.equals(shopPage.getSection()) && size == shopPage.getSize()) {
-               shopPage.updateContents(this.plugin, player, items, shopPageItems.getItemOrder(), this.fillItem, value, this.navBar);
+               shopPage.updateContents(this.plugin, player, items, shopPageItems.getItemOrder(), this.fillItem, page, this.navBar);
                if (!this.staticTitle) {
-                  this.plugin.versionHandler.updateInventoryTitle(player, this.pageTitles.get(value).getTitle(player, value, this.pages.size()));
+                  this.plugin.versionHandler.updateInventoryTitle(player, this.pageTitles.get(page).getTitle(player, page, this.pages.size()));
                }
 
                return;
@@ -459,11 +463,11 @@ public class ShopCategory implements ShopSection {
                   shopPageItems.getItemOrder(),
                   this.fillItem,
                   player,
-                  this.pageTitles.get(value).getTitle(player, value, this.pages.size()),
+                  this.pageTitles.get(page).getTitle(player, page, this.pages.size()),
                   this.section,
-                  value,
+                  page,
                   this.pages.size(),
-                  flag,
+                  backButtonDisabled,
                   this.navBar,
                   size,
                   shopId
@@ -476,29 +480,29 @@ public class ShopCategory implements ShopSection {
    private void updateLore(
       Map<Integer, ItemStack> map,
       Player player,
-      boolean flag,
-      boolean flag2,
-      boolean flag3,
-      boolean flag4,
-      boolean flag5,
-      boolean flag6,
-      boolean flag7,
-      boolean flag8,
-      boolean flag9,
-      int value
+      boolean isPr,
+      boolean isBedrock,
+      boolean discountsActive,
+      boolean multipliersActive,
+      boolean itemStockLore,
+      boolean sellLimits,
+      boolean editorPermission,
+      boolean itemIndexesPermission,
+      boolean seasonalLore,
+      int page
    ) {
-      LoreFormatter.PageIndex pageIndex = new LoreFormatter.PageIndex(this.section, value);
-      map.replaceAll((key, value2) -> {
-         if (value2.getType().equals(Material.AIR)) {
-            return (ItemStack)value2;
+      LoreFormatter.PageIndex pageIndex = new LoreFormatter.PageIndex(this.section, page);
+      map.replaceAll((key, itemStack) -> {
+         if (itemStack.getType().equals(Material.AIR)) {
+            return (ItemStack)itemStack;
          } else {
-            DisplayItem displayItem = this.displayItems.get(this.section + "." + this.shopPages.get(value).getItemOrder().get(key));
+            DisplayItem displayItem = this.displayItems.get(this.section + "." + this.shopPages.get(page).getItemOrder().get(key));
             if (displayItem instanceof ShopItem) {
-               return this.updateLore(pageIndex, (ShopItem)displayItem, value2, player, flag, flag2, flag3, flag4, flag5, flag6, flag7, flag8, flag9, value);
+               return this.updateLore(pageIndex, (ShopItem)displayItem, itemStack, player, isPr, isBedrock, discountsActive, multipliersActive, itemStockLore, sellLimits, editorPermission, itemIndexesPermission, seasonalLore, page);
             } else if (!(displayItem instanceof ActionItem)) {
-               return (ItemStack)value2;
+               return (ItemStack)itemStack;
             } else {
-               return this.updateLore((ActionItem)displayItem, value2, player, flag || flag2, false, flag8, value);
+               return this.updateLore((ActionItem)displayItem, itemStack, player, isPr || isBedrock, false, itemIndexesPermission, page);
             }
          }
       });
@@ -509,16 +513,16 @@ public class ShopCategory implements ShopSection {
       ShopItem shopItem,
       ItemStack itemStack,
       Player player,
-      boolean flag,
-      boolean flag2,
-      boolean flag3,
-      boolean flag4,
-      boolean flag5,
-      boolean flag6,
-      boolean flag7,
-      boolean flag8,
-      boolean flag9,
-      int value
+      boolean isPr,
+      boolean isBedrock,
+      boolean discountsActive,
+      boolean multipliersActive,
+      boolean itemStockLore,
+      boolean sellLimits,
+      boolean editorPermission,
+      boolean itemIndexesPermission,
+      boolean seasonalLore,
+      int page
    ) {
       if (shopItem.isHideIfUnmet() && shopItem.getRequirements().stream().anyMatch(element -> !element.isMet(player))) {
          return shopItem.getIfUnmet() != null ? shopItem.getIfUnmet().getItem(player) : this.fillItem;
@@ -533,18 +537,18 @@ public class ShopCategory implements ShopSection {
                   player,
                   this.section,
                   this.nms && !shopItem.rgb,
-                  flag,
-                  flag2,
-                  flag3,
-                  flag4,
-                  flag5,
-                  flag6,
-                  flag7,
-                  flag8,
+                  isPr,
+                  isBedrock,
+                  discountsActive,
+                  multipliersActive,
+                  itemStockLore,
+                  sellLimits,
+                  editorPermission,
+                  itemIndexesPermission,
                   shopItem.hasPermission(player, "shop", true),
                   this.dynamicLore,
-                  flag9 && shopItem.hasSeasonModifier(player.getWorld().getName()),
-                  value,
+                  seasonalLore && shopItem.hasSeasonModifier(player.getWorld().getName()),
+                  page,
                   this.getPages()
                );
          } catch (Exception exception) {
@@ -555,7 +559,7 @@ public class ShopCategory implements ShopSection {
       }
    }
 
-   private ItemStack updateLore(ActionItem actionItem, ItemStack itemStack, Player player, boolean flag, boolean flag2, boolean flag3, int value) {
+   private ItemStack updateLore(ActionItem actionItem, ItemStack itemStack, Player player, boolean forcePlainLore, boolean showItemEditorLore, boolean editorPermission, int page) {
       if (actionItem.isHideIfUnmet() && actionItem.getRequirements().stream().anyMatch(element -> !element.isMet(player))) {
          return actionItem.getIfUnmet() != null ? actionItem.getIfUnmet().getItem(player) : this.fillItem;
       } else {
@@ -569,10 +573,10 @@ public class ShopCategory implements ShopSection {
                   this.plugin.getEcoHandler().getEcon(this.section).getType(),
                   this.section,
                   this.nms,
-                  flag,
-                  flag2,
-                  flag3,
-                  value,
+                  forcePlainLore,
+                  showItemEditorLore,
+                  editorPermission,
+                  page,
                   this.getPages()
                );
          } catch (Exception exception) {
@@ -587,9 +591,9 @@ public class ShopCategory implements ShopSection {
    public ItemStack updateItem(Player player, ShopItem shopItem) {
       ItemStack itemStack = new ItemStack(shopItem.getShopItem());
       boolean permission = PermissionsCache.hasPermission(player, "OnyxShop.itemindexes");
-      boolean permission2 = PermissionsCache.hasPermission(player, "OnyxShop.editshop.editor");
-      boolean flag = this.plugin.discountsActive && this.plugin.hasDiscount(this.section);
-      boolean flag2 = this.plugin.multipliers && this.plugin.hasMultiplier(this.section);
+      boolean editorPermission = PermissionsCache.hasPermission(player, "OnyxShop.editshop.editor");
+      boolean discountsActive = this.plugin.discountsActive && this.plugin.hasDiscount(this.section);
+      boolean multipliersActive = this.plugin.multipliers && this.plugin.hasMultiplier(this.section);
       return this.updateLore(
          (LoreFormatter.PageIndex)null,
          shopItem,
@@ -597,11 +601,11 @@ public class ShopCategory implements ShopSection {
          player,
          UserManager.getUser(player).isPr(),
          UserManager.getUser(player).isBedrock(),
-         flag,
-         flag2,
+         discountsActive,
+         multipliersActive,
          this.plugin.itemStockLore,
          this.plugin.sellLimits,
-         permission2,
+         editorPermission,
          permission,
          this.plugin.seasonalLore,
          this.getPageForShopItem(shopItem.itemLoc())

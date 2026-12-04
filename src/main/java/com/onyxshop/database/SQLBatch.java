@@ -5,6 +5,12 @@ import java.util.Set;
 import com.onyxshop.OnyxShop;
 import com.onyxshop.database.queries.Query;
 
+/**
+ * Per-table write buffer for one {@link SQLBatch.Type}. Queries are deduplicated and kept in
+ * insertion order; the buffer auto-flushes to the {@link SQLBatchQueue} once it reaches 20
+ * entries, or on {@link #saveLast()}. Instances are used from the server thread, so all mutation
+ * is guarded by the batch's own monitor.
+ */
 public class SQLBatch {
    private final Set<Query> batch = new LinkedHashSet<>();
    private final Database database;
@@ -22,13 +28,14 @@ public class SQLBatch {
          this.batch.remove(query);
          this.batch.add(query);
          if (this.batch.size() >= 20) {
-            LinkedHashSet values = new LinkedHashSet<>(this.batch);
-            this.queue.addToQueue(this.type, values);
+            LinkedHashSet<Query> snapshot = new LinkedHashSet<>(this.batch);
+            this.queue.addToQueue(this.type, snapshot);
             this.batch.clear();
          }
       }
    }
 
+   /** Flushes the pending snapshot and then drains the shared queue synchronously. */
    public void saveLast() {
       // Enqueue under the same lock as addQuery so a reset cannot be overtaken by a newer batch.
       // The queue remains the single FIFO writer: older queued updates run before this reset, and
@@ -48,6 +55,7 @@ public class SQLBatch {
       this.saveLast();
    }
 
+   /** Logical table group a batch targets; determines the schema prefix and cleanup rules. */
    public static enum Type {
       STOCK,
       SELL_LIMIT,

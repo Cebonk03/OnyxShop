@@ -7,6 +7,9 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * Handles spawner interactions performed while holding a spawn egg.
+ */
 public class SpawnerInteractEvent implements Listener {
    public SpawnerInteractEvent() {
    }

@@ -3,83 +3,91 @@ package com.onyxshop.util;
 import com.onyxshop.providers.PlaceholderAPIHook;
 import org.bukkit.entity.Player;
 
+/**
+ * A configurable message template that mixes plugin-local keys and
+ * PlaceholderAPI placeholders. The placeholder kind is detected once at
+ * construction ({@link Type}); {@link #translate} applies local replacements
+ * first and then hands the result to PlaceholderAPI when appropriate.
+ */
 public class Placeholder {
    String original;
    Placeholder.Type type;
 
-   public Placeholder(String text, String... values) {
-      this.original = text;
-      this.type = getPlaceholderType(text, values);
+   public Placeholder(String rawText, String... keys) {
+      this.original = rawText;
+      this.type = getPlaceholderType(rawText, keys);
    }
 
-   public static boolean isPlaceholder(String text, String... values) {
-      return getPlaceholderType(text, values) != Placeholder.Type.NONE;
+   /** True when the template contains at least one local or PAPI placeholder. */
+   public static boolean isPlaceholder(String template, String... keys) {
+      return getPlaceholderType(template, keys) != Placeholder.Type.NONE;
    }
 
    public String getRaw() {
       return this.original;
    }
 
-   public String translate(Player player, Replacement... playerNames) {
-      return this.translate(this.original, player, playerNames);
+   public String translate(Player player, Replacement... replacements) {
+      return this.translate(this.original, player, replacements);
    }
 
-   public String translate(Player player, String... playerNames) {
-      return this.translate(this.original, player, playerNames);
+   public String translate(Player player, String... keys) {
+      return this.translate(this.original, player, keys);
    }
 
-   public String translate(String playerName, Player player, Replacement... values) {
+   public String translate(String template, Player player, Replacement... replacements) {
       if (this.type != Placeholder.Type.PAPI) {
-         playerName = this.replace(playerName, values);
+         template = this.replace(template, replacements);
       }
 
-      return this.type != Placeholder.Type.LOCAL ? PlaceholderAPIHook.translate(player, playerName) : playerName;
+      return this.type != Placeholder.Type.LOCAL ? PlaceholderAPIHook.translate(player, template) : template;
    }
 
-   public String translate(String playerName, Player player, String... values) {
+   public String translate(String template, Player player, String... keys) {
       if (this.type != Placeholder.Type.PAPI) {
-         playerName = this.replace(playerName, values);
+         template = this.replace(template, keys);
       }
 
-      return this.type != Placeholder.Type.LOCAL ? PlaceholderAPIHook.translate(player, playerName) : playerName;
+      return this.type != Placeholder.Type.LOCAL ? PlaceholderAPIHook.translate(player, template) : template;
    }
 
-   private String replace(String text, Replacement... values) {
-      for (Replacement replacement : values) {
-         if (text.contains(replacement.key)) {
-            text = text.replace(replacement.key, replacement.value.get());
+   private String replace(String template, Replacement... replacements) {
+      for (Replacement replacement : replacements) {
+         if (template.contains(replacement.key)) {
+            template = template.replace(replacement.key, replacement.value.get());
          }
       }
 
-      return text;
+      return template;
    }
 
-   private String replace(String text, String... values) {
-      for (byte index = 0; index < values.length; index += 2) {
-         if (text.contains(values[index])) {
-            text = text.replace(values[index], values[index + 1]);
+   private String replace(String template, String... pairs) {
+      for (byte index = 0; index < pairs.length; index += 2) {
+         if (template.contains(pairs[index])) {
+            template = template.replace(pairs[index], pairs[index + 1]);
          }
       }
 
-      return text;
+      return template;
    }
 
-   private static Placeholder.Type getPlaceholderType(String type, String... values) {
-      String text = type;
-      Placeholder.Type type2 = Placeholder.Type.NONE;
+   private static Placeholder.Type getPlaceholderType(String template, String... keys) {
+      String remaining = template;
+      Placeholder.Type matchedType = Placeholder.Type.NONE;
 
-      for (String text2 : values) {
-         if (text.contains(text2)) {
-            text = text.replaceAll(text2, "");
-            type2 = Placeholder.Type.LOCAL;
+      for (String key : keys) {
+         if (remaining.contains(key)) {
+            remaining = remaining.replaceAll(key, "");
+            matchedType = Placeholder.Type.LOCAL;
          }
       }
 
-      return PlaceholderAPIHook.hasPlaceholders(text)
-         ? (type2 == Placeholder.Type.LOCAL ? Placeholder.Type.BOTH : Placeholder.Type.PAPI)
-         : (type2 == Placeholder.Type.LOCAL ? Placeholder.Type.LOCAL : Placeholder.Type.NONE);
+      return PlaceholderAPIHook.hasPlaceholders(remaining)
+         ? (matchedType == Placeholder.Type.LOCAL ? Placeholder.Type.BOTH : Placeholder.Type.PAPI)
+         : (matchedType == Placeholder.Type.LOCAL ? Placeholder.Type.LOCAL : Placeholder.Type.NONE);
    }
 
+   /** Which placeholder systems the template uses. */
    private static enum Type {
       LOCAL,
       PAPI,

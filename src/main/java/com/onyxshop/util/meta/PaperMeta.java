@@ -38,6 +38,16 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
+/**
+ * Paper-native {@link MetaUtils} implementation. Dispatches item-name, lore and
+ * inventory operations either to the Paper data-component API or to the legacy
+ * Bukkit meta API, depending on {@code use-paper-meta} and the server version.
+ *
+ * <p>The backend is chosen once by {@link #update()}; after that both the
+ * Paper and Bukkit delegates are effectively immutable. Chat output goes through
+ * Adventure components, with {@link #COLOR_MAP} translating legacy color codes
+ * to hex colors for the component path.</p>
+ */
 public class PaperMeta implements MetaUtils {
    public static final Map<Character, TextColor> COLOR_MAP = new HashMap<>();
    private static final Component RESET = ((TextComponent)((TextComponent)Component.text("").color(null)).decoration(TextDecoration.BOLD, false))
@@ -75,11 +85,11 @@ public class PaperMeta implements MetaUtils {
    }
 
    @Override
-   public void send(Object value, Translatable text) {
-      if (value instanceof Player) {
-         ((Player)value).sendMessage(config.prefix.append((Component)text.get()));
+   public void send(Object recipient, Translatable text) {
+      if (recipient instanceof Player) {
+         ((Player)recipient).sendMessage(config.prefix.append((Component)text.get()));
       } else {
-         ((CommandSender)value).sendMessage((Component)text.get());
+         ((CommandSender)recipient).sendMessage((Component)text.get());
       }
    }
 
@@ -94,11 +104,11 @@ public class PaperMeta implements MetaUtils {
    }
 
    @Override
-   public void sendLegacy(Object value, String text) {
-      if (value instanceof Player) {
-         ((Player)value).sendMessage(AdventureUtil.toLegacy(config.prefix) + text);
+   public void sendLegacy(Object recipient, String message) {
+      if (recipient instanceof Player) {
+         ((Player)recipient).sendMessage(AdventureUtil.toLegacy(config.prefix) + message);
       } else {
-         ((CommandSender)value).sendMessage(text);
+         ((CommandSender)recipient).sendMessage(message);
       }
    }
 
@@ -108,22 +118,22 @@ public class PaperMeta implements MetaUtils {
    }
 
    @Override
-   public void sendTransactionMessage(Player player, int value, double amount, ShopItem shopItem, Transaction.Mode mode, Transaction.Type type, boolean flag) {
-      this.sendTransactionMessage(player, value, Collections.singletonMap(shopItem.getEcoType(), amount), shopItem, mode, type, flag);
+   public void sendTransactionMessage(Player player, int itemAmount, double price, ShopItem shopItem, Transaction.Mode mode, Transaction.Type type, boolean fromCommand) {
+      this.sendTransactionMessage(player, itemAmount, Collections.singletonMap(shopItem.getEcoType(), price), shopItem, mode, type, fromCommand);
    }
 
    @Override
    public void sendTransactionMessage(
-      Player player, int value, Map<EcoType, Double> map, ShopItem shopItem, Transaction.Mode mode, Transaction.Type type, boolean flag
+      Player player, int itemAmount, Map<EcoType, Double> prices, ShopItem shopItem, Transaction.Mode mode, Transaction.Type type, boolean fromCommand
    ) {
-      Translatable text = mode == Transaction.Mode.BUY
-         ? (flag ? Lang.PAY_CONFIRMATION_COMMAND.get(player) : Lang.PAY_CONFIRMATION.get(player))
-         : (flag ? Lang.SELL_CONFIRMATION_COMMAND.get(player) : Lang.SELL_CONFIRMATION.get(player));
-      String lastColors = ChatUtil.getAdventureUtils().getLastColors(text.toString().split("%material%")[0]);
+      Translatable template = mode == Transaction.Mode.BUY
+         ? (fromCommand ? Lang.PAY_CONFIRMATION_COMMAND.get(player) : Lang.PAY_CONFIRMATION.get(player))
+         : (fromCommand ? Lang.SELL_CONFIRMATION_COMMAND.get(player) : Lang.SELL_CONFIRMATION.get(player));
+      String lastColors = ChatUtil.getAdventureUtils().getLastColors(template.toString().split("%material%")[0]);
       this.send(
          player,
-         (Component)text.replace("%amounttopay%", this.getCurrencyDisplay(lastColors, map))
-            .replace("%amount%", String.valueOf(value))
+         (Component)template.replace("%amounttopay%", this.getCurrencyDisplay(lastColors, prices))
+            .replace("%amount%", String.valueOf(itemAmount))
             .replace(
                "%material%",
                (
@@ -134,7 +144,7 @@ public class PaperMeta implements MetaUtils {
                               .getContents()
                               .entrySet()
                               .stream()
-                              .map(entry -> entry.getValue() + "x " + this.translate(entry.getKey()) + ChatColor.GRAY)
+                              .map(contentEntry -> contentEntry.getValue() + "x " + this.translate(contentEntry.getKey()) + ChatColor.GRAY)
                               .collect(Collectors.toList())
                         : this.translate(shopItem)
                   )
@@ -149,64 +159,64 @@ public class PaperMeta implements MetaUtils {
    }
 
    @Override
-   public void sendTransactionMessage(Player player, int value, Map<EcoType, Double> map, Map<ShopItem, Integer> map2, Transaction.Type type) {
-      Translatable text = Lang.SELL_CONFIRMATION_MULTIPLE_ITEMS.get(player);
-      String lastColors = ChatUtil.getAdventureUtils().getLastColors(text.toString().split("%amounttopay%")[0]);
-      HoverEvent hoverEvent = HoverEvent.showText(ChatUtil.getAdventureUtils().formatLegacyAndMini("§7" + this.getItemDisplay("§7", map2))).asHoverEvent();
+   public void sendTransactionMessage(Player player, int itemAmount, Map<EcoType, Double> prices, Map<ShopItem, Integer> items, Transaction.Type type) {
+      Translatable template = Lang.SELL_CONFIRMATION_MULTIPLE_ITEMS.get(player);
+      String lastColors = ChatUtil.getAdventureUtils().getLastColors(template.toString().split("%amounttopay%")[0]);
+      HoverEvent hoverEvent = HoverEvent.showText(ChatUtil.getAdventureUtils().formatLegacyAndMini("§7" + this.getItemDisplay("§7", items))).asHoverEvent();
       this.send(
          player,
-         ((Component)text.replace("%items%", this.getItemDisplay(lastColors, map2))
-               .replace("%amount%", String.valueOf(value))
-               .replace("%amounttopay%", this.getCurrencyDisplay(lastColors, map))
+         ((Component)template.replace("%items%", this.getItemDisplay(lastColors, items))
+               .replace("%amount%", String.valueOf(itemAmount))
+               .replace("%amounttopay%", this.getCurrencyDisplay(lastColors, prices))
                .get())
             .hoverEvent(hoverEvent)
       );
    }
 
-   private String getItemDisplay(String itemId, Map<ShopItem, Integer> map) {
+   private String getItemDisplay(String separator, Map<ShopItem, Integer> items) {
       StringBuilder builder = new StringBuilder();
-      int value = 0;
+      int itemIndex = 0;
 
-      for (Entry<ShopItem, Integer> entry : map.entrySet()) {
+      for (Entry<ShopItem, Integer> entry : items.entrySet()) {
          if (entry.getKey() instanceof ShopItem.Shulker) {
             Map<ShopItem, Integer> contents = ((ShopItem.Shulker)entry.getKey()).getContents();
             builder.append(entry.getValue()).append("x ").append(this.translate((ShopItem)entry.getKey()));
-            builder.append(contents.entrySet().stream().map(entry2 -> entry2.getValue() + "x " + this.translate((ShopItem)entry2.getKey())).collect(Collectors.toList()));
+            builder.append(contents.entrySet().stream().map(contentEntry -> contentEntry.getValue() + "x " + this.translate((ShopItem)contentEntry.getKey())).collect(Collectors.toList()));
          } else {
             builder.append(entry.getValue()).append("x ").append(this.translate((ShopItem)entry.getKey()));
          }
 
-         builder.append(itemId);
-         if (value != map.size() - 1) {
+         builder.append(separator);
+         if (itemIndex != items.size() - 1) {
             builder.append(", ");
          }
 
-         value++;
+         itemIndex++;
       }
 
       return builder.toString();
    }
 
-   private String getCurrencyDisplay(String type, Map<EcoType, Double> map) {
+   private String getCurrencyDisplay(String separator, Map<EcoType, Double> prices) {
       StringBuilder builder = new StringBuilder();
-      int value = 0;
+      int priceIndex = 0;
 
-      for (Entry<EcoType, Double> entry : map.entrySet()) {
+      for (Entry<EcoType, Double> entry : prices.entrySet()) {
          builder.append(this.plugin.formatPrice(entry.getKey(), entry.getValue()));
-         builder.append(type);
-         if (value != map.size() - 1) {
+         builder.append(separator);
+         if (priceIndex != prices.size() - 1) {
             builder.append(", ");
          }
 
-         value++;
+         priceIndex++;
       }
 
       return builder.toString();
    }
 
    @Override
-   public Inventory createInventory(InventoryHolder holder, int value, Translatable text) {
-      return this.utils.createInventory(holder, value, text);
+   public Inventory createInventory(InventoryHolder holder, int size, Translatable title) {
+      return this.utils.createInventory(holder, size, title);
    }
 
    @Override
@@ -215,8 +225,8 @@ public class PaperMeta implements MetaUtils {
    }
 
    @Override
-   public void setDisplayName(ItemMeta itemMeta, Translatable text) {
-      this.utils.setDisplayName(itemMeta, text);
+   public void setDisplayName(ItemMeta itemMeta, Translatable displayName) {
+      this.utils.setDisplayName(itemMeta, displayName);
    }
 
    @Override
@@ -234,24 +244,25 @@ public class PaperMeta implements MetaUtils {
       return this.utils.getDisplayName(itemMeta);
    }
 
-   public static ItemStack setDisplayname(ItemStack itemStack, String itemId) {
-      itemStack.setData(DataComponentTypes.ITEM_NAME, AdventureUtil.fromGson(itemId).decoration(TextDecoration.ITALIC, false));
+   /** Sets the item name component from a serialized Adventure JSON string. */
+   public static ItemStack setDisplayname(ItemStack itemStack, String serializedComponent) {
+      itemStack.setData(DataComponentTypes.ITEM_NAME, AdventureUtil.fromGson(serializedComponent).decoration(TextDecoration.ITALIC, false));
       return itemStack;
    }
 
    @Override
-   public void setRawLore(ItemMeta itemMeta, List<String> lores) {
-      this.utils.setRawLore(itemMeta, lores);
+   public void setRawLore(ItemMeta itemMeta, List<String> loreLines) {
+      this.utils.setRawLore(itemMeta, loreLines);
    }
 
    @Override
-   public void setLore(ItemMeta itemMeta, List<Translatable> values) {
-      this.utils.setLore(itemMeta, values);
+   public void setLore(ItemMeta itemMeta, List<Translatable> lore) {
+      this.utils.setLore(itemMeta, lore);
    }
 
    @Override
-   public void addLore(ItemMeta itemMeta, Translatable text) {
-      this.utils.addLore(itemMeta, text);
+   public void addLore(ItemMeta itemMeta, Translatable line) {
+      this.utils.addLore(itemMeta, line);
    }
 
    @Override
@@ -264,19 +275,21 @@ public class PaperMeta implements MetaUtils {
       return this.utils.getLore(itemMeta);
    }
 
-   public static ItemStack setLore(ItemStack itemStack, ArrayList<String> lores) {
+   /** Replaces the lore with already-serialized Adventure JSON lines. */
+   public static ItemStack setLore(ItemStack itemStack, ArrayList<String> serializedLores) {
       itemStack.setData(
          DataComponentTypes.LORE,
-         ItemLore.lore(lores.stream().map(element -> AdventureUtil.fromGson(element).decoration(TextDecoration.ITALIC, false)).collect(Collectors.toList()))
+         ItemLore.lore(serializedLores.stream().map(element -> AdventureUtil.fromGson(element).decoration(TextDecoration.ITALIC, false)).collect(Collectors.toList()))
       );
       return itemStack;
    }
 
-   public static ItemStack setRawLore(ItemStack itemStack, ArrayList<String> lores) {
+   /** Replaces the lore with legacy {@code §}-coded lines. */
+   public static ItemStack setRawLore(ItemStack itemStack, ArrayList<String> legacyLores) {
       itemStack.setData(
          DataComponentTypes.LORE,
          ItemLore.lore(
-            lores.stream()
+            legacyLores.stream()
                .map(element -> ChatUtil.getAdventureUtils().formatLegacyAndMini(element).decoration(TextDecoration.ITALIC, false))
                .collect(Collectors.toList())
          )
@@ -285,18 +298,18 @@ public class PaperMeta implements MetaUtils {
    }
 
    @Override
-   public void broadcast(Translatable text) {
-      this.plugin.getServer().broadcast(config.prefix.append((Component)text.get()));
+   public void broadcast(Translatable message) {
+      this.plugin.getServer().broadcast(config.prefix.append((Component)message.get()));
    }
 
    @Override
-   public void logDevDebugMessage(Translatable text) {
-      this.logger.sendMessage(config.consolePrefix.append(config.debug).append((Component)text.get()));
+   public void logDevDebugMessage(Translatable message) {
+      this.logger.sendMessage(config.consolePrefix.append(config.debug).append((Component)message.get()));
    }
 
    @Override
-   public void logPlayerTransaction(Translatable text) {
-      this.logger.sendMessage(config.prefix.append((Component)text.get()));
+   public void logPlayerTransaction(Translatable message) {
+      this.logger.sendMessage(config.prefix.append((Component)message.get()));
    }
 
    @Override
@@ -305,23 +318,23 @@ public class PaperMeta implements MetaUtils {
    }
 
    @Override
-   public void infoMessage(Translatable text) {
-      this.logger.sendMessage(config.consolePrefix.append(config.info).append((Component)text.get()));
+   public void infoMessage(Translatable message) {
+      this.logger.sendMessage(config.consolePrefix.append(config.info).append((Component)message.get()));
    }
 
    @Override
-   public void logDebugMessage(Translatable text) {
-      this.logger.sendMessage(config.consolePrefix.append(config.debug).append((Component)text.get()));
+   public void logDebugMessage(Translatable message) {
+      this.logger.sendMessage(config.consolePrefix.append(config.debug).append((Component)message.get()));
    }
 
    @Override
-   public void warnMessage(Translatable text) {
-      this.logger.sendMessage(config.consolePrefix.append(config.warn).append((Component)text.get()));
+   public void warnMessage(Translatable message) {
+      this.logger.sendMessage(config.consolePrefix.append(config.warn).append((Component)message.get()));
    }
 
    @Override
-   public void errorMessage(Translatable text) {
-      this.logger.sendMessage(config.consolePrefix.append(config.error).append((Component)text.get()));
+   public void errorMessage(Translatable message) {
+      this.logger.sendMessage(config.consolePrefix.append(config.error).append((Component)message.get()));
    }
 
    @Override
@@ -345,65 +358,65 @@ public class PaperMeta implements MetaUtils {
    }
 
    @Override
-   public void infoMessage(Object value, Translatable text) {
-      if (value instanceof Player) {
-         ((Player)value).sendMessage(config.prefix.color(COLOR_MAP.get('a')).append((Component)text.get()));
+   public void infoMessage(Object recipient, Translatable text) {
+      if (recipient instanceof Player) {
+         ((Player)recipient).sendMessage(config.prefix.color(COLOR_MAP.get('a')).append((Component)text.get()));
       } else {
-         ((CommandSender)value).sendMessage(config.consolePrefix.append(config.info).append((Component)text.get()));
+         ((CommandSender)recipient).sendMessage(config.consolePrefix.append(config.info).append((Component)text.get()));
       }
    }
 
    @Override
-   public void warnMessage(Object value, Translatable text) {
-      if (value instanceof Player) {
-         ((Player)value).sendMessage(config.prefix.color(COLOR_MAP.get('c')).append((Component)text.get()));
+   public void warnMessage(Object recipient, Translatable text) {
+      if (recipient instanceof Player) {
+         ((Player)recipient).sendMessage(config.prefix.color(COLOR_MAP.get('c')).append((Component)text.get()));
       } else {
-         ((CommandSender)value).sendMessage(config.consolePrefix.append(config.warn).append((Component)text.get()));
+         ((CommandSender)recipient).sendMessage(config.consolePrefix.append(config.warn).append((Component)text.get()));
       }
    }
 
    @Override
-   public void errorMessage(Object value, Translatable text) {
-      if (value instanceof Player) {
-         ((Player)value).sendMessage(config.prefix.color(COLOR_MAP.get('c')).append((Component)text.get()));
+   public void errorMessage(Object recipient, Translatable text) {
+      if (recipient instanceof Player) {
+         ((Player)recipient).sendMessage(config.prefix.color(COLOR_MAP.get('c')).append((Component)text.get()));
       } else {
-         ((CommandSender)value).sendMessage(config.consolePrefix.append(config.error).append((Component)text.get()));
+         ((CommandSender)recipient).sendMessage(config.consolePrefix.append(config.error).append((Component)text.get()));
       }
    }
 
    @Override
-   public void infoLegacyMessage(Object value, String message) {
-      if (value instanceof Player) {
-         ((Player)value).sendMessage(AdventureUtil.toLegacy(config.prefix) + ChatColor.GREEN + message);
-      } else if (value instanceof CommandSender) {
-         ((CommandSender)value).sendMessage(AdventureUtil.toLegacy(config.consolePrefix.append(config.info)) + message);
+   public void infoLegacyMessage(Object recipient, String message) {
+      if (recipient instanceof Player) {
+         ((Player)recipient).sendMessage(AdventureUtil.toLegacy(config.prefix) + ChatColor.GREEN + message);
+      } else if (recipient instanceof CommandSender) {
+         ((CommandSender)recipient).sendMessage(AdventureUtil.toLegacy(config.consolePrefix.append(config.info)) + message);
       }
    }
 
    @Override
-   public void infoLegacyMessageWithoutPrefix(Object value, String message) {
-      if (value instanceof Player) {
-         ((Player)value).sendMessage(ChatColor.GREEN + message);
-      } else if (value instanceof CommandSender) {
-         ((CommandSender)value).sendMessage((String)message);
+   public void infoLegacyMessageWithoutPrefix(Object recipient, String message) {
+      if (recipient instanceof Player) {
+         ((Player)recipient).sendMessage(ChatColor.GREEN + message);
+      } else if (recipient instanceof CommandSender) {
+         ((CommandSender)recipient).sendMessage((String)message);
       }
    }
 
    @Override
-   public void warnLegacyMessage(Object value, String message) {
-      if (value instanceof Player) {
-         ((Player)value).sendMessage(AdventureUtil.toLegacy(config.prefix) + ChatColor.RED + message);
-      } else if (value instanceof CommandSender) {
-         ((CommandSender)value).sendMessage(AdventureUtil.toLegacy(config.consolePrefix.append(config.warn)) + message);
+   public void warnLegacyMessage(Object recipient, String message) {
+      if (recipient instanceof Player) {
+         ((Player)recipient).sendMessage(AdventureUtil.toLegacy(config.prefix) + ChatColor.RED + message);
+      } else if (recipient instanceof CommandSender) {
+         ((CommandSender)recipient).sendMessage(AdventureUtil.toLegacy(config.consolePrefix.append(config.warn)) + message);
       }
    }
 
    @Override
-   public void errorLegacyMessage(Object value, String message) {
-      if (value instanceof Player) {
-         ((Player)value).sendMessage(AdventureUtil.toLegacy(config.prefix) + ChatColor.RED + message);
-      } else if (value instanceof CommandSender) {
-         ((CommandSender)value).sendMessage(AdventureUtil.toLegacy(config.consolePrefix.append(config.error)) + message);
+   public void errorLegacyMessage(Object recipient, String message) {
+      if (recipient instanceof Player) {
+         ((Player)recipient).sendMessage(AdventureUtil.toLegacy(config.prefix) + ChatColor.RED + message);
+      } else if (recipient instanceof CommandSender) {
+         ((CommandSender)recipient).sendMessage(AdventureUtil.toLegacy(config.consolePrefix.append(config.error)) + message);
       }
    }
 
@@ -426,13 +439,14 @@ public class PaperMeta implements MetaUtils {
       COLOR_MAP.put('f', TextColor.fromHexString("#FFFFFF"));
    }
 
+   /** Legacy-meta backend used when the Paper data-component API is unavailable. */
    private static final class BukkitUtils implements PaperMeta.Utils {
       private BukkitUtils() {
       }
 
       @Override
-      public Inventory createInventory(InventoryHolder holder, int value, Translatable text) {
-         return Bukkit.createInventory(holder, value, text.getLegacy());
+      public Inventory createInventory(InventoryHolder holder, int size, Translatable title) {
+         return Bukkit.createInventory(holder, size, title.getLegacy());
       }
 
       @Override
@@ -441,8 +455,8 @@ public class PaperMeta implements MetaUtils {
       }
 
       @Override
-      public void setDisplayName(ItemMeta itemMeta, Translatable text) {
-         itemMeta.setDisplayName(text.getLegacy());
+      public void setDisplayName(ItemMeta itemMeta, Translatable displayName) {
+         itemMeta.setDisplayName(displayName.getLegacy());
       }
 
       @Override
@@ -461,20 +475,20 @@ public class PaperMeta implements MetaUtils {
       }
 
       @Override
-      public void setRawLore(ItemMeta itemMeta, List<String> lores) {
-         itemMeta.setLore(lores);
+      public void setRawLore(ItemMeta itemMeta, List<String> loreLines) {
+         itemMeta.setLore(loreLines);
       }
 
       @Override
-      public void setLore(ItemMeta itemMeta, List<Translatable> values) {
-         itemMeta.setLore(values.stream().map(Translatable::getLegacy).collect(Collectors.toList()));
+      public void setLore(ItemMeta itemMeta, List<Translatable> lore) {
+         itemMeta.setLore(lore.stream().map(Translatable::getLegacy).collect(Collectors.toList()));
       }
 
       @Override
-      public void addLore(ItemMeta itemMeta, Translatable text) {
-         List<String> lores = itemMeta.hasLore() ? itemMeta.getLore() : new ArrayList<>();
-         lores.add(text.getLegacy());
-         itemMeta.setLore((List)lores);
+      public void addLore(ItemMeta itemMeta, Translatable line) {
+         List<String> loreLines = itemMeta.hasLore() ? itemMeta.getLore() : new ArrayList<>();
+         loreLines.add(line.getLegacy());
+         itemMeta.setLore((List)loreLines);
       }
 
       @Override
@@ -488,6 +502,7 @@ public class PaperMeta implements MetaUtils {
       }
    }
 
+   /** Cached chat prefixes; refreshed by {@link #update()} from the language file. */
    private static final class Config {
       public final Component info = ChatUtil.getAdventureUtils().formatLegacyAndMini("§8[§7INFO§8]§r: ");
       public final Component debug = ChatUtil.getAdventureUtils().formatLegacyAndMini("§8[§6DEBUG§8]§r: ");
@@ -504,6 +519,10 @@ public class PaperMeta implements MetaUtils {
       }
    }
 
+   /**
+    * Paper data-component backend. The reflective handles are resolved in the
+    * static initializer; methods are thin wrappers around them.
+    */
    private static final class PaperUtils implements PaperMeta.Utils {
       private static final Method GET_DISPLAYNAME;
       private static final Method SET_DISPLAYNAME;
@@ -515,8 +534,8 @@ public class PaperMeta implements MetaUtils {
       }
 
       @Override
-      public Inventory createInventory(InventoryHolder holder, int value, Translatable text) {
-         return Bukkit.createInventory(holder, value, (Component)text.get());
+      public Inventory createInventory(InventoryHolder holder, int size, Translatable title) {
+         return Bukkit.createInventory(holder, size, (Component)title.get());
       }
 
       @Override
@@ -529,9 +548,9 @@ public class PaperMeta implements MetaUtils {
       }
 
       @Override
-      public void setDisplayName(ItemMeta itemMeta, Translatable text) {
+      public void setDisplayName(ItemMeta itemMeta, Translatable displayName) {
          try {
-            SET_DISPLAYNAME.invoke(itemMeta, ((Component)text.get()).decoration(TextDecoration.ITALIC, false));
+            SET_DISPLAYNAME.invoke(itemMeta, ((Component)displayName.get()).decoration(TextDecoration.ITALIC, false));
          } catch (InvocationTargetException | IllegalAccessException exception) {
             exception.printStackTrace();
          }
@@ -568,11 +587,11 @@ public class PaperMeta implements MetaUtils {
       }
 
       @Override
-      public void setRawLore(ItemMeta itemMeta, List<String> lores) {
+      public void setRawLore(ItemMeta itemMeta, List<String> loreLines) {
          try {
             SET_LORE.invoke(
                itemMeta,
-               lores.stream()
+               loreLines.stream()
                   .map(element -> ChatUtil.getAdventureUtils().formatLegacyAndMini(element).decoration(TextDecoration.ITALIC, false))
                   .collect(Collectors.toList())
             );
@@ -582,24 +601,24 @@ public class PaperMeta implements MetaUtils {
       }
 
       @Override
-      public void setLore(ItemMeta itemMeta, List<Translatable> values) {
+      public void setLore(ItemMeta itemMeta, List<Translatable> lore) {
          try {
-            SET_LORE.invoke(itemMeta, values.stream().map(element -> ((Component)element.get()).decoration(TextDecoration.ITALIC, false)).collect(Collectors.toList()));
+            SET_LORE.invoke(itemMeta, lore.stream().map(element -> ((Component)element.get()).decoration(TextDecoration.ITALIC, false)).collect(Collectors.toList()));
          } catch (InvocationTargetException | IllegalAccessException exception) {
             exception.printStackTrace();
          }
       }
 
       @Override
-      public void addLore(ItemMeta itemMeta, Translatable text) {
+      public void addLore(ItemMeta itemMeta, Translatable line) {
          try {
-            List<Component> values = (List<Component>)GET_LORE.invoke(itemMeta);
-            if (values == null) {
-               values = new ArrayList();
+            List<Component> lore = (List<Component>)GET_LORE.invoke(itemMeta);
+            if (lore == null) {
+               lore = new ArrayList();
             }
 
-            values.add(((Component)text.get()).decoration(TextDecoration.ITALIC, false));
-            SET_LORE.invoke(itemMeta, values);
+            lore.add(((Component)line.get()).decoration(TextDecoration.ITALIC, false));
+            SET_LORE.invoke(itemMeta, lore);
          } catch (InvocationTargetException | IllegalAccessException exception) {
             exception.printStackTrace();
          }
@@ -608,12 +627,12 @@ public class PaperMeta implements MetaUtils {
       @Override
       public List<String> getRawLore(ItemMeta itemMeta) {
          try {
-            List<Component> values = (List<Component>)GET_LORE.invoke(itemMeta);
-            if (values == null) {
-               values = new ArrayList<>();
+            List<Component> lore = (List<Component>)GET_LORE.invoke(itemMeta);
+            if (lore == null) {
+               lore = new ArrayList<>();
             }
 
-            return values.stream().map(element -> AdventureUtil.serialize(element)).collect(Collectors.toList());
+            return lore.stream().map(element -> AdventureUtil.serialize(element)).collect(Collectors.toList());
          } catch (InvocationTargetException | IllegalAccessException exception) {
             exception.printStackTrace();
             return null;
@@ -623,12 +642,12 @@ public class PaperMeta implements MetaUtils {
       @Override
       public List<Translatable> getLore(ItemMeta itemMeta) {
          try {
-            List<Component> values = (List<Component>)GET_LORE.invoke(itemMeta);
-            if (values == null) {
-               values = new ArrayList<>();
+            List<Component> lore = (List<Component>)GET_LORE.invoke(itemMeta);
+            if (lore == null) {
+               lore = new ArrayList<>();
             }
 
-            return values.stream().map(TranslatableComponent::new).collect(Collectors.toList());
+            return lore.stream().map(TranslatableComponent::new).collect(Collectors.toList());
          } catch (InvocationTargetException | IllegalAccessException exception) {
             exception.printStackTrace();
             return null;
@@ -652,12 +671,13 @@ public class PaperMeta implements MetaUtils {
       }
    }
 
+   /** Backend contract implemented by {@link BukkitUtils} and {@link PaperUtils}. */
    private interface Utils {
-      Inventory createInventory(InventoryHolder holder, int value, Translatable text);
+      Inventory createInventory(InventoryHolder holder, int size, Translatable title);
 
       void setRawDisplayName(ItemMeta itemMeta, String name);
 
-      void setDisplayName(ItemMeta itemMeta, Translatable text);
+      void setDisplayName(ItemMeta itemMeta, Translatable displayName);
 
       String getRawDisplayName(ItemMeta itemMeta);
 
@@ -665,11 +685,11 @@ public class PaperMeta implements MetaUtils {
 
       String getRawItemName(ItemMeta itemMeta);
 
-      void setRawLore(ItemMeta itemMeta, List<String> lores);
+      void setRawLore(ItemMeta itemMeta, List<String> loreLines);
 
-      void setLore(ItemMeta itemMeta, List<Translatable> values);
+      void setLore(ItemMeta itemMeta, List<Translatable> lore);
 
-      void addLore(ItemMeta itemMeta, Translatable text);
+      void addLore(ItemMeta itemMeta, Translatable line);
 
       List<String> getRawLore(ItemMeta itemMeta);
 

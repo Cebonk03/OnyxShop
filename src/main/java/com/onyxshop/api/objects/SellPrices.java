@@ -7,15 +7,20 @@ import com.onyxshop.util.EcoType;
 import org.bukkit.OfflinePlayer;
 import org.jetbrains.annotations.NotNull;
 
+/**
+ * Result of pricing a multi-item sale: the seller, per-shop-item quantities and the aggregated
+ * per-economy payout. The passed-in maps are exposed as-is, so callers must not mutate them after
+ * the sale has been recorded.
+ */
 public class SellPrices {
    private final OfflinePlayer player;
    private final Map<ShopItem, Integer> items;
    private final Map<EcoType, Double> prices;
 
-   public SellPrices(OfflinePlayer offlinePlayer, Map<ShopItem, Integer> map, Map<EcoType, Double> map2) {
+   public SellPrices(OfflinePlayer offlinePlayer, Map<ShopItem, Integer> items, Map<EcoType, Double> prices) {
       this.player = offlinePlayer;
-      this.items = map;
-      this.prices = map2;
+      this.items = items;
+      this.prices = prices;
    }
 
    public OfflinePlayer getPlayer() {
@@ -38,6 +43,12 @@ public class SellPrices {
       return this.items.isEmpty();
    }
 
+   /**
+    * Records every item of the sale against refill stock, limited sell allowances and dynamic
+    * pricing. Call once, after the sale has actually completed.
+    *
+    * @return this instance
+    */
    public SellPrices updateLimits() {
       for (ShopItem shopItem : this.items.keySet()) {
          if (shopItem.isRefillStock()) {

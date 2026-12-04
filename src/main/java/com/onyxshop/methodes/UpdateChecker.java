@@ -6,6 +6,11 @@ import com.onyxshop.files.Lang;
 import com.onyxshop.util.JsonUtil;
 import org.json.simple.JSONObject;
 
+/**
+ * Checks the marketplace/update endpoint for a newer plugin build and logs the result.
+ * The initial check is scheduled as a killable async task; {@link #updateAvailable} is read by
+ * commands on the server thread.
+ */
 public class UpdateChecker {
    private final boolean enabled;
    private final String endpoint;
@@ -14,9 +19,9 @@ public class UpdateChecker {
    public boolean updateAvailable;
 
    public UpdateChecker() {
-      String text = ConfigManager.getConfig().getString("update-checker.endpoint", "");
-      this.endpoint = text;
-      this.enabled = ConfigManager.getConfig().getBoolean("update-checker.enabled", false) && !text.isEmpty();
+      String configuredEndpoint = ConfigManager.getConfig().getString("update-checker.endpoint", "");
+      this.endpoint = configuredEndpoint;
+      this.enabled = ConfigManager.getConfig().getBoolean("update-checker.enabled", false) && !configuredEndpoint.isEmpty();
       if (!this.enabled) {
          this.LATEST_VERSION = this.CURRENT_VERSION;
          this.updateAvailable = false;
@@ -26,16 +31,16 @@ public class UpdateChecker {
       OnyxShop.getInstance()
          .runKillableTask(
             () -> {
-               String text2 = null;
+               String remoteVersion = null;
                try {
                   JSONObject jsonObject = JsonUtil.parseJson(OnyxShop.getInstance().getPost(this.endpoint));
-                  text2 = (String)jsonObject.get("current_version");
+                  remoteVersion = (String)jsonObject.get("current_version");
                } catch (Exception exception) {
                   SendMessage.logDebugMessage("Failed to check for updates: " + exception.getMessage());
                }
 
-               if (text2 != null) {
-                  this.LATEST_VERSION = new UpdateChecker.Version(text2);
+               if (remoteVersion != null) {
+                  this.LATEST_VERSION = new UpdateChecker.Version(remoteVersion);
                   this.updateAvailable = this.isUpdateAvailable();
                   this.checkForUpdates();
                } else {
@@ -59,6 +64,9 @@ public class UpdateChecker {
       }
    }
 
+   /**
+    * Parsed semantic version (major.minor.patch.beta) with helpers to compare two versions.
+    */
    public static final class Version {
       private final String ver;
       private final boolean dev;
@@ -67,31 +75,31 @@ public class UpdateChecker {
       private int patch = 0;
       private int beta = 0;
 
-      public Version(String text) {
-         this.ver = text;
-         String[] values;
-         if (text.matches(".*[a-zA-Z].*")) {
-            values = text.replace("b", "").replace("a", "").replace("r", "").replace("-", "").split("\\.");
+      public Version(String versionString) {
+         this.ver = versionString;
+         String[] versionParts;
+         if (versionString.matches(".*[a-zA-Z].*")) {
+            versionParts = versionString.replace("b", "").replace("a", "").replace("r", "").replace("-", "").split("\\.");
             this.dev = true;
          } else {
-            values = text.split("\\.");
+            versionParts = versionString.split("\\.");
             this.dev = false;
          }
 
          try {
-            this.major = values.length >= 1 ? parsePart(values[0]) : 0;
-            this.minor = values.length >= 2 ? parsePart(values[1]) : 0;
-            this.patch = values.length >= 3 ? parsePart(values[2]) : 0;
-            this.beta = values.length >= 4 ? parsePart(values[3]) : 0;
+            this.major = versionParts.length >= 1 ? parsePart(versionParts[0]) : 0;
+            this.minor = versionParts.length >= 2 ? parsePart(versionParts[1]) : 0;
+            this.patch = versionParts.length >= 3 ? parsePart(versionParts[2]) : 0;
+            this.beta = versionParts.length >= 4 ? parsePart(versionParts[3]) : 0;
          } catch (NumberFormatException exception) {
-            OnyxShop.getInstance().getServer().getLogger().warning("Invalid version numbering for '" + text + "'");
+            OnyxShop.getInstance().getServer().getLogger().warning("Invalid version numbering for '" + versionString + "'");
          }
       }
 
       // Version parts may carry suffixes such as "1-SNAPSHOT"; only the leading digits count.
-      private static int parsePart(String text) {
-         String text2 = text.replaceAll("[^0-9]", "");
-         return text2.isEmpty() ? 0 : Integer.parseInt(text2);
+      private static int parsePart(String versionPart) {
+         String digits = versionPart.replaceAll("[^0-9]", "");
+         return digits.isEmpty() ? 0 : Integer.parseInt(digits);
       }
 
       public boolean isGreater(UpdateChecker.Version version) {

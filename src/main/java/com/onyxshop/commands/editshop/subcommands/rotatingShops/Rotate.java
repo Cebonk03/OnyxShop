@@ -14,6 +14,10 @@ import com.onyxshop.util.PermissionsCache;
 import org.bukkit.command.CommandSender;
 import org.bukkit.util.StringUtil;
 
+/**
+ * {@code /editshop rotatingshop rotate <section-id> [silent]} — immediately rotates a
+ * rotating shop, optionally silencing the broadcast.
+ */
 public class Rotate extends SubCommad {
    private final Methods methods;
    private final OnyxShop plugin;
@@ -46,36 +50,36 @@ public class Rotate extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
-      if (values.length > 2) {
-         this.section = this.methods.getSection(value, values[2]);
+   public void perform(Object sender, String[] args) {
+      if (args.length > 2) {
+         this.section = this.methods.getSection(sender, args[2]);
          if (this.section != null) {
-            if (values.length > 3 && (values[3].equalsIgnoreCase("true") || values[3].equalsIgnoreCase("false"))) {
-               this.silent = Boolean.parseBoolean(values[3]);
+            if (args.length > 3 && (args[3].equalsIgnoreCase("true") || args[3].equalsIgnoreCase("false"))) {
+               this.silent = Boolean.parseBoolean(args[3]);
             }
 
             if (this.plugin.getShopType(this.section) != ShopType.ROTATING) {
-               SendMessage.sendMessage(value, "§cShop " + this.section + " is not a rotating shop");
+               SendMessage.sendMessage(sender, "§cShop " + this.section + " is not a rotating shop");
             } else {
                RotatingShop rotatingShop = (RotatingShop)this.plugin.getSection(this.section);
                rotatingShop.forceRotate(this.silent);
-               SendMessage.infoMessage(value, "Successfully rotated items inside shop " + this.section + ", next rotation in " + rotatingShop.getNextRotation());
+               SendMessage.infoMessage(sender, "Successfully rotated items inside shop " + this.section + ", next rotation in " + rotatingShop.getNextRotation());
             }
          }
       } else {
-         SendMessage.sendMessage(value, this.getSyntax());
+         SendMessage.sendMessage(sender, this.getSyntax());
       }
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
-      switch (values.length) {
+   public List<String> getTabCompletion(String[] args) {
+      switch (args.length) {
          case 3:
-            if (!values[2].isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[2], this.plugin.getShopSections(), values2);
-               Collections.sort(values2);
-               return values2;
+            if (!args[2].isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[2], this.plugin.getShopSections(), suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return this.plugin.getShopSections();

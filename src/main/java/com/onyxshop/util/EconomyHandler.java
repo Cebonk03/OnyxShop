@@ -37,6 +37,17 @@ import com.onyxshop.util.exceptions.EconomyLoadException;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
+/**
+ * Economy provider registry. Detects the available economy plugin, keeps the
+ * per-shop and per-currency provider instances, and resolves the provider used
+ * by an item or section. Falls back to experience points when nothing else is
+ * installed.
+ *
+ * <p>Registration happens on the server thread during startup/reload; the
+ * resulting maps are read-only afterwards. CoinsEngine/ExcellentEconomy has no
+ * stable API across versions, so its implementation class is chosen by version
+ * and instantiated reflectively.</p>
+ */
 public class EconomyHandler {
    private final OnyxShop plugin;
    private EconomyProvider defaultProvider;
@@ -50,19 +61,20 @@ public class EconomyHandler {
       this.preLoadEvent = new EconomyPreLoadEvent(plugin);
    }
 
+   /** Registers item-economy providers that need a delayed inventory setup. */
    public boolean doWait() {
-      boolean flag = false;
+      boolean hasWaitingProviders = false;
 
       for (EconomyProvider economy : this.registeredPaymentOptions.values()) {
          if (economy.doWait()) {
-            flag = true;
+            hasWaitingProviders = true;
             if (economy.getType().getType() == EconomyType.ITEM) {
                ItemManager.registerDelayed((ItemEconomy)economy);
             }
          }
       }
 
-      return flag;
+      return hasWaitingProviders;
    }
 
    public Set<EcoType> getRegistered() {
@@ -79,7 +91,7 @@ public class EconomyHandler {
       if (this.loadDefaultEconomy() == null) {
          return false;
       } else {
-         int value = 0;
+         int shopCount = 0;
 
          for (String shopId : this.plugin.getShopSections()) {
             EcoType ecoType = this.getEconomyType(shopId);
@@ -124,25 +136,25 @@ public class EconomyHandler {
                }
             }
 
-            value++;
+            shopCount++;
          }
 
          SendMessage.infoMessage(
             Lang.ECONOMY_PROVIDERS_LOADED
                .get()
                .replace("%total%", String.valueOf(this.registeredPaymentOptions.size()))
-               .replace("%shops%", String.valueOf(value))
+               .replace("%shops%", String.valueOf(shopCount))
          );
          return true;
       }
    }
 
-   private EcoType getEconomyType(String type) {
-      String text = ConfigManager.getSection(type).getString("economy");
-      if (text != null && !text.isEmpty()) {
-         EcoType ecoType = EconomyType.getFromString(text);
+   private EcoType getEconomyType(String sectionName) {
+      String economyName = ConfigManager.getSection(sectionName).getString("economy");
+      if (economyName != null && !economyName.isEmpty()) {
+         EcoType ecoType = EconomyType.getFromString(economyName);
          if (ecoType == null) {
-            SendMessage.warnMessage(Lang.CANNOT_FIND_ECONOMY_PROVIDER.get().replace("%shop%", type).replace("%type%", text));
+            SendMessage.warnMessage(Lang.CANNOT_FIND_ECONOMY_PROVIDER.get().replace("%shop%", sectionName).replace("%type%", economyName));
             return null;
          } else {
             return ecoType;
@@ -152,20 +164,20 @@ public class EconomyHandler {
       }
    }
 
-   public EcoType getEcoType(String type, String text, int value) {
-      if (text == null) {
+   public EcoType getEcoType(String path, String economyName, int index) {
+      if (economyName == null) {
          return null;
       } else {
-         EcoType ecoType = EconomyType.getFromString(text);
+         EcoType ecoType = EconomyType.getFromString(economyName);
          if (ecoType == null) {
-            SendMessage.errorMessage(Lang.CANNOT_FIND_ITEM_ECONOMY_PROVIDER.get().replace("%path%", type).replace("%type%", text));
+            SendMessage.errorMessage(Lang.CANNOT_FIND_ITEM_ECONOMY_PROVIDER.get().replace("%path%", path).replace("%type%", economyName));
             return null;
          } else if (!this.registeredPaymentOptions.containsKey(ecoType)) {
             try {
-               return this.initProvider(ecoType, type, value).getType();
+               return this.initProvider(ecoType, path, index).getType();
             } catch (EconomyLoadException exception) {
                SendMessage.errorMessage(
-                  Lang.CANNOT_LOAD_ITEM_ECONOMY_PROVIDER.get().replace("%path%", type).replace("%type%", text).replace("%reason%", exception.getMessage())
+                  Lang.CANNOT_LOAD_ITEM_ECONOMY_PROVIDER.get().replace("%path%", path).replace("%type%", economyName).replace("%reason%", exception.getMessage())
                );
                return null;
             }
@@ -192,8 +204,8 @@ public class EconomyHandler {
       }
    }
 
-   private EconomyProvider initProvider(EcoType ecoType, String type, int value) throws EconomyLoadException {
-      EconomyProvider economy = this.getProvider(ecoType, type, value);
+   private EconomyProvider initProvider(EcoType ecoType, String path, int index) throws EconomyLoadException {
+      EconomyProvider economy = this.getProvider(ecoType, path, index);
       if (economy == null) {
          return null;
       } else {
@@ -203,7 +215,7 @@ public class EconomyHandler {
       }
    }
 
-   private EconomyProvider getProvider(EcoType ecoType, String type, int value) throws EconomyLoadException {
+   private EconomyProvider getProvider(EcoType ecoType, String path, int index) throws EconomyLoadException {
       if (ecoType == null) {
          return null;
       } else {
@@ -225,7 +237,7 @@ public class EconomyHandler {
             case VOTING_PLUGIN:
                return new VotingPluginEconomy();
             case ITEM:
-               return new ItemEconomy(ecoType.getCurrency(), type, value);
+               return new ItemEconomy(ecoType.getCurrency(), path, index);
             case LEVELS:
                return new LevelsEconomy();
             case EXP:
@@ -235,7 +247,7 @@ public class EconomyHandler {
             case EXTERNAL:
                EconomyProvider economy = this.registeredPaymentOptions.get(ecoType);
                if (economy == null) {
-                  SendMessage.warnMessage("Tried to register unknown external economy provider for 'EXTERNAL:" + ecoType.getCurrency() + "' at " + type);
+                  SendMessage.warnMessage("Tried to register unknown external economy provider for 'EXTERNAL:" + ecoType.getCurrency() + "' at " + path);
                   SendMessage.warnMessage(
                      "Please make sure the spelling of the name of the external provider matches and that it is registered during the EconomyPreLoadEvent"
                   );
@@ -257,34 +269,39 @@ public class EconomyHandler {
       }
    }
 
+   /**
+    * Chooses the CoinsEngine bridge matching the installed ExcellentEconomy
+    * version and instantiates it reflectively; throws when no compatible class
+    * exists.
+    */
    private EconomyProvider getCoinsEngineInstance(EcoType ecoType) throws EconomyLoadException {
       if (Bukkit.getPluginManager().getPlugin("CoinsEngine") == null && Bukkit.getPluginManager().getPlugin("ExcellentEconomy") == null) {
          throw new EconomyLoadException("CoinsEngine is not installed");
       } else {
-         String text = this.plugin.getServer().getPluginManager().getPlugin("CoinsEngine") != null
+         String pluginName = this.plugin.getServer().getPluginManager().getPlugin("CoinsEngine") != null
             ? "CoinsEngine"
             : (this.plugin.getServer().getPluginManager().getPlugin("ExcellentEconomy") != null ? "ExcellentEconomy" : null);
-         UpdateChecker.Version version = new UpdateChecker.Version(Bukkit.getPluginManager().getPlugin(text).getDescription().getVersion());
+         UpdateChecker.Version version = new UpdateChecker.Version(Bukkit.getPluginManager().getPlugin(pluginName).getDescription().getVersion());
          if (version.isGreater(new UpdateChecker.Version("2.6.1"))) {
             return ecoType.getCurrency() != null ? new CoinsEngineEconomyV5(ecoType.getCurrency()) : new CoinsEngineEconomyV5(null);
          } else {
-            String text2 = "CoinsEngineEconomyV4";
+            String providerClassName = "CoinsEngineEconomyV4";
             if (version.isGreater(new UpdateChecker.Version("2.5.3"))) {
-               text2 = "CoinsEngineEconomyV4";
+               providerClassName = "CoinsEngineEconomyV4";
             } else if (version.isGreater(new UpdateChecker.Version("2.3.5"))) {
-               text2 = "CoinsEngineEconomyV3";
+               providerClassName = "CoinsEngineEconomyV3";
             } else if (version.isGreater(new UpdateChecker.Version("2.1.9"))) {
-               text2 = "CoinsEngineEconomyV2";
+               providerClassName = "CoinsEngineEconomyV2";
             } else {
-               text2 = "CoinsEngineEconomyV1";
+               providerClassName = "CoinsEngineEconomyV1";
             }
 
             try {
-               Class type = Class.forName("com.onyxshop.providers.economys." + text2);
-               Constructor constructor = type.getConstructor(String.class);
+               Class providerClass = Class.forName("com.onyxshop.providers.economys." + providerClassName);
+               Constructor constructor = providerClass.getConstructor(String.class);
                return ecoType.getCurrency() != null ? (EconomyProvider)constructor.newInstance(ecoType.getCurrency()) : (EconomyProvider)constructor.newInstance((String)null);
             } catch (NoSuchMethodException | IllegalAccessException | InstantiationException | InvocationTargetException | ClassNotFoundException exception) {
-               SendMessage.errorMessage("Failed to initialize " + text2 + "\nDetected CoinsEngine version: " + version.toString());
+               SendMessage.errorMessage("Failed to initialize " + providerClassName + "\nDetected CoinsEngine version: " + version.toString());
                exception.printStackTrace();
                return null;
             }
@@ -304,46 +321,46 @@ public class EconomyHandler {
    }
 
    private EconomyProvider getAvailableEcon() {
-      Object value = null;
+      Object provider = null;
       if (this.plugin.getServer().getPluginManager().isPluginEnabled("Vault")) {
          SendMessage.infoMessage("Detected Vault, initializing...");
-         value = new VaultEconomy();
+         provider = new VaultEconomy();
       } else if (this.plugin.getServer().getPluginManager().isPluginEnabled("UltraEconomy")) {
          SendMessage.infoMessage("Detected UltraEconomy, initializing...");
-         value = new UltraEconomy(null);
+         provider = new UltraEconomy(null);
       } else if (this.plugin.getServer().getPluginManager().isPluginEnabled("CoinsEngine")
          || this.plugin.getServer().getPluginManager().isPluginEnabled("ExcellentEconomy")) {
          SendMessage.infoMessage("Detected ExcellentEconomy, initializing...");
 
          try {
-            value = this.getCoinsEngineInstance(new EcoType(EconomyType.EXCELLENT_ECONOMY));
+            provider = this.getCoinsEngineInstance(new EcoType(EconomyType.EXCELLENT_ECONOMY));
          } catch (EconomyLoadException exception) {
          }
       } else if (this.plugin.getServer().getPluginManager().isPluginEnabled("EcoBits")) {
          SendMessage.infoMessage("Detected EcoBits, initializing...");
-         value = new EcoBitsEconomy(null);
+         provider = new EcoBitsEconomy(null);
       } else if (this.plugin.getServer().getPluginManager().isPluginEnabled("GemsEconomy")) {
          SendMessage.infoMessage("Detected GemsEconomy, initializing...");
-         value = new GemsEconomy(null);
+         provider = new GemsEconomy(null);
       } else if (this.plugin.getServer().getPluginManager().isPluginEnabled("PlayerPoints")) {
          SendMessage.infoMessage("Detected PlayerPoints, initializing...");
-         value = new PlayerPointsEconomy();
+         provider = new PlayerPointsEconomy();
       } else if (this.plugin.getServer().getPluginManager().isPluginEnabled("VotingPlugin")) {
          SendMessage.infoMessage("Detected VotingPlugin, initializing...");
-         value = new VotingPluginEconomy();
+         provider = new VotingPluginEconomy();
       } else if (this.plugin.getServer().getPluginManager().isPluginEnabled("zEssentials")) {
          SendMessage.infoMessage("Detected zEssentials, initializing...");
-         value = new ZEssentialsEconomy(null);
+         provider = new ZEssentialsEconomy(null);
       } else {
          SendMessage.infoMessage("Failed to find economy plugin, using exp points as default economy, initializing...");
-         value = new ExpEconomy();
+         provider = new ExpEconomy();
       }
 
-      if (value != null) {
+      if (provider != null) {
          try {
-            ((EconomyProvider)value).setup(this.plugin);
-            this.registeredPaymentOptions.put(((EconomyProvider)value).getType(), (EconomyProvider)value);
-            return (EconomyProvider)value;
+            ((EconomyProvider)provider).setup(this.plugin);
+            this.registeredPaymentOptions.put(((EconomyProvider)provider).getType(), (EconomyProvider)provider);
+            return (EconomyProvider)provider;
          } catch (EconomyLoadException exception) {
          }
       }
@@ -389,8 +406,8 @@ public class EconomyHandler {
       values.forEach(entry -> this.registeredPaymentOptions.remove(entry));
    }
 
-   public EconomyProvider getEcon(String text) {
-      return this.shopPaymentTypes.containsKey(text) ? this.shopPaymentTypes.get(text) : this.defaultProvider;
+   public EconomyProvider getEcon(String sectionName) {
+      return this.shopPaymentTypes.containsKey(sectionName) ? this.shopPaymentTypes.get(sectionName) : this.defaultProvider;
    }
 
    public EcoType getEcon() {
@@ -398,13 +415,13 @@ public class EconomyHandler {
    }
 
    public EconomyProvider getEconomy(ShopItem shopItem) {
-      String text = ConfigManager.getShop(shopItem.section).getString((shopItem.rotates() ? "" : "pages.") + shopItem.itemLoc + ".economy");
-      if (text == null) {
+      String economyName = ConfigManager.getShop(shopItem.section).getString((shopItem.rotates() ? "" : "pages.") + shopItem.itemLoc + ".economy");
+      if (economyName == null) {
          return this.getEcon(shopItem.section);
       } else {
-         EcoType ecoType = EconomyType.getFromString(text);
+         EcoType ecoType = EconomyType.getFromString(economyName);
          if (ecoType == null) {
-            SendMessage.warnMessage("Could not find a economy provider for item '" + shopItem.getItemPath() + "' such as '" + text + "', using section default...");
+            SendMessage.warnMessage("Could not find a economy provider for item '" + shopItem.getItemPath() + "' such as '" + economyName + "', using section default...");
             return this.getEcon(shopItem.section);
          } else if (this.registeredPaymentOptions.containsKey(ecoType)) {
             return this.registeredPaymentOptions.get(ecoType);
@@ -444,11 +461,11 @@ public class EconomyHandler {
             }
 
             if (providerType == EconomyHandler.ProviderType.SHOP) {
-               for (String text : providerType.s.split("::")) {
+               for (String shopId : providerType.s.split("::")) {
                   SendMessage.errorMessage(
-                     Lang.CANNOT_LOAD_ECONOMY_PROVIDER.get().replace("%shop%", text).replace("%reason%", "Economy provider did not finish loading in time")
+                     Lang.CANNOT_LOAD_ECONOMY_PROVIDER.get().replace("%shop%", shopId).replace("%reason%", "Economy provider did not finish loading in time")
                   );
-                  this.shopPaymentTypes.remove(text);
+                  this.shopPaymentTypes.remove(shopId);
                }
             }
          }
@@ -464,7 +481,7 @@ public class EconomyHandler {
          EconomyHandler.ProviderType providerType = EconomyHandler.ProviderType.SHOP;
          StringBuilder builder = new StringBuilder(providerType.s);
 
-         for (Entry entry : this.shopPaymentTypes.entrySet().stream().filter(entry2 -> entry2.getValue().getType().equals(ecoType)).collect(Collectors.toList())) {
+         for (Entry entry : this.shopPaymentTypes.entrySet().stream().filter(entryMatch -> entryMatch.getValue().getType().equals(ecoType)).collect(Collectors.toList())) {
             builder.append((String)entry.getKey()).append("::");
          }
 
@@ -485,40 +502,41 @@ public class EconomyHandler {
       return this.defaultProvider;
    }
 
-   public EconomyProvider getLoaded(String text) {
-      EcoType ecoType = EconomyType.getFromString(text);
+   public EconomyProvider getLoaded(String economyName) {
+      EcoType ecoType = EconomyType.getFromString(economyName);
       return this.registeredPaymentOptions.get(ecoType);
    }
 
-   public Map<EcoType, Double> has(Map<EcoType, Double> map, Player player) {
-      return map.entrySet()
+   public Map<EcoType, Double> has(Map<EcoType, Double> prices, Player player) {
+      return prices.entrySet()
          .stream()
          .filter(entry -> this.getEcon((EcoType)entry.getKey()).getBalance(player) < (Double)entry.getValue())
          .collect(Collectors.toMap(Entry::getKey, Entry::getValue));
    }
 
-   public boolean withdraw(Map<EcoType, Double> map, Player player) {
-      HashMap<EcoType, Double> map2 = new HashMap<>();
+   public boolean withdraw(Map<EcoType, Double> prices, Player player) {
+      HashMap<EcoType, Double> withdrawn = new HashMap<>();
 
-      for (Entry<EcoType, Double> entry : map.entrySet()) {
+      for (Entry<EcoType, Double> entry : prices.entrySet()) {
          if (!this.getEcon(entry.getKey()).withdrawBalance(player, entry.getValue())) {
-            for (Entry<EcoType, Double> entry2 : map2.entrySet()) {
-               this.getEcon(entry2.getKey()).depositBalance(player, entry2.getValue());
+            for (Entry<EcoType, Double> withdrawnEntry : withdrawn.entrySet()) {
+               this.getEcon(withdrawnEntry.getKey()).depositBalance(player, withdrawnEntry.getValue());
             }
 
             return false;
          }
 
-         map2.put(entry.getKey(), entry.getValue());
+         withdrawn.put(entry.getKey(), entry.getValue());
       }
 
       return true;
    }
 
-   public void deposit(Map<EcoType, Double> map, Player player) {
-      map.forEach((key, value) -> this.getEcon(key).depositBalance(player, value));
+   public void deposit(Map<EcoType, Double> prices, Player player) {
+      prices.forEach((key, value) -> this.getEcon(key).depositBalance(player, value));
    }
 
+   /** How a provider was registered: as default, per shop, or per item. */
    private static enum ProviderType {
       DEFAULT,
       SHOP,

@@ -10,6 +10,11 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
+/**
+* The main shop menu, listing the configured shop sections as icons. It optionally starts a
+* ticking task for rotating sections so their next-rotation placeholder stays live, and hands
+* clicks off to the navbar or the selected section.
+*/
 public class MainMenu extends ShopInventory {
    private final Inventory inv;
    private final OnyxShop plugin = OnyxShop.getInstance();
@@ -38,15 +43,15 @@ public class MainMenu extends ShopInventory {
    }
 
    private void init(Player player) {
-      this.plugin.getSectionItems().forEach((key, value) -> {
-         ItemStack itemStack = value.getItem(player);
-         if (!value.isHideIfNoPerms() || PermissionsCache.hasPermission(player, "OnyxShop.shop." + key.toLowerCase())) {
-            if (value.isRotating()) {
-               this.startTicking(value, itemStack);
+      this.plugin.getSectionItems().forEach((key, sectionItem) -> {
+         ItemStack itemStack = sectionItem.getItem(player);
+         if (!sectionItem.isHideIfNoPerms() || PermissionsCache.hasPermission(player, "OnyxShop.shop." + key.toLowerCase())) {
+            if (sectionItem.isRotating()) {
+               this.startTicking(sectionItem, itemStack);
             }
 
-            for (Integer value2 : value.getSlots()) {
-               this.inv.setItem(value2, itemStack);
+            for (Integer slot : sectionItem.getSlots()) {
+               this.inv.setItem(slot, itemStack);
             }
          }
       });

@@ -10,6 +10,12 @@ import org.bukkit.command.defaults.BukkitCommand;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
+/**
+ * Base class for all OnyxShop commands, wrapping Bukkit's {@code BukkitCommand} with the
+ * plugin's own permission, disabled-world and gamemode gating. Subclasses implement the
+ * actual {@link #execute} and {@link #tabComplete} behavior; permission checks are routed
+ * through {@link PermissionsCache} so offline/legacy senders resolve consistently.
+ */
 public abstract class PluginCommand extends BukkitCommand {
    public final OnyxShop plugin;
    private final List<String> disabledWorlds;
@@ -26,14 +32,22 @@ public abstract class PluginCommand extends BukkitCommand {
       this.disabledWorlds = disabledWorlds;
    }
 
-   public abstract boolean execute(@NotNull CommandSender sender, @NotNull String command, @NotNull String[] values);
+   public abstract boolean execute(@NotNull CommandSender sender, @NotNull String command, @NotNull String[] args);
 
-   public abstract List<String> tabComplete(CommandSender sender, String command, String[] values);
+   public abstract List<String> tabComplete(CommandSender sender, String command, String[] args);
 
+   /**
+    * Combined player gate: rejects players in a disabled world or in a banned gamemode.
+    * Console and other non-player senders bypass this check entirely.
+    */
    public boolean canUse(Player player) {
       return this.hasAccessInWorld(player) && this.isAllowedGamemode(player);
    }
 
+   /**
+    * World gate backed by the command's disabled-world list from the config. Sends the
+    * "disabled in world" message and returns false when the player's world is listed.
+    */
    public boolean hasAccessInWorld(Player player) {
       if (!this.disabledWorlds.contains(player.getWorld().getName())) {
          return true;

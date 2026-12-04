@@ -8,17 +8,20 @@ import com.onyxshop.providers.RequirementManager;
 import com.onyxshop.providers.requirements.ItemRequirement;
 import org.bukkit.entity.Player;
 
+/**
+ * Requires the player to stand inside a WorldGuard region.
+ */
 public class RegionRequirement implements ItemRequirement {
    private final String regionID;
    private final RegionProvider regionProvider;
    private final String customMSG;
    private final RequirementManager.RequirementLore lore;
 
-   public RegionRequirement(RegionProvider regionProvider, String text, List<String> values, String text2) {
-      this.regionID = text;
+   public RegionRequirement(RegionProvider regionProvider, String regionId, List<String> loreLines, String customMessage) {
+      this.regionID = regionId;
       this.regionProvider = regionProvider;
-      this.lore = RequirementManager.getLore(values, Lang.REGION_REQUIREMENT_LORE.get().toString());
-      this.customMSG = text2;
+      this.lore = RequirementManager.getLore(loreLines, Lang.REGION_REQUIREMENT_LORE.get().toString());
+      this.customMSG = customMessage;
       if (this.regionProvider.isReady()) {
          this.onLoad();
       }
@@ -46,17 +49,17 @@ public class RegionRequirement implements ItemRequirement {
    }
 
    @Override
-   public String[] getLore(Player player, boolean flag, boolean flag2) {
+   public String[] getLore(Player player, boolean useFastLore, boolean forcePlainLore) {
       return this.lore.isReplaced()
-         ? this.lore.get(player, flag, flag2)
-         : this.lore.get(player, flag, flag2, "%regionName%", this.regionProvider.getRegionName(this.regionID));
+         ? this.lore.get(player, useFastLore, forcePlainLore)
+         : this.lore.get(player, useFastLore, forcePlainLore, "%regionName%", this.regionProvider.getRegionName(this.regionID));
    }
 
    @Override
    public void sendNotMetMessage(Player player) {
-      Translatable text = this.customMSG != null ? SendMessage.fromConfig(this.customMSG) : Lang.REGION_REQUIREMENT_NOT_MET.get(player);
-      if (!text.isEmpty()) {
-         SendMessage.chatToPlayer(player, text.replace("%regionName%", this.regionProvider.getRegionName(this.regionID)));
+      Translatable notMetMessage = this.customMSG != null ? SendMessage.fromConfig(this.customMSG) : Lang.REGION_REQUIREMENT_NOT_MET.get(player);
+      if (!notMetMessage.isEmpty()) {
+         SendMessage.chatToPlayer(player, notMetMessage.replace("%regionName%", this.regionProvider.getRegionName(this.regionID)));
       }
    }
 }

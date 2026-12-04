@@ -19,6 +19,12 @@ import org.jetbrains.annotations.Nullable;
 import su.nightexpress.excellentenchants.enchantment.impl.ExcellentEnchant;
 import su.nightexpress.excellentenchants.enchantment.util.EnchantUtils;
 
+/**
+ * Enchantment provider for the legacy ExcellentEnchants {@code EnchantRegistry} map.
+ *
+ * Reflectively reads the registry map field and delegates item mutation to
+ * {@link BukkitEnch}. Must run on the server thread.
+ */
 public class ExcellentEnchantsHookV1 extends BukkitEnch implements EnchantProvider {
    private Field field;
    private Class<?> clazz;
@@ -41,17 +47,17 @@ public class ExcellentEnchantsHookV1 extends BukkitEnch implements EnchantProvid
          try {
             this.clazz = Class.forName("su.nightexpress.excellentenchants.enchantment.registry.EnchantRegistry");
             this.field = this.clazz.getField("REGISTRY_MAP");
-         } catch (Exception exception2) {
+         } catch (Exception registryException) {
             throw new EnchantHookLoadException("Failed to register ExcellentEnchantments hook, please update ExcellentEnchantments...");
          }
       }
    }
 
    @Override
-   public SimpleEnchantment getEnchant(String itemId, int value) throws ItemLoadException {
+   public SimpleEnchantment getEnchant(String itemId, int level) throws ItemLoadException {
       Enchantment enchantment = Enchantment.getByKey(NamespacedKey.minecraft(itemId));
       if (enchantment != null) {
-         return new SimpleEnchantment(EnchantsProvider.Provider.EXCELLENT_ENCHANTS, enchantment, itemId, value);
+         return new SimpleEnchantment(EnchantsProvider.Provider.EXCELLENT_ENCHANTS, enchantment, itemId, level);
       } else {
          SendMessage.errorMessage("ExcelentEnchants could not find a enchantment with name '" + itemId + "'");
          return null;

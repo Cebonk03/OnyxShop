@@ -17,6 +17,12 @@ import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 import su.nightexpress.excellentenchants.registry.EnchantRegistry;
 
+/**
+ * Enchantment provider bridging the legacy ExcellentEnchants v3 registry API.
+ *
+ * The constructor verifies the expected registry class by reflection; runtime
+ * lookups then go through its static {@code BY_KEY} map. Extends {@link BukkitEnch}.
+ */
 public class ExcelentEnchantsHookV3 extends BukkitEnch implements EnchantProvider {
    public ExcelentEnchantsHookV3() throws EnchantHookLoadException {
       try {
@@ -28,11 +34,11 @@ public class ExcelentEnchantsHookV3 extends BukkitEnch implements EnchantProvide
    }
 
    @Override
-   public SimpleEnchantment getEnchant(String itemId, int value) throws ItemLoadException {
+   public SimpleEnchantment getEnchant(String itemId, int level) throws ItemLoadException {
       Enchantment enchantment = Enchantment.getByKey(NamespacedKey.minecraft(itemId));
       if (enchantment != null) {
-         value = OnyxShop.getInstance().allowUnsafeEnchants ? value : (value > enchantment.getMaxLevel() ? enchantment.getMaxLevel() : value);
-         return new SimpleEnchantment(EnchantsProvider.Provider.EXCELLENT_ENCHANTS, enchantment, itemId, value);
+         level = OnyxShop.getInstance().allowUnsafeEnchants ? level : (level > enchantment.getMaxLevel() ? enchantment.getMaxLevel() : level);
+         return new SimpleEnchantment(EnchantsProvider.Provider.EXCELLENT_ENCHANTS, enchantment, itemId, level);
       } else {
          throw new ItemLoadException("ExcelentEnchants could not find a enchantment with name '" + itemId + "'");
       }

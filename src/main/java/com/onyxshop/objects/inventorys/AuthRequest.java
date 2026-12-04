@@ -15,6 +15,10 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.inventory.Inventory;
 
+/**
+* Chat conversation that asks the player to authenticate against the shop service and
+* reports the selected auth method back to its callback.
+*/
 public class AuthRequest extends ShopInventory {
    private final Inventory inv;
    private final AuthRequest.Listen listener = new AuthRequest.Listen();
@@ -72,6 +76,9 @@ public class AuthRequest extends ShopInventory {
       InventoryClickEvent.getHandlerList().unregister(this.listener);
    }
 
+   /**
+   * Authentication methods the player can choose from.
+   */
    public static enum AuthMethod {
       DISCORD,
       TEMP;

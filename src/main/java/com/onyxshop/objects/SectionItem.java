@@ -17,6 +17,10 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
+/**
+* A configured icon in the main menu that opens a shop section. It owns the section's display
+* item, optional permission visibility, and the slot set the icon is placed in.
+*/
 public class SectionItem {
    private SimplePair<Integer, String> tickLine;
    private final boolean hideIfNoPerms;
@@ -87,9 +91,9 @@ public class SectionItem {
       if (itemMeta.hasLore()) {
          List lore = itemMeta.getLore();
 
-         for (Integer value : this.placeholders.keySet()) {
-            if (value != -1) {
-               lore.set(value, PlaceholderAPIHook.translate(player, (String)lore.get(value)));
+         for (Integer slot : this.placeholders.keySet()) {
+            if (slot != -1) {
+               lore.set(slot, PlaceholderAPIHook.translate(player, (String)lore.get(slot)));
             }
          }
 
@@ -139,8 +143,8 @@ public class SectionItem {
 
          itemStack.setItemMeta(itemMeta);
 
-         for (Integer value : this.slots) {
-            inventory.setItem(value, itemStack);
+         for (Integer slot : this.slots) {
+            inventory.setItem(slot, itemStack);
          }
       };
    }

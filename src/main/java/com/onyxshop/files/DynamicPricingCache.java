@@ -10,6 +10,11 @@ import com.onyxshop.methodes.SendMessage;
 import com.onyxshop.util.JsonUtil;
 import org.json.simple.JSONObject;
 
+/**
+ * Persistent cache of the dynamic-pricing baseline: the highest price and stock limits seen per
+ * item. Backed by {@code cache/dp_cache.json}; mutations only touch the in-memory JSON and need
+ * an explicit {@link #write()} to reach disk. Accessed on the server thread.
+ */
 public class DynamicPricingCache {
    private final OnyxShop plugin;
    private final File file;
@@ -50,8 +55,8 @@ public class DynamicPricingCache {
          } catch (Throwable exception) {
             try {
                fileReader.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
 
             throw exception;
@@ -64,34 +69,39 @@ public class DynamicPricingCache {
       }
    }
 
-   public Integer getCachedMaxPrice(String price) {
+   /** Highest price recorded for the item, or {@code null} when it has no cache entry. */
+   public Integer getCachedMaxPrice(String itemId) {
       try {
-         Object value = this.settins.get("cachedMaxPrices");
-         if (value == null) {
+         Object cachedPrices = this.settins.get("cachedMaxPrices");
+         if (cachedPrices == null) {
             return null;
          } else {
-            JSONObject jsonObject = (JSONObject)value;
-            Object value2 = jsonObject.get(price);
-            return value2 == null ? null : ((Long)value2).intValue();
+            JSONObject jsonObject = (JSONObject)cachedPrices;
+            Object cachedPrice = jsonObject.get(itemId);
+            return cachedPrice == null ? null : ((Long)cachedPrice).intValue();
          }
       } catch (Exception exception) {
          return null;
       }
    }
 
+   /**
+    * Highest stock limit recorded for an item; a {@code null} item id selects the global limit.
+    * Falls back to the configured default when the cache is unreadable.
+    */
    public Integer getCachedMaxStock(String itemId) {
       try {
          if (itemId == null) {
-            Object value = this.settins.get("cachedGlobalMaxStock");
-            return value == null ? null : ((Long)value).intValue();
+            Object cachedStockLimits = this.settins.get("cachedGlobalMaxStock");
+            return cachedStockLimits == null ? null : ((Long)cachedStockLimits).intValue();
          } else {
-            Object value = this.settins.get("cachedSectionsMaxStock");
-            if (value == null) {
+            Object cachedStockLimits = this.settins.get("cachedSectionsMaxStock");
+            if (cachedStockLimits == null) {
                return null;
             } else {
-               JSONObject jsonObject = (JSONObject)value;
-               Object value2 = jsonObject.get(itemId);
-               return value2 == null ? null : ((Long)value2).intValue();
+               JSONObject jsonObject = (JSONObject)cachedStockLimits;
+               Object sectionMaxStock = jsonObject.get(itemId);
+               return sectionMaxStock == null ? null : ((Long)sectionMaxStock).intValue();
             }
          }
       } catch (Exception exception) {
@@ -99,53 +109,57 @@ public class DynamicPricingCache {
       }
    }
 
-   public void saveCachedMaxPrice(String price, int value) {
-      Object value2 = this.settins.get("cachedMaxPrices");
-      if (value2 == null) {
-         value2 = new JSONObject();
+   /** Records a new highest price for the item in memory. */
+   public void saveCachedMaxPrice(String itemId, int amount) {
+      Object cachedPrices = this.settins.get("cachedMaxPrices");
+      if (cachedPrices == null) {
+         cachedPrices = new JSONObject();
       }
 
-      JSONObject jsonObject = (JSONObject)value2;
-      jsonObject.put(price, (long)value);
+      JSONObject jsonObject = (JSONObject)cachedPrices;
+      jsonObject.put(itemId, (long)amount);
       this.settins.put("cachedMaxPrices", jsonObject);
    }
 
-   public void saveCachedMaxStock(String itemId, int value) {
+   /** Records a new highest stock limit; a {@code null} item id updates the global limit. */
+   public void saveCachedMaxStock(String itemId, int maxStock) {
       if (itemId == null) {
-         this.settins.put("cachedGlobalMaxStock", (long)value);
+         this.settins.put("cachedGlobalMaxStock", (long)maxStock);
       } else {
-         Object value2 = this.settins.get("cachedSectionsMaxStock");
-         if (value2 == null) {
-            value2 = new JSONObject();
+         Object sectionLimits = this.settins.get("cachedSectionsMaxStock");
+         if (sectionLimits == null) {
+            sectionLimits = new JSONObject();
          }
 
-         JSONObject jsonObject = (JSONObject)value2;
-         jsonObject.put(itemId, (long)value);
+         JSONObject jsonObject = (JSONObject)sectionLimits;
+         jsonObject.put(itemId, (long)maxStock);
          this.settins.put("cachedSectionsMaxStock", jsonObject);
       }
    }
 
-   public void removeCachedMaxPrice(String price) {
-      Object value = this.settins.get("cachedMaxPrices");
-      if (value == null) {
-         value = new JSONObject();
+   /** Drops the cached price baseline for the item. */
+   public void removeCachedMaxPrice(String itemId) {
+      Object cachedPrices = this.settins.get("cachedMaxPrices");
+      if (cachedPrices == null) {
+         cachedPrices = new JSONObject();
       }
 
-      JSONObject jsonObject = (JSONObject)value;
-      if (jsonObject.containsKey(price)) {
-         jsonObject.remove(price);
+      JSONObject jsonObject = (JSONObject)cachedPrices;
+      if (jsonObject.containsKey(itemId)) {
+         jsonObject.remove(itemId);
       }
 
       this.settins.put("cachedMaxPrices", jsonObject);
    }
 
+   /** Drops the cached stock-limit baseline for the item. */
    public void removeCachedMaxStock(String itemId) {
-      Object value = this.settins.get("cachedSectionsMaxStock");
-      if (value == null) {
-         value = new JSONObject();
+      Object sectionLimits = this.settins.get("cachedSectionsMaxStock");
+      if (sectionLimits == null) {
+         sectionLimits = new JSONObject();
       }
 
-      JSONObject jsonObject = (JSONObject)value;
+      JSONObject jsonObject = (JSONObject)sectionLimits;
       if (jsonObject.containsKey(itemId)) {
          jsonObject.remove(itemId);
       }
@@ -153,6 +167,7 @@ public class DynamicPricingCache {
       this.settins.put("cachedSectionsMaxStock", jsonObject);
    }
 
+   /** Flushes the in-memory JSON to {@code dp_cache.json}. */
    public void write() {
       try {
          FileWriter fileWriter = new FileWriter(this.file);
@@ -163,8 +178,8 @@ public class DynamicPricingCache {
          } catch (Throwable exception) {
             try {
                fileWriter.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
 
             throw exception;

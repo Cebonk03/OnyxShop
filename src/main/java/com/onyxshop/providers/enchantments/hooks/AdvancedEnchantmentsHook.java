@@ -16,19 +16,25 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Enchantment provider bridging the AdvancedEnchantments plugin API.
+ *
+ * Resolves enchantments by id and clamps levels to the plugin maximum unless
+ * unsafe enchants are enabled. All operations touch Bukkit item stacks.
+ */
 public class AdvancedEnchantmentsHook implements EnchantProvider {
    public AdvancedEnchantmentsHook() {
    }
 
    @Override
-   public SimpleEnchantment getEnchant(String itemId, int value) throws ItemLoadException {
+   public SimpleEnchantment getEnchant(String itemId, int level) throws ItemLoadException {
       if (AEAPI.isAnEnchantment(itemId)) {
          AdvancedEnchantment advancedEnchantment = AEAPI.getEnchantmentInstance(itemId);
          if (advancedEnchantment.isEnabled()) {
-            value = OnyxShop.getInstance().allowUnsafeEnchants
-               ? value
-               : (value > AEAPI.getHighestEnchantmentLevel(itemId) ? AEAPI.getHighestEnchantmentLevel(itemId) : value);
-            return new SimpleEnchantment(EnchantsProvider.Provider.ADVANCED_ENCHANTS, advancedEnchantment, itemId, value);
+            level = OnyxShop.getInstance().allowUnsafeEnchants
+               ? level
+               : (level > AEAPI.getHighestEnchantmentLevel(itemId) ? AEAPI.getHighestEnchantmentLevel(itemId) : level);
+            return new SimpleEnchantment(EnchantsProvider.Provider.ADVANCED_ENCHANTS, advancedEnchantment, itemId, level);
          } else {
             throw new ItemLoadException("Enchantment '" + itemId + "' is disabled inside AdvancedEnchantments");
          }

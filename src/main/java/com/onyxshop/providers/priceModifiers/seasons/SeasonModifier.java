@@ -4,13 +4,16 @@ import java.util.Objects;
 import com.onyxshop.providers.priceModifiers.PriceModifier;
 import org.bukkit.entity.Player;
 
+/**
+ * Percentage price modifier active while the player is in a configured world.
+ */
 public class SeasonModifier extends PriceModifier {
    private final int modifier;
    private final String world;
 
-   public SeasonModifier(String text, int value) {
-      this.world = text;
-      this.modifier = value;
+   public SeasonModifier(String world, int percentage) {
+      this.world = world;
+      this.modifier = percentage;
    }
 
    public String getWorld() {
@@ -23,11 +26,11 @@ public class SeasonModifier extends PriceModifier {
    }
 
    @Override
-   public boolean equals(Object value) {
-      if (this == value) {
+   public boolean equals(Object other) {
+      if (this == other) {
          return true;
-      } else if (value != null && this.getClass() == value.getClass()) {
-         SeasonModifier seasonModifier = (SeasonModifier)value;
+      } else if (other != null && this.getClass() == other.getClass()) {
+         SeasonModifier seasonModifier = (SeasonModifier)other;
          return this.modifier == seasonModifier.modifier && this.world.equals(seasonModifier.world);
       } else {
          return false;

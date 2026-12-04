@@ -11,6 +11,15 @@ import com.onyxshop.util.scheduler.tasks.BukkitTask;
 import com.onyxshop.util.scheduler.tasks.KillableTask;
 import org.bukkit.entity.Player;
 
+/**
+ * {@link ServerScheduler} backed by the classic Bukkit scheduler. Synchronous
+ * tasks always run on the main server thread; player-targeted variants collapse
+ * to the same main-thread dispatch because Bukkit has no per-region threads.
+ *
+ * <p>Killable tasks use a private two-thread pool ({@code ONYX_UTIL_THREAD}), so
+ * they run concurrently with the server thread and must not touch world state.
+ * {@link #cancelTasks(OnyxShop)} shuts that pool down for good.</p>
+ */
 public class BukkitScheduler implements ServerScheduler {
    private final org.bukkit.scheduler.BukkitScheduler scheduler;
    private final ScheduledExecutorService thread = Executors.newScheduledThreadPool(
@@ -32,18 +41,18 @@ public class BukkitScheduler implements ServerScheduler {
    }
 
    @Override
-   public ScheduledTask runTaskLater(OnyxShop plugin, Runnable task, long value) {
-      return new BukkitTask(this.scheduler.runTaskLater(plugin, task, value));
+   public ScheduledTask runTaskLater(OnyxShop plugin, Runnable task, long delay) {
+      return new BukkitTask(this.scheduler.runTaskLater(plugin, task, delay));
    }
 
    @Override
-   public ScheduledTask runTaskLaterFor(OnyxShop plugin, Runnable task, Player player, long value) {
-      return new BukkitTask(this.scheduler.runTaskLater(plugin, task, value));
+   public ScheduledTask runTaskLaterFor(OnyxShop plugin, Runnable task, Player player, long delay) {
+      return new BukkitTask(this.scheduler.runTaskLater(plugin, task, delay));
    }
 
    @Override
-   public ScheduledTask runTaskTimer(OnyxShop plugin, Runnable task, long time, long value) {
-      return new BukkitTask(this.scheduler.runTaskTimer(plugin, task, time, value));
+   public ScheduledTask runTaskTimer(OnyxShop plugin, Runnable task, long delay, long period) {
+      return new BukkitTask(this.scheduler.runTaskTimer(plugin, task, delay, period));
    }
 
    @Override
@@ -52,13 +61,13 @@ public class BukkitScheduler implements ServerScheduler {
    }
 
    @Override
-   public ScheduledTask runTaskLaterAsync(OnyxShop plugin, Runnable task, long value) {
-      return new BukkitTask(this.scheduler.runTaskLaterAsynchronously(plugin, task, value));
+   public ScheduledTask runTaskLaterAsync(OnyxShop plugin, Runnable task, long delay) {
+      return new BukkitTask(this.scheduler.runTaskLaterAsynchronously(plugin, task, delay));
    }
 
    @Override
-   public ScheduledTask runTaskAsyncTimer(OnyxShop plugin, Runnable task, long time, long value) {
-      return new BukkitTask(this.scheduler.runTaskTimerAsynchronously(plugin, task, time, value));
+   public ScheduledTask runTaskAsyncTimer(OnyxShop plugin, Runnable task, long delay, long period) {
+      return new BukkitTask(this.scheduler.runTaskTimerAsynchronously(plugin, task, delay, period));
    }
 
    @Override
@@ -67,13 +76,13 @@ public class BukkitScheduler implements ServerScheduler {
    }
 
    @Override
-   public ScheduledTask runKillableTaskLater(Runnable task, long value) {
-      return new KillableTask(this.thread.schedule(task, value * 50L, TimeUnit.MILLISECONDS));
+   public ScheduledTask runKillableTaskLater(Runnable task, long delay) {
+      return new KillableTask(this.thread.schedule(task, delay * 50L, TimeUnit.MILLISECONDS));
    }
 
    @Override
-   public ScheduledTask runKillableTaskTimer(Runnable task, long time, long value) {
-      return new KillableTask(this.thread.scheduleAtFixedRate(task, time * 50L, value * 50L, TimeUnit.MILLISECONDS));
+   public ScheduledTask runKillableTaskTimer(Runnable task, long delay, long period) {
+      return new KillableTask(this.thread.scheduleAtFixedRate(task, delay * 50L, period * 50L, TimeUnit.MILLISECONDS));
    }
 
    @Override

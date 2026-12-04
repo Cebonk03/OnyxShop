@@ -11,6 +11,9 @@ import org.betonquest.betonquest.api.profile.OnlineProfile;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
+/**
+ * BetonQuest integration; completion is modelled as a persistent tag named after the quest id.
+ */
 public class BetonQuestIntegration implements QuestProvider {
    private BetonQuestApi questsAPI;
 
@@ -52,7 +55,7 @@ public class BetonQuestIntegration implements QuestProvider {
    }
 
    @Override
-   public boolean isLoaded(String text) {
+   public boolean isLoaded(String questId) {
       return true;
    }
 

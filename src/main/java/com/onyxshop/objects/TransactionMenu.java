@@ -28,6 +28,11 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
+/**
+* The buy/sell confirmation menu for a single shop item. It tracks the selected amount, the
+* player's stock/sell limits, and the current economy, and applies the transaction when the
+* player confirms.
+*/
 public class TransactionMenu extends ShopInventory {
    private static final TransactionMenu.VisualLimitAction visualLimitAction = TransactionMenu.VisualLimitAction.get();
    private static final boolean checkInitialAmount = ConfigManager.getConfig().getBoolean("visual-transaction-limits.initial-amount");
@@ -46,11 +51,11 @@ public class TransactionMenu extends ShopInventory {
    private int sellLimit;
    private int amount;
 
-   public TransactionMenu(Player player, ShopItem shopItem, String playerName, boolean flag, Transaction.Mode mode, Transaction.Type type, int value) {
+   public TransactionMenu(Player player, ShopItem shopItem, String playerName, boolean backButtonDisabled, Transaction.Mode mode, Transaction.Type type, int unusedAmount) {
       this.shopItem = shopItem;
       this.player = player;
       this.rootSection = playerName;
-      this.disabledBackButton = flag;
+      this.disabledBackButton = backButtonDisabled;
       this.transactionMode = mode;
       this.transactionType = type;
       this.ecoType = this.getEcoType();
@@ -84,18 +89,18 @@ public class TransactionMenu extends ShopInventory {
    }
 
    private int getInitialAmount(int amount) {
-      int value;
+      int computedAmount;
       if (this.transactionMode == Transaction.Mode.BUY) {
-         value = this.shopItem.isMinBuy(amount) ? Math.max(this.shopItem.getMinBuy(), amount) : amount;
+         computedAmount = this.shopItem.isMinBuy(amount) ? Math.max(this.shopItem.getMinBuy(), amount) : amount;
       } else {
          if (this.transactionMode != Transaction.Mode.SELL) {
             return 1;
          }
 
-         value = this.shopItem.isMinSell(amount) ? Math.max(this.shopItem.getMinSell(), amount) : amount;
+         computedAmount = this.shopItem.isMinSell(amount) ? Math.max(this.shopItem.getMinSell(), amount) : amount;
       }
 
-      return this.shopItem.isFixedStackSize() ? this.shopItem.getClosestStackSize(value) : value;
+      return this.shopItem.isFixedStackSize() ? this.shopItem.getClosestStackSize(computedAmount) : computedAmount;
    }
 
    public EcoType getEcoType() {
@@ -227,12 +232,12 @@ public class TransactionMenu extends ShopInventory {
       return this.transactionType == Transaction.Type.BUY_STACKS_SCREEN ? this.amount * this.getMaxStackSize() : this.amount;
    }
 
-   public Double getAvailableItems(int value) {
+   public Double getAvailableItems(int requestedAmount) {
       this.CACHE.clear();
       if (this.shopItem.getLimitedSellMode() != 0 && OnyxShop.getInstance().sellLimits) {
          int itemLimit = OnyxShop.getInstance().getLimitedSellProvider().getItemLimit(this.shopItem, this.player.getUniqueId(), true);
-         if (itemLimit < value) {
-            value = itemLimit;
+         if (itemLimit < requestedAmount) {
+            requestedAmount = itemLimit;
          }
 
          this.sellLimit = itemLimit;
@@ -242,54 +247,54 @@ public class TransactionMenu extends ShopInventory {
       }
 
       if (this.shopItem.isSellCommand() && !this.shopItem.isRequireItem()) {
-         this.amount = value;
-         return SellCommandPayout.get(this.shopItem, value);
+         this.amount = requestedAmount;
+         return SellCommandPayout.get(this.shopItem, requestedAmount);
       } else {
-         if (this.shopItem.isMaxSell(value)) {
-            value = this.shopItem.getMaxSell();
+         if (this.shopItem.isMaxSell(requestedAmount)) {
+            requestedAmount = this.shopItem.getMaxSell();
          }
 
-         int value2 = 0;
+         int collectedAmount = 0;
          double amount = 0.0;
 
          for (int index = 0; index < 36; index++) {
-            if (value <= 0) {
+            if (requestedAmount <= 0) {
                break;
             }
 
             ItemStack itemStack = this.player.getInventory().getItem(index);
             if (itemStack != null && !itemStack.getType().equals(Material.AIR) && this.shopItem.match(itemStack)) {
-               if (value < itemStack.getAmount()) {
-                  ItemStack itemStack2 = new ItemStack(itemStack);
-                  itemStack2.setAmount(value);
-                  this.CACHE.add(itemStack2);
-                  amount += this.shopItem.getSellPrice(this.player, itemStack, value, value2);
-                  value2 += value;
+               if (requestedAmount < itemStack.getAmount()) {
+                  ItemStack partialStack = new ItemStack(itemStack);
+                  partialStack.setAmount(requestedAmount);
+                  this.CACHE.add(partialStack);
+                  amount += this.shopItem.getSellPrice(this.player, itemStack, requestedAmount, collectedAmount);
+                  collectedAmount += requestedAmount;
                   break;
                }
 
                this.CACHE.add(new ItemStack(itemStack));
-               amount += this.shopItem.getSellPrice(this.player, itemStack, itemStack.getAmount(), value2);
-               value2 += itemStack.getAmount();
-               value -= itemStack.getAmount();
+               amount += this.shopItem.getSellPrice(this.player, itemStack, itemStack.getAmount(), collectedAmount);
+               collectedAmount += itemStack.getAmount();
+               requestedAmount -= itemStack.getAmount();
             }
          }
 
-         if (this.shopItem.isMinSell(value2)) {
+         if (this.shopItem.isMinSell(collectedAmount)) {
             return null;
          } else {
-            this.amount = value2;
-            return value2 == 0 ? null : amount;
+            this.amount = collectedAmount;
+            return collectedAmount == 0 ? null : amount;
          }
       }
    }
 
-   public Map<EcoType, Double> getAvailableItemsA(int value) {
+   public Map<EcoType, Double> getAvailableItemsA(int requestedAmount) {
       this.CACHE.clear();
       if (this.shopItem.getLimitedSellMode() != 0 && OnyxShop.getInstance().sellLimits) {
          int itemLimit = OnyxShop.getInstance().getLimitedSellProvider().getItemLimit(this.shopItem, this.player.getUniqueId(), true);
-         if (itemLimit < value) {
-            value = itemLimit;
+         if (itemLimit < requestedAmount) {
+            requestedAmount = itemLimit;
          }
 
          this.sellLimit = itemLimit;
@@ -299,71 +304,71 @@ public class TransactionMenu extends ShopInventory {
       }
 
       if (this.shopItem.isSellCommand() && !this.shopItem.isRequireItem()) {
-         this.amount = value;
+         this.amount = requestedAmount;
          return this.shopItem
             .getASellPrice()
-            .getSellPrices(null, this.player, value, this.shopItem.getSellModifiers());
+            .getSellPrices(null, this.player, requestedAmount, this.shopItem.getSellModifiers());
       } else {
-         if (this.shopItem.isMaxSell(value)) {
-            value = this.shopItem.getMaxSell();
+         if (this.shopItem.isMaxSell(requestedAmount)) {
+            requestedAmount = this.shopItem.getMaxSell();
          }
 
-         int value2 = 0;
+         int collectedAmount = 0;
          HashMap<EcoType, Double> map = new HashMap<>();
 
          for (int index = 0; index < 36; index++) {
-            if (value <= 0) {
+            if (requestedAmount <= 0) {
                break;
             }
 
             ItemStack itemStack = this.player.getInventory().getItem(index);
             if (itemStack != null && !itemStack.getType().equals(Material.AIR) && this.shopItem.match(itemStack)) {
-               if (value < itemStack.getAmount()) {
-                  ItemStack itemStack2 = new ItemStack(itemStack);
-                  itemStack2.setAmount(value);
-                  this.CACHE.add(itemStack2);
+               if (requestedAmount < itemStack.getAmount()) {
+                  ItemStack partialStack = new ItemStack(itemStack);
+                  partialStack.setAmount(requestedAmount);
+                  this.CACHE.add(partialStack);
                   this.shopItem
                      .getASellPrice()
-                     .getSellPrices(this.ecoType, this.player, itemStack, value, value2, this.shopItem.getSellModifiers())
-                     .forEach((key, value4) -> map.put(key, map.getOrDefault(key, 0.0) + value4));
-                  value2 += value;
+                     .getSellPrices(this.ecoType, this.player, itemStack, requestedAmount, collectedAmount, this.shopItem.getSellModifiers())
+                     .forEach((key, payout) -> map.put(key, map.getOrDefault(key, 0.0) + payout));
+                  collectedAmount += requestedAmount;
                   break;
                }
 
                this.CACHE.add(new ItemStack(itemStack));
                this.shopItem
                   .getASellPrice()
-                  .getSellPrices(this.ecoType, this.player, itemStack, itemStack.getAmount(), value2, this.shopItem.getSellModifiers())
-                  .forEach((key, value4) -> map.put(key, map.getOrDefault(key, 0.0) + value4));
-               value2 += itemStack.getAmount();
-               value -= itemStack.getAmount();
+                  .getSellPrices(this.ecoType, this.player, itemStack, itemStack.getAmount(), collectedAmount, this.shopItem.getSellModifiers())
+                  .forEach((key, payout) -> map.put(key, map.getOrDefault(key, 0.0) + payout));
+               collectedAmount += itemStack.getAmount();
+               requestedAmount -= itemStack.getAmount();
             }
          }
 
-         if (this.shopItem.isMinSell(value2)) {
+         if (this.shopItem.isMinSell(collectedAmount)) {
             return null;
          } else {
-            this.amount = value2;
-            return value2 == 0 ? null : map;
+            this.amount = collectedAmount;
+            return collectedAmount == 0 ? null : map;
          }
       }
    }
 
    public int getFreeSpace() {
-      int value = 0;
+      int freeSpace = 0;
       int maxStackSize = this.shopItem.getItemToGive().getMaxStackSize();
-      ArrayList values = new ArrayList<>(Arrays.asList(this.player.getInventory().getContents()));
+      ArrayList inventoryContents = new ArrayList<>(Arrays.asList(this.player.getInventory().getContents()));
 
       for (int index = 0; index < 36; index++) {
-         ItemStack itemStack = (ItemStack)values.get(index);
+         ItemStack itemStack = (ItemStack)inventoryContents.get(index);
          if (itemStack == null || itemStack.getType().equals(Material.AIR)) {
-            value += maxStackSize;
+            freeSpace += maxStackSize;
          } else if (itemStack.isSimilar(this.shopItem.getItemToGive()) && itemStack.getAmount() < maxStackSize) {
-            value += maxStackSize - itemStack.getAmount();
+            freeSpace += maxStackSize - itemStack.getAmount();
          }
       }
 
-      return value;
+      return freeSpace;
    }
 
    public int getAmountToSell(int amount) {
@@ -407,10 +412,10 @@ public class TransactionMenu extends ShopInventory {
       );
    }
 
-   public void sendTransactionCompleteMessage(double amount, int value) {
+   public void sendTransactionCompleteMessage(double amount, int totalAmount) {
       SendMessage.sendTransactionMessage(
          this.player,
-         value,
+         totalAmount,
          amount,
          this.shopItem,
          this.transactionMode,
@@ -421,10 +426,10 @@ public class TransactionMenu extends ShopInventory {
       );
    }
 
-   public void sendTransactionCompleteMessage(Map<EcoType, Double> map, int value) {
+   public void sendTransactionCompleteMessage(Map<EcoType, Double> map, int totalAmount) {
       SendMessage.sendTransactionMessage(
          this.player,
-         value,
+         totalAmount,
          map,
          this.shopItem,
          this.transactionMode,
@@ -440,25 +445,25 @@ public class TransactionMenu extends ShopInventory {
    }
 
    public Translatable getInvTitle() {
-      Translatable text = null;
+      Translatable title = null;
       switch (this.transactionType) {
          case SELL_SCREEN:
-            text = TitleManager.get(TitleManager.Menu.SELL_SCREEN, this.player);
+            title = TitleManager.get(TitleManager.Menu.SELL_SCREEN, this.player);
             break;
          case BUY_SCREEN:
-            text = TitleManager.get(TitleManager.Menu.BUY_SCREEN, this.player);
+            title = TitleManager.get(TitleManager.Menu.BUY_SCREEN, this.player);
             break;
          case BUY_STACKS_SCREEN:
-            text = TitleManager.get(TitleManager.Menu.BUY_STACKS, this.player);
+            title = TitleManager.get(TitleManager.Menu.BUY_STACKS, this.player);
             break;
          case SHOPSTAND_BUY_SCREEN:
-            text = TitleManager.get(TitleManager.Menu.SHOPSTAND_BUY_SCREEN, this.player);
+            title = TitleManager.get(TitleManager.Menu.SHOPSTAND_BUY_SCREEN, this.player);
             break;
          case SHOPSTAND_SELL_SCREEN:
-            text = TitleManager.get(TitleManager.Menu.SHOPSTAND_SELL_SCREEN, this.player);
+            title = TitleManager.get(TitleManager.Menu.SHOPSTAND_SELL_SCREEN, this.player);
       }
 
-      return text.replace("%item%", this.shopItem.getDisplayname())
+      return title.replace("%item%", this.shopItem.getDisplayname())
          .replace("%material%", OnyxShop.getInstance().getMaterialName(this.shopItem.getItemToGive().getType().name()));
    }
 
@@ -466,92 +471,92 @@ public class TransactionMenu extends ShopInventory {
       return this.transactionMode == Transaction.Mode.BUY ? this.shopItem.isBuyAble() : this.shopItem.isSellAble();
    }
 
-   public Map<EcoType, Double> getPrices(int value) {
+   public Map<EcoType, Double> getPrices(int amount) {
       return this.shopItem.isABuyPricing()
-         ? this.shopItem.getABuyPrice().getBuyPrices(this.ecoType, this.player, value, this.shopItem.getBuyModifiers())
-         : Collections.singletonMap(this.ecoType, this.shopItem.getBuyPrice(this.player, value));
+         ? this.shopItem.getABuyPrice().getBuyPrices(this.ecoType, this.player, amount, this.shopItem.getBuyModifiers())
+         : Collections.singletonMap(this.ecoType, this.shopItem.getBuyPrice(this.player, amount));
    }
 
-   private void updateButtons(int value) {
+   private void updateButtons(int amount) {
       TransactionItem transactionItem = TransactionMenus.getItemByType(this.transactionType, CreateItem.TransactionItemType.FILLITEM);
       int size = OnyxShop.getInstance().allowIllegalStacks ? 64 : this.selectedItem.maxStackSize;
       if (this.shopItem.isFixedStackSize()) {
          size = this.shopItem.getSmallestStackSize(size);
       }
 
-      if (value > this.amount || !this.isMaxAmount(value)) {
+      if (amount > this.amount || !this.isMaxAmount(amount)) {
          if (visualLimitAction != TransactionMenu.VisualLimitAction.NONE) {
-            for (TransactionItem transactionItem2 : TransactionMenus.getItemsByType(this.transactionType, CreateItem.TransactionItemType.INCREASE_AMOUNT)) {
-               if (value + transactionItem2.getAction().amount <= size && !this.isMaxAmount(value + transactionItem2.getAction().amount)) {
-                  this.setItem(transactionItem2.getSlots(), transactionItem2.getItem(this.shopItem, this.player, this.transactionType, this.ecoType, this.getTotalAmount()));
+            for (TransactionItem increaseItem : TransactionMenus.getItemsByType(this.transactionType, CreateItem.TransactionItemType.INCREASE_AMOUNT)) {
+               if (amount + increaseItem.getAction().amount <= size && !this.isMaxAmount(amount + increaseItem.getAction().amount)) {
+                  this.setItem(increaseItem.getSlots(), increaseItem.getItem(this.shopItem, this.player, this.transactionType, this.ecoType, this.getTotalAmount()));
                } else if (visualLimitAction == TransactionMenu.VisualLimitAction.RENAME) {
                   this.setItem(
-                     transactionItem2.getSlots(),
-                     new ItemBuilder(transactionItem2.getItem(this.shopItem, this.player, this.transactionType, this.ecoType, this.getTotalAmount()))
+                     increaseItem.getSlots(),
+                     new ItemBuilder(increaseItem.getItem(this.shopItem, this.player, this.transactionType, this.ecoType, this.getTotalAmount()))
                         .withDisplayName(Lang.MAX_AMOUNT_REACHED.get(this.player))
                         .build()
                   );
                } else {
-                  this.setItem(transactionItem2.getSlots(), transactionItem == null ? new ItemStack(Material.AIR) : transactionItem.getItem());
+                  this.setItem(increaseItem.getSlots(), transactionItem == null ? new ItemStack(Material.AIR) : transactionItem.getItem());
                }
             }
 
-            for (TransactionItem transactionItem2 : TransactionMenus.getItemsByType(this.transactionType, CreateItem.TransactionItemType.SELECT_AMOUNT)) {
-               if (value != transactionItem2.getAction().amount && !this.isMaxAmount(transactionItem2.getAction().amount)) {
-                  this.setItem(transactionItem2.getSlots(), transactionItem2.getItem(this.shopItem, this.player, this.transactionType, this.ecoType, this.getTotalAmount()));
+            for (TransactionItem selectItem : TransactionMenus.getItemsByType(this.transactionType, CreateItem.TransactionItemType.SELECT_AMOUNT)) {
+               if (amount != selectItem.getAction().amount && !this.isMaxAmount(selectItem.getAction().amount)) {
+                  this.setItem(selectItem.getSlots(), selectItem.getItem(this.shopItem, this.player, this.transactionType, this.ecoType, this.getTotalAmount()));
                } else if (visualLimitAction == TransactionMenu.VisualLimitAction.RENAME) {
                   this.setItem(
-                     transactionItem2.getSlots(),
-                     new ItemBuilder(transactionItem2.getItem(this.shopItem, this.player, this.transactionType, this.ecoType, this.getTotalAmount()))
+                     selectItem.getSlots(),
+                     new ItemBuilder(selectItem.getItem(this.shopItem, this.player, this.transactionType, this.ecoType, this.getTotalAmount()))
                         .withDisplayName(Lang.MAX_AMOUNT_REACHED.get(this.player))
                         .build()
                   );
                } else {
-                  this.setItem(transactionItem2.getSlots(), transactionItem == null ? new ItemStack(Material.AIR) : transactionItem.getItem());
+                  this.setItem(selectItem.getSlots(), transactionItem == null ? new ItemStack(Material.AIR) : transactionItem.getItem());
                }
             }
          }
 
-         value = value <= size && !this.isMaxAmount(value) ? value : (this.getMaxAmount() != 0 ? Math.min(size, this.getMaxAmount()) : size);
+         amount = amount <= size && !this.isMaxAmount(amount) ? amount : (this.getMaxAmount() != 0 ? Math.min(size, this.getMaxAmount()) : size);
       }
 
-      if (value < this.amount || !this.isMinAmount(value)) {
+      if (amount < this.amount || !this.isMinAmount(amount)) {
          if (visualLimitAction != TransactionMenu.VisualLimitAction.NONE) {
-            for (TransactionItem transactionItem2 : TransactionMenus.getItemsByType(this.transactionType, CreateItem.TransactionItemType.DECREASE_AMOUNT)) {
-               if (value - transactionItem2.getAction().amount >= 1 && !this.isMinAmount(value - transactionItem2.getAction().amount)) {
-                  this.setItem(transactionItem2.getSlots(), transactionItem2.getItem(this.shopItem, this.player, this.transactionType, this.ecoType, this.getTotalAmount()));
+            for (TransactionItem decreaseItem : TransactionMenus.getItemsByType(this.transactionType, CreateItem.TransactionItemType.DECREASE_AMOUNT)) {
+               if (amount - decreaseItem.getAction().amount >= 1 && !this.isMinAmount(amount - decreaseItem.getAction().amount)) {
+                  this.setItem(decreaseItem.getSlots(), decreaseItem.getItem(this.shopItem, this.player, this.transactionType, this.ecoType, this.getTotalAmount()));
                } else if (visualLimitAction == TransactionMenu.VisualLimitAction.RENAME) {
                   this.setItem(
-                     transactionItem2.getSlots(),
-                     new ItemBuilder(transactionItem2.getItem(this.shopItem, this.player, this.transactionType, this.ecoType, this.getTotalAmount()))
+                     decreaseItem.getSlots(),
+                     new ItemBuilder(decreaseItem.getItem(this.shopItem, this.player, this.transactionType, this.ecoType, this.getTotalAmount()))
                         .withDisplayName(Lang.MIN_AMOUNT_REACHED.get(this.player))
                         .build()
                   );
                } else {
-                  this.setItem(transactionItem2.getSlots(), transactionItem == null ? new ItemStack(Material.AIR) : transactionItem.getItem());
+                  this.setItem(decreaseItem.getSlots(), transactionItem == null ? new ItemStack(Material.AIR) : transactionItem.getItem());
                }
             }
 
-            for (TransactionItem transactionItem2 : TransactionMenus.getItemsByType(this.transactionType, CreateItem.TransactionItemType.SELECT_AMOUNT)) {
-               if (value != transactionItem2.getAction().amount && !this.isMaxAmount(value + transactionItem2.getAction().amount)) {
-                  this.setItem(transactionItem2.getSlots(), transactionItem2.getItem(this.shopItem, this.player, this.transactionType, this.ecoType, this.getTotalAmount()));
+            for (TransactionItem selectItem : TransactionMenus.getItemsByType(this.transactionType, CreateItem.TransactionItemType.SELECT_AMOUNT)) {
+               if (amount != selectItem.getAction().amount && !this.isMaxAmount(amount + selectItem.getAction().amount)) {
+                  this.setItem(selectItem.getSlots(), selectItem.getItem(this.shopItem, this.player, this.transactionType, this.ecoType, this.getTotalAmount()));
                } else if (visualLimitAction == TransactionMenu.VisualLimitAction.RENAME) {
                   this.setItem(
-                     transactionItem2.getSlots(),
-                     new ItemBuilder(transactionItem2.getItem(this.shopItem, this.player, this.transactionType, this.ecoType, this.getTotalAmount()))
+                     selectItem.getSlots(),
+                     new ItemBuilder(selectItem.getItem(this.shopItem, this.player, this.transactionType, this.ecoType, this.getTotalAmount()))
                         .withDisplayName(Lang.MAX_AMOUNT_REACHED.get(this.player))
                         .build()
                   );
                } else {
-                  this.setItem(transactionItem2.getSlots(), transactionItem == null ? new ItemStack(Material.AIR) : transactionItem.getItem());
+                  this.setItem(selectItem.getSlots(), transactionItem == null ? new ItemStack(Material.AIR) : transactionItem.getItem());
                }
             }
          }
 
-         value = value >= 1 && !this.isMinAmount(value) ? value : (this.getMinAmount() != 0 ? Math.max(1, this.getMinAmount()) : 1);
+         amount = amount >= 1 && !this.isMinAmount(amount) ? amount : (this.getMinAmount() != 0 ? Math.max(1, this.getMinAmount()) : 1);
       }
 
-      this.amount = value;
+      this.amount = amount;
    }
 
    public void setConfirmTransactionItem() {
@@ -578,7 +583,7 @@ public class TransactionMenu extends ShopInventory {
       }
    }
 
-   public void setSelectedItem(boolean flag) {
+   public void setSelectedItem(boolean ignored) {
       TransactionItem transactionItem = TransactionMenus.getItemByType(this.transactionType, CreateItem.TransactionItemType.SELECTED_ITEM);
       if (transactionItem != null) {
          this.setItem(transactionItem.getSlots(), this.selectedItem.get());
@@ -716,22 +721,22 @@ public class TransactionMenu extends ShopInventory {
       this.setConfirmTransactionItem();
    }
 
-   private void setItem(List<Integer> numbers, ItemStack itemStack) {
-      numbers.forEach(entry -> this.inv.setItem(entry, itemStack));
+   private void setItem(List<Integer> slots, ItemStack itemStack) {
+      slots.forEach(entry -> this.inv.setItem(entry, itemStack));
    }
 
-   public void open(boolean flag) {
-      this.open(flag, false);
+   public void open(boolean ignored) {
+      this.open(ignored, false);
    }
 
-   public void open(boolean flag, boolean flag2) {
+   public void open(boolean ignored, boolean refreshDynamicItems) {
       if (OnyxShop.getInstance().bedrock
          && OnyxShop.getInstance().bedrockMenus
          && UserManager.getUser(this.player).isBedrock()
          && OnyxShop.getInstance().getBedrockInventorys().isEnabledFor(this.player)) {
          OnyxShop.getInstance().getBedrockInventorys().openTransactionMenu(this);
       } else {
-         if (this.shopItem.isDynamicPricing() || flag2) {
+         if (this.shopItem.isDynamicPricing() || refreshDynamicItems) {
             TransactionMenus.getItemsByAction(
                   this.transactionType, CreateItem.TransactionItemActionType.INSTA_BUY, CreateItem.TransactionItemActionType.INSTA_SELL
                )
@@ -740,7 +745,7 @@ public class TransactionMenu extends ShopInventory {
                );
          }
 
-         this.setSelectedItem(flag);
+         this.setSelectedItem(ignored);
          this.setConfirmTransactionItem();
          if (this.transactionType != Transaction.Type.SHOPSTAND_BUY_SCREEN && this.transactionType != Transaction.Type.SHOPSTAND_SELL_SCREEN) {
             OnyxShop.getInstance().navBar.addTransactionNavBar(this.inv, this.transactionMode, this.player, this.shopItem, this.getEcoTypeSimple());
@@ -805,25 +810,25 @@ public class TransactionMenu extends ShopInventory {
          }
 
          if (this.lore != null) {
-            ArrayList values = new ArrayList<>(this.lore);
+            ArrayList loreLines = new ArrayList<>(this.lore);
 
-            for (int size = 0; size < values.size(); size++) {
-               values.set(
+            for (int size = 0; size < loreLines.size(); size++) {
+               loreLines.set(
                   size,
-                  this.translatePapi((Translatable)values.get(size), size)
+                  this.translatePapi((Translatable)loreLines.get(size), size)
                      .replace("%amount%", String.valueOf(TransactionMenu.this.getTotalAmount()))
-                     .replace("%price%", this.formatPrice((Translatable)values.get(size), size))
+                     .replace("%price%", this.formatPrice((Translatable)loreLines.get(size), size))
                );
             }
 
-            this.addStockLore(values);
-            OnyxShop.getInstance().getMetaUtils().setLore(itemMeta, values);
+            this.addStockLore(loreLines);
+            OnyxShop.getInstance().getMetaUtils().setLore(itemMeta, loreLines);
          }
 
          this.item.setItemMeta(itemMeta);
       }
 
-      private String formatPrice(Translatable text, int price) {
+      private String formatPrice(Translatable template, int price) {
          if (this.pricingPlaceholder != price) {
             return "0";
          } else if (TransactionMenu.this.transactionMode == Transaction.Mode.BUY) {
@@ -831,7 +836,7 @@ public class TransactionMenu extends ShopInventory {
                ? TransactionMenu.this.shopItem
                   .getABuyPrice()
                   .formatBuyPrices(
-                     text.getLegacy().split("%price%")[0],
+                     template.getLegacy().split("%price%")[0],
                      TransactionMenu.this.ecoType,
                      TransactionMenu.this.player,
                      TransactionMenu.this.amount,
@@ -846,7 +851,7 @@ public class TransactionMenu extends ShopInventory {
                ? TransactionMenu.this.shopItem
                   .getASellPrice()
                   .formatSellPrices(
-                     text.getLegacy().split("%price%")[0],
+                     template.getLegacy().split("%price%")[0],
                      TransactionMenu.this.ecoType,
                      TransactionMenu.this.player,
                      TransactionMenu.this.amount,
@@ -860,19 +865,19 @@ public class TransactionMenu extends ShopInventory {
          }
       }
 
-      private Translatable translatePapi(Translatable text, int value) {
-         return !this.placeholders.contains(value) ? text : text.translate(TransactionMenu.this.player);
+      private Translatable translatePapi(Translatable template, int placeholderSlot) {
+         return !this.placeholders.contains(placeholderSlot) ? template : template.translate(TransactionMenu.this.player);
       }
 
-      private void addStockLore(List<Translatable> values) {
+      private void addStockLore(List<Translatable> loreLines) {
          if (TransactionMenu.this.transactionMode == Transaction.Mode.BUY && TransactionMenu.this.shopItem.getLimitedStockMode() != 0) {
-            values.add(
+            loreLines.add(
                OnyxShop.getInstance()
                   .getLimitedStockProvider()
                   .getStockLore(TransactionMenu.this.shopItem, TransactionMenu.this.player, TransactionMenu.this.itemStock)
             );
          } else if (TransactionMenu.this.transactionMode == Transaction.Mode.SELL && TransactionMenu.this.shopItem.getLimitedSellMode() != 0) {
-            values.add(
+            loreLines.add(
                OnyxShop.getInstance()
                   .getLimitedSellProvider()
                   .getStockLore(TransactionMenu.this.shopItem, TransactionMenu.this.player, TransactionMenu.this.sellLimit)
@@ -882,12 +887,12 @@ public class TransactionMenu extends ShopInventory {
 
       private Set<Integer> getPlaceholders(ItemMeta itemMeta) {
          if (itemMeta.hasDisplayName()) {
-            Translatable text = OnyxShop.getInstance().getMetaUtils().getDisplayName(itemMeta);
-            if (text.toString().contains("%price%")) {
+            Translatable resolvedTitle = OnyxShop.getInstance().getMetaUtils().getDisplayName(itemMeta);
+            if (resolvedTitle.toString().contains("%price%")) {
                this.pricingPlaceholder = -1;
             }
 
-            this.displayname = text;
+            this.displayname = resolvedTitle;
          }
 
          if (itemMeta.hasLore()) {

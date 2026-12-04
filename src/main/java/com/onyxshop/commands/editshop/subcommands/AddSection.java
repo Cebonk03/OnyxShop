@@ -18,6 +18,12 @@ import org.bukkit.permissions.Permission;
 import org.bukkit.permissions.PermissionDefault;
 import org.bukkit.util.StringUtil;
 
+/**
+ * {@code /editshop addsection <section> <material> <displayName> <slot>} — creates a new
+ * shop section config (and its shops file) and registers the matching permissions for the
+ * {@code shop}/{@code sellall}/{@code sellgui} commands. Section names are limited to
+ * letters and digits.
+ */
 public class AddSection extends SubCommad {
    private final Methods methods;
    private final OnyxShop plugin;
@@ -53,49 +59,49 @@ public class AddSection extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
-      if (values.length > 1) {
-         if (!this.p.matcher(values[1]).find()) {
-            this.section = values[1];
-            if (values.length > 2) {
-               this.material = this.methods.getMaterial(value, values[2]);
+   public void perform(Object sender, String[] args) {
+      if (args.length > 1) {
+         if (!this.p.matcher(args[1]).find()) {
+            this.section = args[1];
+            if (args.length > 2) {
+               this.material = this.methods.getMaterial(sender, args[2]);
                if (this.material != null) {
-                  if (values.length > 3) {
-                     this.displayname = values[3];
-                     if (values.length > 4) {
-                        this.slot = this.methods.getMainMenuSlot(value, values[4]);
+                  if (args.length > 3) {
+                     this.displayname = args[3];
+                     if (args.length > 4) {
+                        this.slot = this.methods.getMainMenuSlot(sender, args[4]);
                         if (this.slot != null) {
-                           this.addSectionToSectionsConfig(value);
+                           this.addSectionToSectionsConfig(sender);
                         }
                      } else {
-                        SendMessage.sendMessage(value, this.getSyntax());
+                        SendMessage.sendMessage(sender, this.getSyntax());
                      }
                   } else {
-                     SendMessage.sendMessage(value, this.getSyntax());
+                     SendMessage.sendMessage(sender, this.getSyntax());
                   }
                }
             } else {
-               SendMessage.sendMessage(value, this.getSyntax());
+               SendMessage.sendMessage(sender, this.getSyntax());
             }
          } else {
-            SendMessage.sendMessage(value, ChatColor.RED + "The section name can only contain letters and numbers.");
+            SendMessage.sendMessage(sender, ChatColor.RED + "The section name can only contain letters and numbers.");
          }
       } else {
-         SendMessage.sendMessage(value, this.getSyntax());
+         SendMessage.sendMessage(sender, this.getSyntax());
       }
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
-      switch (values.length) {
+   public List<String> getTabCompletion(String[] args) {
+      switch (args.length) {
          case 2:
             return Arrays.asList("Wood", "Armor", "Fireworks", "Stones", "CustomItems");
          case 3:
-            if (!values[2].isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[2], this.plugin.getSupportedMatNames(), values2);
-               Collections.sort(values2);
-               return values2;
+            if (!args[2].isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[2], this.plugin.getSupportedMatNames(), suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return this.plugin.getSupportedMatNames();
@@ -114,8 +120,8 @@ public class AddSection extends SubCommad {
       }
    }
 
-   private void addSectionToSectionsConfig(Object value) {
-      SendMessage.sendMessage(value, Lang.EDITSHOP_ADDING_SECTION.get().replace("%section%", this.section));
+   private void addSectionToSectionsConfig(Object sender) {
+      SendMessage.sendMessage(sender, Lang.EDITSHOP_ADDING_SECTION.get().replace("%section%", this.section));
       this.plugin.getConfigManager().createSectionConfig(this.section);
       ConfigManager.getSection(this.section).set("enable", true);
       ConfigManager.getSection(this.section).set("item.material", this.material);
@@ -123,8 +129,8 @@ public class AddSection extends SubCommad {
       ConfigManager.getSection(this.section).set("item.displayname", this.displayname);
       ConfigManager.saveSection(this.section);
       this.reloadPerms();
-      SendMessage.sendMessage(value, Lang.EDITSHOP_ADD_SECTION_SUCCESSFUL.get().replace("%path%", "/sections/" + this.section + ".yml"));
-      SendMessage.sendMessage(value, Lang.EDITSHOP_RELOAD_SHOP_TO_SEE_CHANGES.get());
+      SendMessage.sendMessage(sender, Lang.EDITSHOP_ADD_SECTION_SUCCESSFUL.get().replace("%path%", "/sections/" + this.section + ".yml"));
+      SendMessage.sendMessage(sender, Lang.EDITSHOP_RELOAD_SHOP_TO_SEE_CHANGES.get());
    }
 
    private void reloadPerms() {

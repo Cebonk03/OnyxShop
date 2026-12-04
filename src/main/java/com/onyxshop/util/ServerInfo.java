@@ -3,6 +3,11 @@ package com.onyxshop.util;
 import java.util.Arrays;
 import org.bukkit.Bukkit;
 
+/**
+ * Detected server flavor and Minecraft version, plus capability helpers used to
+ * gate NMS/component code. Detection runs once in the static initializer and the
+ * values are immutable afterwards.
+ */
 public class ServerInfo {
    private static ServerInfo.ServerType type;
    private static ServerInfo.Version version;
@@ -59,11 +64,11 @@ public class ServerInfo {
          try {
             Class.forName("com.destroystokyo.paper.PaperConfig");
             type = ServerInfo.ServerType.PAPER;
-         } catch (ClassNotFoundException exception2) {
+         } catch (ClassNotFoundException paperProbeException) {
             try {
                Class.forName("org.spigotmc.SpigotConfig");
                type = ServerInfo.ServerType.SPIGOT;
-            } catch (ClassNotFoundException exception3) {
+            } catch (ClassNotFoundException spigotProbeException) {
                type = ServerInfo.ServerType.BUKKIT;
             }
          }
@@ -78,6 +83,7 @@ public class ServerInfo {
       components = version != null && version.newerOrEqualAs(ServerInfo.Version.v1_20_R4);
    }
 
+   /** Detected server implementation. */
    private static enum ServerType {
       BUKKIT,
       SPIGOT,
@@ -88,6 +94,7 @@ public class ServerInfo {
       }
    }
 
+   /** Known Minecraft versions, mapped from the server's version string. */
    public static enum Version {
       v26_3("26.3", "26.3.1", "26.3.2"),
       v26_2("26.2", "26.2.1", "26.2.2"),
@@ -128,13 +135,13 @@ public class ServerInfo {
 
       private final String[] versions;
 
-      private Version(String... values) {
-         this.versions = values;
+      private Version(String... versionNames) {
+         this.versions = versionNames;
       }
 
-      public static ServerInfo.Version getFromSimple(String text) {
+      public static ServerInfo.Version getFromSimple(String versionName) {
          for (ServerInfo.Version version : values()) {
-            if (Arrays.asList(version.versions).contains(text)) {
+            if (Arrays.asList(version.versions).contains(versionName)) {
                return version;
             }
          }
@@ -148,12 +155,12 @@ public class ServerInfo {
          } else if (ServerInfo.NEW_VERSION_SCHEMA) {
             return Integer.parseInt(this.name().split("_", 2)[0].replace("v", ""));
          } else {
-            String name = this.name().split("_")[1];
-            if (name.length() == 1) {
-               name = "0" + name;
+            String minorPart = this.name().split("_")[1];
+            if (minorPart.length() == 1) {
+               minorPart = "0" + minorPart;
             }
 
-            return Integer.parseInt(name);
+            return Integer.parseInt(minorPart);
          }
       }
 
@@ -161,9 +168,9 @@ public class ServerInfo {
          if (this == UNKOWN_VERSION) {
             return 0;
          } else {
-            String name = this.name().split("_", 2)[0].replace("v", "");
-            String text = this.name().split("_")[1];
-            return Integer.parseInt(name + text);
+            String majorPart = this.name().split("_", 2)[0].replace("v", "");
+            String minorPart = this.name().split("_")[1];
+            return Integer.parseInt(majorPart + minorPart);
          }
       }
 
@@ -171,27 +178,27 @@ public class ServerInfo {
          if (this == UNKOWN_VERSION) {
             return 0;
          } else {
-            String name = this.name().split("_", 2)[0].replace("v", "");
-            String text = this.name().split("_")[1];
-            if (text.length() == 1) {
-               text = "0" + text;
+            String majorPart = this.name().split("_", 2)[0].replace("v", "");
+            String minorPart = this.name().split("_")[1];
+            if (minorPart.length() == 1) {
+               minorPart = "0" + minorPart;
             }
 
             if (ServerInfo.NEW_VERSION_SCHEMA) {
-               return Integer.parseInt(name + text);
+               return Integer.parseInt(majorPart + minorPart);
             } else {
-               String text2 = String.valueOf(this.name().charAt(this.name().length() - 1));
-               return Integer.parseInt(name + text + text2);
+               String lastChar = String.valueOf(this.name().charAt(this.name().length() - 1));
+               return Integer.parseInt(majorPart + minorPart + lastChar);
             }
          }
       }
 
-      public boolean newerOrEqualAs(ServerInfo.Version version) {
-         return this.getSimple() >= version.getSimple();
+      public boolean newerOrEqualAs(ServerInfo.Version otherVersion) {
+         return this.getSimple() >= otherVersion.getSimple();
       }
 
-      public boolean olderOrEqualAs(ServerInfo.Version version) {
-         return this.getSimple() <= version.getSimple();
+      public boolean olderOrEqualAs(ServerInfo.Version otherVersion) {
+         return this.getSimple() <= otherVersion.getSimple();
       }
    }
 }

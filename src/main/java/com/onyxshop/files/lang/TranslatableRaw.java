@@ -8,21 +8,25 @@ import com.onyxshop.providers.PlaceholderAPIHook;
 import com.onyxshop.util.ChatUtil;
 import org.bukkit.entity.Player;
 
+/**
+ * Legacy chat-color implementation of {@link Translatable}, used on platforms without Adventure
+ * support. Values are stored as {@code §}-formatted strings.
+ */
 public class TranslatableRaw implements Translatable {
    private final String s;
 
-   public TranslatableRaw(String text) {
-      this.s = ChatUtil.formatColors(text);
+   public TranslatableRaw(String message) {
+      this.s = ChatUtil.formatColors(message);
    }
 
    @Override
-   public Translatable replace(String text, String text2) {
-      return new TranslatableRaw(this.s.replace(text, text2));
+   public Translatable replace(String key, String replacement) {
+      return new TranslatableRaw(this.s.replace(key, replacement));
    }
 
    @Override
-   public Translatable replace(String text, Translatable text2) {
-      return new TranslatableRaw(this.s.replace(text, (String)text2.get()));
+   public Translatable replace(String key, Translatable replacement) {
+      return new TranslatableRaw(this.s.replace(key, (String)replacement.get()));
    }
 
    @Override
@@ -70,22 +74,23 @@ public class TranslatableRaw implements Translatable {
       return new TranslatableRaw.StringBuilder(this.s);
    }
 
+   /** Accumulates legacy-colored strings into a new translatable. */
    public class StringBuilder implements Translatable.Builder {
       private final java.lang.StringBuilder builder = new java.lang.StringBuilder();
 
-      public StringBuilder(String text) {
-         this.builder.append(text);
+      public StringBuilder(String content) {
+         this.builder.append(content);
       }
 
       @Override
-      public Translatable.Builder append(Translatable text) {
-         this.builder.append(text.get());
+      public Translatable.Builder append(Translatable content) {
+         this.builder.append(content.get());
          return this;
       }
 
       @Override
-      public Translatable.Builder append(String text) {
-         this.builder.append(text);
+      public Translatable.Builder append(String content) {
+         this.builder.append(content);
          return this;
       }
 

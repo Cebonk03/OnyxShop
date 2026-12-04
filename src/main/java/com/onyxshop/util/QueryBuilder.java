@@ -23,6 +23,16 @@ import com.onyxshop.providers.enchantments.SimpleEnchantment;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * Search index over loaded shop items, keyed both by material type and by
+ * display name (including enchantment and potion suffixes). Built once by
+ * {@link #reload()} and refreshed per shop by {@link #rotate}.
+ *
+ * <p>Query methods return fresh {@link LinkedList} copies, so callers may mutate
+ * the result; the internal maps are rebuilt on the server thread and read
+ * afterwards. Search-related config keys ({@code shop-search.*}) are read on
+ * reload only.</p>
+ */
 public class QueryBuilder {
    private final OnyxShop plugin;
    private final Map<String, List<ShopItem>> itemsByType = new HashMap<>();
@@ -53,6 +63,7 @@ public class QueryBuilder {
       }
    }
 
+   /** Re-indexes one rotating shop's items after a rotation. */
    public void rotate(RotatingShopProvider rotatingShopProvider) {
       this.itemsByType.values().forEach(entry -> entry.removeIf(element -> element.section.equals(rotatingShopProvider.getSection())));
       this.itemsByName.values().forEach(entry -> entry.removeIf(element -> element.section.equals(rotatingShopProvider.getSection())));
@@ -66,8 +77,8 @@ public class QueryBuilder {
    }
 
    private void cacheItemsByType() {
-      for (String type : this.plugin.getShopSections().stream().filter(element -> !this.bannedShops.contains(element)).collect(Collectors.toList())) {
-         ShopSection section = this.plugin.getSection(type);
+      for (String sectionName : this.plugin.getShopSections().stream().filter(element -> !this.bannedShops.contains(element)).collect(Collectors.toList())) {
+         ShopSection section = this.plugin.getSection(sectionName);
          if ((section.getType() != ShopType.ROTATING || ((RotatingShop)section).getItemsInRotation() != null)
             && (this.includeHidden || !section.isHidden())
             && (this.includeSubShops || !section.isSubSection())
@@ -75,8 +86,8 @@ public class QueryBuilder {
             for (ShopItem shopItem : section.getType() == ShopType.ROTATING ? ((RotatingShop)section).getItemsInRotation() : section.getShopItems()) {
                if (!shopItem.hasItemError() && !shopItem.isDisplayItem()) {
                   String shopId = shopItem.getShopItem().getType().name();
-                  List values = this.itemsByType.computeIfAbsent(shopId, key -> new ArrayList<>());
-                  values.add(shopItem);
+                  List itemsForType = this.itemsByType.computeIfAbsent(shopId, key -> new ArrayList<>());
+                  itemsForType.add(shopItem);
                }
             }
          }
@@ -84,40 +95,40 @@ public class QueryBuilder {
    }
 
    private void cacheItemsByName() {
-      for (String name : this.plugin.getShopSections().stream().filter(element -> !this.bannedShops.contains(element)).collect(Collectors.toList())) {
-         ShopSection section = this.plugin.getSection(name);
+      for (String sectionName : this.plugin.getShopSections().stream().filter(element -> !this.bannedShops.contains(element)).collect(Collectors.toList())) {
+         ShopSection section = this.plugin.getSection(sectionName);
          if ((section.getType() != ShopType.ROTATING || ((RotatingShop)section).getItemsInRotation() != null)
             && (this.includeHidden || !section.isHidden())
             && (this.includeSubShops || !section.isSubSection())
             && !this.bannedShops.contains(section.getSection())) {
             for (ShopItem shopItem : section.getType() == ShopType.ROTATING ? ((RotatingShop)section).getItemsInRotation() : section.getShopItems()) {
                if (!shopItem.hasItemError() && !shopItem.isDisplayItem()) {
-                  String text = shopItem.getDisplayname().toLowerCase(Locale.ENGLISH);
-                  List values = this.itemsByName.computeIfAbsent(text, key -> new ArrayList<>());
-                  values.add(shopItem);
+                  String itemNameKey = shopItem.getDisplayname().toLowerCase(Locale.ENGLISH);
+                  List itemsForName = this.itemsByName.computeIfAbsent(itemNameKey, key -> new ArrayList<>());
+                  itemsForName.add(shopItem);
                   ItemStack itemStack = shopItem.getShopItem();
                   if (this.plugin.versionHandler.hasData(itemStack, NBTMaps.ENCHANTMENTS.getTag())
                      || this.plugin.versionHandler.hasData(itemStack, NBTMaps.STORED_ENCHANTMENTS.getTag())) {
                      for (SimpleEnchantment simpleEnchantment : OnyxShop.getInstance().enchantsProvider.getEnchantsOfItem(itemStack)) {
                         if (simpleEnchantment.getProvider() == EnchantsProvider.Provider.VANILLA) {
-                           for (String text2 : XEnchantment.matchXEnchantment((Enchantment)simpleEnchantment.getEnchant()).getNames(itemStack)) {
-                              List values2 = this.itemsByName
-                                 .computeIfAbsent(text2.toLowerCase(Locale.ENGLISH) + " " + simpleEnchantment.getLvl(), key -> new ArrayList<>());
-                              values2.add(shopItem);
+                           for (String enchantmentName : XEnchantment.matchXEnchantment((Enchantment)simpleEnchantment.getEnchant()).getNames(itemStack)) {
+                              List enchantmentItems = this.itemsByName
+                                 .computeIfAbsent(enchantmentName.toLowerCase(Locale.ENGLISH) + " " + simpleEnchantment.getLvl(), key -> new ArrayList<>());
+                              enchantmentItems.add(shopItem);
                            }
                         } else {
-                           List values2 = this.itemsByName
+                           List enchantmentItems = this.itemsByName
                               .computeIfAbsent(simpleEnchantment.getName().toLowerCase(Locale.ENGLISH) + " " + simpleEnchantment.getLvl(), key -> new ArrayList<>());
-                           values2.add(shopItem);
+                           enchantmentItems.add(shopItem);
                         }
                      }
                   }
 
                   if (this.plugin.versionHandler.hasData(itemStack, NBTMaps.BASE_POTION.getTag().split("::")[0])) {
                      for (PotionTypes potionTypes : PotionTypes.getPotionTypes(itemStack)) {
-                        for (String text2 : potionTypes.getNames(itemStack)) {
-                           List values2 = this.itemsByName.computeIfAbsent(text2.toLowerCase(Locale.ENGLISH), key -> new ArrayList<>());
-                           values2.add(shopItem);
+                        for (String potionName : potionTypes.getNames(itemStack)) {
+                           List potionItems = this.itemsByName.computeIfAbsent(potionName.toLowerCase(Locale.ENGLISH), key -> new ArrayList<>());
+                           potionItems.add(shopItem);
                         }
                      }
                   }
@@ -127,31 +138,33 @@ public class QueryBuilder {
       }
    }
 
+   /** Returns items whose display name contains any of the query terms. */
    public LinkedList<ShopItem> queryByName(String name) {
       name = name.toLowerCase(Locale.ENGLISH);
-      LinkedList values = new LinkedList();
-      String[] values2 = name.split(" ");
+      LinkedList matches = new LinkedList();
+      String[] terms = name.split(" ");
 
       for (Entry entry : this.itemsByName.entrySet()) {
-         if (values2.length == 1 ? ((String)entry.getKey()).contains(name) : Arrays.stream(values2).anyMatch(element -> ((String)entry.getKey()).contains(element))) {
-            values.addAll((Collection)entry.getValue());
+         if (terms.length == 1 ? ((String)entry.getKey()).contains(name) : Arrays.stream(terms).anyMatch(element -> ((String)entry.getKey()).contains(element))) {
+            matches.addAll((Collection)entry.getValue());
          }
       }
 
-      return values;
+      return matches;
    }
 
+   /** Returns items whose material type name contains any of the query terms. */
    public LinkedList<ShopItem> queryByType(String type) {
       type = type.toUpperCase(Locale.ENGLISH);
-      LinkedList values = new LinkedList();
-      String[] values2 = type.split(" ");
+      LinkedList matches = new LinkedList();
+      String[] terms = type.split(" ");
 
       for (Entry entry : this.itemsByType.entrySet()) {
-         if (values2.length == 1 ? ((String)entry.getKey()).contains(type) : Arrays.stream(values2).anyMatch(element -> ((String)entry.getKey()).contains(element))) {
-            values.addAll((Collection)entry.getValue());
+         if (terms.length == 1 ? ((String)entry.getKey()).contains(type) : Arrays.stream(terms).anyMatch(element -> ((String)entry.getKey()).contains(element))) {
+            matches.addAll((Collection)entry.getValue());
          }
       }
 
-      return values;
+      return matches;
    }
 }

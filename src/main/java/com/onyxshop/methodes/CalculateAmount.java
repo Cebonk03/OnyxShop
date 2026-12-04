@@ -17,40 +17,55 @@ import org.apache.commons.lang.StringUtils;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 
+/**
+ * Shared pricing and inventory-size helpers: applies the player's best permission-bound
+ * discount/multiplier, and converts configured layout strings into slot indices.
+ * All methods are stateless apart from the static plugin reference; only the {@link #plugin}
+ * field needs to be set before pricing helpers run.
+ */
 public class CalculateAmount {
    private static OnyxShop plugin;
    private static final DecimalFormat f = new DecimalFormat("0.00");
 
-   public CalculateAmount(OnyxShop plugin2) {
-      plugin = plugin2;
+   public CalculateAmount(OnyxShop plugin) {
+      CalculateAmount.plugin = plugin;
    }
 
-   public List<String> loadItemsInOrder(ItemLayout itemLayout, String itemId, String text, Integer value, int value2) {
-      LinkedList<String> values = new LinkedList<>();
-      String text2 = "pages." + text + ".items";
+   /**
+    * Places every configured shop item of a page into the layout, honouring explicit slots,
+    * then builds the page content.
+    *
+    * @param shopSection section whose item definitions are read
+    * @param pageId page key used to build the {@code pages.<id>.items} path
+    * @param requestedSize inventory size requested by the caller, or {@code null} for automatic sizing
+    * @param maxSize upper bound applied to the automatic sizing
+    */
+   public List<String> loadItemsInOrder(ItemLayout itemLayout, String shopSection, String pageId, Integer requestedSize, int maxSize) {
+      LinkedList<String> unslottedItems = new LinkedList<>();
+      String itemsPath = "pages." + pageId + ".items";
 
-      for (String shopId : ConfigManager.getShop(itemId).getConfigurationSection(text2).getKeys(false)) {
-         if (!ConfigManager.getShop(itemId).getBoolean(text2 + "." + shopId + ".hidden")) {
+      for (String shopId : ConfigManager.getShop(shopSection).getConfigurationSection(itemsPath).getKeys(false)) {
+         if (!ConfigManager.getShop(shopSection).getBoolean(itemsPath + "." + shopId + ".hidden")) {
             try {
-               String text3 = ConfigManager.getShop(itemId).getString(text2 + "." + shopId + ".slot");
-               ArrayList<Integer> slots = this.getSlots(text3);
-               if (slots != null && slots.stream().allMatch(element -> element >= 0)) {
-                  for (int value3 : slots) {
-                     while (itemLayout.containsKey(value3)) {
-                        value3++;
+               String slotSpec = ConfigManager.getShop(shopSection).getString(itemsPath + "." + shopId + ".slot");
+               ArrayList<Integer> slots = this.getSlots(slotSpec);
+               if (slots != null && slots.stream().allMatch(slot -> slot >= 0)) {
+                  for (int slot : slots) {
+                     while (itemLayout.containsKey(slot)) {
+                        slot++;
                      }
 
-                     itemLayout.set(value3, text + ".items." + shopId);
+                     itemLayout.set(slot, pageId + ".items." + shopId);
                   }
                } else {
-                  values.add(text + ".items." + shopId);
+                  unslottedItems.add(pageId + ".items." + shopId);
                }
             } catch (NumberFormatException exception) {
                SendMessage.warnMessage(
                   "Invalid slot index for format '"
-                     + ConfigManager.getShop(itemId).getString(text2 + "." + shopId + ".slot")
+                     + ConfigManager.getShop(shopSection).getString(itemsPath + "." + shopId + ".slot")
                      + "' for item '"
-                     + itemId
+                     + shopSection
                      + "."
                      + shopId
                      + "'"
@@ -59,36 +74,43 @@ public class CalculateAmount {
          }
       }
 
-      for (String text3 : values) {
-         itemLayout.add(text3);
+      for (String unslottedItem : unslottedItems) {
+         itemLayout.add(unslottedItem);
       }
 
-      return itemLayout.build(value, value2);
+      return itemLayout.build(requestedSize, maxSize);
    }
 
-   public ArrayList<Integer> getSlots(String text) {
-      if (text == null) {
+   /**
+    * Parses a configured slot expression into zero-based slot indices. Accepts a single index,
+    * comma-separated indices, and {@code from-to} ranges (inclusive, one-based in config).
+    *
+    * @return parsed slots, or {@code null} when the expression is absent
+    * @throws NumberFormatException when the expression yields no usable slot
+    */
+   public ArrayList<Integer> getSlots(String slotSpec) {
+      if (slotSpec == null) {
          return null;
       } else {
          try {
-            return new ArrayList<>(Collections.singletonList(Integer.parseInt(text) - 1));
+            return new ArrayList<>(Collections.singletonList(Integer.parseInt(slotSpec) - 1));
          } catch (NumberFormatException exception) {
-            ArrayList<Integer> values = new ArrayList<>();
-            text = StringUtils.deleteWhitespace(text);
+            ArrayList<Integer> slots = new ArrayList<>();
+            slotSpec = StringUtils.deleteWhitespace(slotSpec);
 
-            for (String text2 : text.split(",")) {
-               String[] values2 = text2.split("-");
-               if (values2.length == 2) {
-                  for (int index = Integer.parseInt(values2[0]) - 1; index < Integer.parseInt(values2[1]); index++) {
-                     values.add(index);
+            for (String part : slotSpec.split(",")) {
+               String[] bounds = part.split("-");
+               if (bounds.length == 2) {
+                  for (int index = Integer.parseInt(bounds[0]) - 1; index < Integer.parseInt(bounds[1]); index++) {
+                     slots.add(index);
                   }
-               } else if (values2.length == 1) {
-                  values.add(Integer.parseInt(values2[0]) - 1);
+               } else if (bounds.length == 1) {
+                  slots.add(Integer.parseInt(bounds[0]) - 1);
                }
             }
 
-            if (!values.isEmpty()) {
-               return values;
+            if (!slots.isEmpty()) {
+               return slots;
             } else {
                throw new NumberFormatException();
             }
@@ -96,120 +118,132 @@ public class CalculateAmount {
       }
    }
 
-   public static double calculateDiscount(Player player, String playerName, double amount) {
-      double amount2 = 0.0;
+   /**
+    * Applies the highest discount percentage the player is permitted to use. A discount of
+    * {@code -1} is treated as the "free" sentinel and clamped to zero.
+    */
+   public static double calculateDiscount(Player player, String playerName, double price) {
+      double bestDiscount = 0.0;
 
       for (String key : plugin.getDiscounts(playerName).keySet()) {
          if (PermissionsCache.hasPermission(player, "OnyxShop.discounts." + key)) {
-            double amount3 = plugin.getDiscounts(playerName).get(key);
-            if (amount2 == 0.0 || amount2 < amount3) {
-               amount2 = amount3;
+            double discount = plugin.getDiscounts(playerName).get(key);
+            if (bestDiscount == 0.0 || bestDiscount < discount) {
+               bestDiscount = discount;
             }
          }
       }
 
-      return Math.max(0.0, amount - amount / 100.0 * amount2);
+      return Math.max(0.0, price - price / 100.0 * bestDiscount);
    }
 
-   public static double calculateMultiplier(Player player, String playerName, double amount) {
-      double amount2 = 0.0;
+   /**
+    * Applies the highest sell multiplier percentage the player is permitted to use.
+    */
+   public static double calculateMultiplier(Player player, String playerName, double price) {
+      double bestMultiplier = 0.0;
 
       for (String key : plugin.getMultipliers(playerName).keySet()) {
          if (PermissionsCache.hasPermission(player, "OnyxShop.sell-multipliers." + key)) {
-            double amount3 = plugin.getMultipliers(playerName).get(key);
-            if (amount2 == 0.0 || amount2 < amount3) {
-               amount2 = amount3;
+            double multiplier = plugin.getMultipliers(playerName).get(key);
+            if (bestMultiplier == 0.0 || bestMultiplier < multiplier) {
+               bestMultiplier = multiplier;
             }
          }
       }
 
-      return Math.max(0.0, amount + amount / 100.0 * amount2);
+      return Math.max(0.0, price + price / 100.0 * bestMultiplier);
    }
 
+   /**
+    * Resolves the main-menu slot of every top-level, non-hidden shop section. Sections without a
+    * usable explicit slot are appended to the first free slot and a warning is logged; the returned
+    * map keys are zero-based slot indices.
+    */
    public Map<Integer, String> getMainMenuItemSlots() {
-      int size = plugin.mainMenuSize;
+      int availableSlots = plugin.mainMenuSize;
       if (plugin.navBar.isEnableMainNav()) {
-         size -= 9;
+         availableSlots -= 9;
       }
 
-      ArrayList<Integer> values = new ArrayList<>();
-      ArrayList<String> values2 = new ArrayList<>();
-      HashMap<Integer, String> map = new HashMap<>();
+      ArrayList<Integer> usedSlots = new ArrayList<>();
+      ArrayList<String> fallbackSections = new ArrayList<>();
+      HashMap<Integer, String> slotToSection = new HashMap<>();
 
-      for (String itemId : plugin.getShopSections()) {
-         if (!ConfigManager.getSection(itemId).getBoolean("hidden") && !ConfigManager.getSection(itemId).getBoolean("sub-section")) {
-            String text = ConfigManager.getSection(itemId).getString("slot");
-            if (text == null) {
-               values2.add(itemId);
+      for (String sectionId : plugin.getShopSections()) {
+         if (!ConfigManager.getSection(sectionId).getBoolean("hidden") && !ConfigManager.getSection(sectionId).getBoolean("sub-section")) {
+            String slotSpec = ConfigManager.getSection(sectionId).getString("slot");
+            if (slotSpec == null) {
+               fallbackSections.add(sectionId);
             } else {
-               ArrayList<Integer> numbers;
+               ArrayList<Integer> slots;
                try {
-                  numbers = this.getSlots(text);
+                  slots = this.getSlots(slotSpec);
                } catch (NumberFormatException exception) {
-                  values2.add(itemId);
+                  fallbackSections.add(sectionId);
                   continue;
                }
 
-               ArrayList<Integer> values3 = new ArrayList<>();
+               ArrayList<Integer> placedSlots = new ArrayList<>();
 
-               for (Integer value : numbers) {
-                  if (value >= 0 && value < size) {
-                     if (values.contains(value)) {
-                        if (numbers.size() != 1 && !values3.isEmpty()) {
+               for (Integer slot : slots) {
+                  if (slot >= 0 && slot < availableSlots) {
+                     if (usedSlots.contains(slot)) {
+                        if (slots.size() != 1 && !placedSlots.isEmpty()) {
                            SendMessage.errorMessage(
                               "Slot '%slot%' for shop %section% is already used, skipping slot..."
-                                 .replace("%section%", itemId)
-                                 .replace("%slot%", String.valueOf(value))
+                                 .replace("%section%", sectionId)
+                                 .replace("%slot%", String.valueOf(slot))
                            );
                         } else {
-                           values2.add(itemId);
+                           fallbackSections.add(sectionId);
                         }
                      } else {
-                        values.add(value);
-                        map.put(value, itemId);
-                        values3.add(value);
+                        usedSlots.add(slot);
+                        slotToSection.put(slot, sectionId);
+                        placedSlots.add(slot);
                      }
-                  } else if (numbers.size() != 1 && !values3.isEmpty()) {
+                  } else if (slots.size() != 1 && !placedSlots.isEmpty()) {
                      SendMessage.errorMessage(
                         "Slot '%slot%' for shop %section% out of bounds for 0-%maxInvSize%, skipping slot..."
-                           .replace("%section%", itemId)
-                           .replace("%slot%", String.valueOf(value))
-                           .replace("%maxInvSize%", String.valueOf(size))
+                           .replace("%section%", sectionId)
+                           .replace("%slot%", String.valueOf(slot))
+                           .replace("%maxInvSize%", String.valueOf(availableSlots))
                      );
                   } else {
                      SendMessage.errorMessage(
-                        Lang.CANNOT_DISPLAY_SHOPSECTION.get().replace("%shopsection%", itemId).replace("%maxInvSize%", String.valueOf(size))
+                        Lang.CANNOT_DISPLAY_SHOPSECTION.get().replace("%shopsection%", sectionId).replace("%maxInvSize%", String.valueOf(availableSlots))
                      );
-                     values2.add(itemId);
+                     fallbackSections.add(sectionId);
                   }
                }
             }
          }
       }
 
-      for (String text : values2) {
-         int value = 0;
+      for (String sectionId : fallbackSections) {
+         int freeSlot = 0;
 
-         while (values.contains(value)) {
-            value++;
+         while (usedSlots.contains(freeSlot)) {
+            freeSlot++;
          }
 
-         if (value >= size) {
-            SendMessage.errorMessage(Lang.CANNOT_DISPLAY_SHOPSECTION.get().replace("%shopsection%", text).replace("%maxInvSize%", String.valueOf(size)));
+         if (freeSlot >= availableSlots) {
+            SendMessage.errorMessage(Lang.CANNOT_DISPLAY_SHOPSECTION.get().replace("%shopsection%", sectionId).replace("%maxInvSize%", String.valueOf(availableSlots)));
          } else {
-            map.put(value, text);
-            values.add(value);
+            slotToSection.put(freeSlot, sectionId);
+            usedSlots.add(freeSlot);
             SendMessage.errorMessage(
                "The place of shop "
-                  + text
+                  + sectionId
                   + " in the main shop-inventory has automatically been changed to '"
-                  + value
+                  + freeSlot
                   + "' because it was already used or could not be found."
             );
          }
       }
 
-      return map;
+      return slotToSection;
    }
 
    /**
@@ -228,81 +262,94 @@ public class CalculateAmount {
       return getScreenSlots(rows, navbarEnabled) - (navbarEnabled ? 9 : 0);
    }
 
-   public static int getInvSlots(int value) {
-      int[] value2 = new int[]{1, 2, 3, 4, 5, 6};
-      if (value != 1 && value != 2 && value != 3 && value != 4 && value != 5 && value != 6) {
-         int value3 = 0;
-         int value4 = Math.abs(value2[0] - value);
+   /**
+    * Maps a configured row count onto the nearest supported GUI size (1-6 rows), expressed in
+    * slots. Values outside the supported range are snapped to the closest row count.
+    */
+   public static int getInvSlots(int rows) {
+      int[] supportedRows = new int[]{1, 2, 3, 4, 5, 6};
+      if (rows != 1 && rows != 2 && rows != 3 && rows != 4 && rows != 5 && rows != 6) {
+         int closestIndex = 0;
+         int closestDistance = Math.abs(supportedRows[0] - rows);
 
-         for (int index = 1; index < value2.length; index++) {
-            int value6 = Math.abs(value2[index] - value);
-            if (value6 < value4) {
-               value3 = index;
-               value4 = value6;
+         for (int index = 1; index < supportedRows.length; index++) {
+            int distance = Math.abs(supportedRows[index] - rows);
+            if (distance < closestDistance) {
+               closestIndex = index;
+               closestDistance = distance;
             }
          }
 
-         value = value2[value3];
+         rows = supportedRows[closestIndex];
       }
 
-      return value * 9;
+      return rows * 9;
    }
 
    public static int getMainInvSlots(User user) {
       return plugin.resizeGUI && user.isBedrock() ? 54 : plugin.mainMenuSize;
    }
 
-   public static int getInvSlots(User user, int value) {
-      return plugin.resizeGUI && user.isBedrock() ? 54 : getSlots(value);
+   public static int getInvSlots(User user, int rows) {
+      return plugin.resizeGUI && user.isBedrock() ? 54 : getSlots(rows);
    }
 
-   public static int getInvSlotsDef(User user, int value) {
-      return plugin.resizeGUI && user.isBedrock() ? 54 : value;
+   public static int getInvSlotsDef(User user, int rows) {
+      return plugin.resizeGUI && user.isBedrock() ? 54 : rows;
    }
 
-   public static List<String> splitLongString(String text) {
-      ArrayList values = new ArrayList();
-      String[] values2 = text.split(" ");
-      String[] values3 = ChatColor.stripColor(text).split(" ");
-      int value = 0;
-      StringBuilder builder = new StringBuilder();
+   /**
+    * Wraps a coloured chat string at roughly 46 visible characters per line, keeping the
+    * active colour codes alive across line breaks. Explicit newlines are preserved as breaks.
+    *
+    * @return one entry per output line
+    */
+   public static List<String> splitLongString(String message) {
+      ArrayList lines = new ArrayList();
+      String[] rawWords = message.split(" ");
+      String[] plainWords = ChatColor.stripColor(message).split(" ");
+      int lineWidth = 0;
+      StringBuilder currentLine = new StringBuilder();
 
-      for (int index = 0; index < values3.length; index++) {
-         String text2 = values3[index];
-         value += text2.length() + 1;
-         if (value < 46 && !text2.contains("\n")) {
-            if (builder.length() != 0) {
-               builder.append(" ");
+      for (int wordIndex = 0; wordIndex < plainWords.length; wordIndex++) {
+         String plainWord = plainWords[wordIndex];
+         lineWidth += plainWord.length() + 1;
+         if (lineWidth < 46 && !plainWord.contains("\n")) {
+            if (currentLine.length() != 0) {
+               currentLine.append(" ");
             }
 
-            builder.append(values2[index]);
+            currentLine.append(rawWords[wordIndex]);
          } else {
-            String text3 = builder.toString();
-            values.add(text3);
-            value = text2.length();
-            builder = new StringBuilder();
-            if (!text2.contains("\n")) {
-               builder.append(ChatColor.getLastColors(text3)).append(values2[index]);
+            String completedLine = currentLine.toString();
+            lines.add(completedLine);
+            lineWidth = plainWord.length();
+            currentLine = new StringBuilder();
+            if (!plainWord.contains("\n")) {
+               currentLine.append(ChatColor.getLastColors(completedLine)).append(rawWords[wordIndex]);
             }
          }
       }
 
-      values.add(builder.toString());
-      return values;
+      lines.add(currentLine.toString());
+      return lines;
    }
 
-   public static int getSlots(int value) {
-      byte value2 = 54;
-      if (value <= 9 && value > 0) {
-         value2 = 18;
-      } else if (value <= 18 && value > 9) {
-         value2 = 27;
-      } else if (value <= 27 && value > 18) {
-         value2 = 36;
-      } else if (value <= 36 && value > 27) {
-         value2 = 45;
+   /**
+    * Converts a configured slot count into a valid chest-inventory size (a multiple of nine).
+    */
+   public static int getSlots(int slotCount) {
+      byte chestSize = 54;
+      if (slotCount <= 9 && slotCount > 0) {
+         chestSize = 18;
+      } else if (slotCount <= 18 && slotCount > 9) {
+         chestSize = 27;
+      } else if (slotCount <= 27 && slotCount > 18) {
+         chestSize = 36;
+      } else if (slotCount <= 36 && slotCount > 27) {
+         chestSize = 45;
       }
 
-      return value2;
+      return chestSize;
    }
 }

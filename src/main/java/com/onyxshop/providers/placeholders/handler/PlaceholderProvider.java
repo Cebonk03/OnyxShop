@@ -27,6 +27,14 @@ import com.onyxshop.util.PermissionsCache;
 import com.onyxshop.util.Transaction;
 import org.bukkit.entity.Player;
 
+/**
+ * Builds placeholder values for shop prices, discounts, multipliers, rotation, and
+ * transaction statistics.
+ *
+ * Statistics are served from lazily populated caches; the item and per-player item
+ * caches use {@link ConcurrentHashMap} while the ranking cache holds plain lists that
+ * are only read after their guard flag is set.
+ */
 public class PlaceholderProvider {
    private final OnyxShop plugin;
    private final PAPIExpansion expansion;
@@ -41,13 +49,14 @@ public class PlaceholderProvider {
    public PlaceholderProvider(OnyxShop plugin) {
       this.plugin = plugin;
       this.defaultMessage = this.format(Lang.TRANSACTION_PLACEHOLDER_DEFAULT.get().getLegacy());
-      int value = ConfigManager.getConfig().getInt("placeholders.dynamic-prices-placeholder-cache", 20);
-      this.DYNAMIC_BUY_PRICES_CACHE = CacheBuilder.newBuilder().expireAfterWrite(value, TimeUnit.SECONDS).build();
-      this.DYNAMIC_SELL_PRICES_CACHE = CacheBuilder.newBuilder().expireAfterWrite(value, TimeUnit.SECONDS).build();
+      int cacheSeconds = ConfigManager.getConfig().getInt("placeholders.dynamic-prices-placeholder-cache", 20);
+      this.DYNAMIC_BUY_PRICES_CACHE = CacheBuilder.newBuilder().expireAfterWrite(cacheSeconds, TimeUnit.SECONDS).build();
+      this.DYNAMIC_SELL_PRICES_CACHE = CacheBuilder.newBuilder().expireAfterWrite(cacheSeconds, TimeUnit.SECONDS).build();
       this.expansion = new PAPIExpansion(this);
       this.expansion.register();
    }
 
+   /** Returns the formatted buy price for {@code section.item}, or an error message. */
    public String getItemBuyPrice(String[] itemIds) {
       ShopSection section = this.plugin.getSection(itemIds[0]);
       if (section == null) {
@@ -65,20 +74,21 @@ public class PlaceholderProvider {
                ? shopItem.getABuyPrice().formatBuyPrices(null, null, 1)
                : OnyxShop.getInstance().formatPrice(shopItem.getEcoType(), shopItem.getBuyPrice());
          } else {
-            String text = (String)this.DYNAMIC_BUY_PRICES_CACHE.getIfPresent(itemIds[0] + "." + itemIds[1]);
-            if (text != null) {
-               return text;
+            String cachedPrice = (String)this.DYNAMIC_BUY_PRICES_CACHE.getIfPresent(itemIds[0] + "." + itemIds[1]);
+            if (cachedPrice != null) {
+               return cachedPrice;
             } else {
-               text = shopItem.isABuyPricing()
+               cachedPrice = shopItem.isABuyPricing()
                   ? shopItem.getABuyPrice().formatBuyPrices(null, null, 1)
                   : OnyxShop.getInstance().formatPrice(shopItem.getEcoType(), shopItem.getBuyPrice(1));
-               this.DYNAMIC_BUY_PRICES_CACHE.put(itemIds[0] + "." + itemIds[1], text);
-               return text;
+               this.DYNAMIC_BUY_PRICES_CACHE.put(itemIds[0] + "." + itemIds[1], cachedPrice);
+               return cachedPrice;
             }
          }
       }
    }
 
+   /** Returns the formatted sell price for {@code section.item}, or an error message. */
    public String getItemSellPrice(String[] itemIds) {
       ShopSection section = this.plugin.getSection(itemIds[0]);
       if (section == null) {
@@ -96,82 +106,94 @@ public class PlaceholderProvider {
                ? shopItem.getASellPrice().formatSellPrices(null, null, 1)
                : OnyxShop.getInstance().formatPrice(shopItem.getEcoType(), shopItem.getSellPrice());
          } else {
-            String text = (String)this.DYNAMIC_SELL_PRICES_CACHE.getIfPresent(itemIds[0] + "." + itemIds[1]);
-            if (text != null) {
-               return text;
+            String cachedPrice = (String)this.DYNAMIC_SELL_PRICES_CACHE.getIfPresent(itemIds[0] + "." + itemIds[1]);
+            if (cachedPrice != null) {
+               return cachedPrice;
             } else {
-               text = shopItem.isASellPricing()
+               cachedPrice = shopItem.isASellPricing()
                   ? shopItem.getASellPrice().formatSellPrices(null, null, 1)
                   : OnyxShop.getInstance().formatPrice(shopItem.getEcoType(), shopItem.getSellPrice(1));
-               this.DYNAMIC_SELL_PRICES_CACHE.put(itemIds[0] + "." + itemIds[1], text);
-               return text;
+               this.DYNAMIC_SELL_PRICES_CACHE.put(itemIds[0] + "." + itemIds[1], cachedPrice);
+               return cachedPrice;
             }
          }
       }
    }
 
-   public String getTotalTransactions(Transaction.Mode mode, TransactionLog.TimeFrame timeFrame, String text) {
-      String text2 = null;
-      String text3 = null;
-      if (!text.isEmpty()) {
-         if (!text.contains(".")) {
-            if (this.plugin.getSection(text) == null) {
-               return "§cNo shop found for '" + text + "'";
+   /**
+    * Returns total transactions for {@code section.item} or a whole section, or a
+    * loading/error message while the cache is unavailable.
+    */
+   public String getTotalTransactions(Transaction.Mode mode, TransactionLog.TimeFrame timeFrame, String shopReference) {
+      String sectionId = null;
+      String itemIndex = null;
+      if (!shopReference.isEmpty()) {
+         if (!shopReference.contains(".")) {
+            if (this.plugin.getSection(shopReference) == null) {
+               return "§cNo shop found for '" + shopReference + "'";
             }
 
-            text2 = text;
+            sectionId = shopReference;
          } else {
-            String[] values = text.split("\\.", 2);
-            ShopSection section = this.plugin.getSection(values[0]);
+            String[] pathParts = shopReference.split("\\.", 2);
+            ShopSection section = this.plugin.getSection(pathParts[0]);
             if (section == null) {
-               return "§cNo shop found for '" + values[0] + "'";
+               return "§cNo shop found for '" + pathParts[0] + "'";
             }
 
-            ShopItem shopItem = section.getShopItem(values[0] + "." + values[1]);
+            ShopItem shopItem = section.getShopItem(pathParts[0] + "." + pathParts[1]);
             if (shopItem == null) {
-               return "§cNo item found in shop '" + values[0] + "' at index '" + values[1] + "'";
+               return "§cNo item found in shop '" + pathParts[0] + "' at index '" + pathParts[1] + "'";
             }
 
-            text2 = values[0];
-            text3 = values[1];
+            sectionId = pathParts[0];
+            itemIndex = pathParts[1];
          }
       }
 
       PlaceholderProvider.PlaceholderItemCache placeholderItemCache = this.getPlaceholderItemCache();
-      return placeholderItemCache == null ? "§cLoading cache..." : String.valueOf(placeholderItemCache.getTotalTransactions(mode, timeFrame, text2, text3));
+      return placeholderItemCache == null ? "§cLoading cache..." : String.valueOf(placeholderItemCache.getTotalTransactions(mode, timeFrame, sectionId, itemIndex));
    }
 
-   public String getTotalTransactions(Transaction.Mode mode, TransactionLog.TimeFrame timeFrame, String text, UUID uniqueId) {
-      String text2 = null;
-      String text3 = null;
-      if (!text.isEmpty()) {
-         if (!text.contains(".")) {
-            if (this.plugin.getSection(text) == null) {
-               return "§cNo shop found for '" + text + "'";
+   /**
+    * Returns a player's total transactions for {@code section.item}, or a
+    * loading/error message while the per-player cache is unavailable.
+    */
+   public String getTotalTransactions(Transaction.Mode mode, TransactionLog.TimeFrame timeFrame, String shopReference, UUID uniqueId) {
+      String sectionId = null;
+      String itemIndex = null;
+      if (!shopReference.isEmpty()) {
+         if (!shopReference.contains(".")) {
+            if (this.plugin.getSection(shopReference) == null) {
+               return "§cNo shop found for '" + shopReference + "'";
             }
 
-            text2 = text;
+            sectionId = shopReference;
          } else {
-            String[] values = text.split("\\.", 2);
-            ShopSection section = this.plugin.getSection(values[0]);
+            String[] pathParts = shopReference.split("\\.", 2);
+            ShopSection section = this.plugin.getSection(pathParts[0]);
             if (section == null) {
-               return "§cNo shop found for '" + values[0] + "'";
+               return "§cNo shop found for '" + pathParts[0] + "'";
             }
 
-            ShopItem shopItem = section.getShopItem(values[0] + "." + values[1]);
+            ShopItem shopItem = section.getShopItem(pathParts[0] + "." + pathParts[1]);
             if (shopItem == null) {
-               return "§cNo item found in shop '" + values[0] + "' at index '" + values[1] + "'";
+               return "§cNo item found in shop '" + pathParts[0] + "' at index '" + pathParts[1] + "'";
             }
 
-            text2 = values[0];
-            text3 = values[1];
+            sectionId = pathParts[0];
+            itemIndex = pathParts[1];
          }
       }
 
       PlaceholderProvider.PlaceholderPlayerItemCache placeholderPlayerItemCache = this.getPlaceholderPlayerItemCache();
-      return placeholderPlayerItemCache == null ? "§cLoading cache..." : String.valueOf(placeholderPlayerItemCache.getTotalTransactions(mode, timeFrame, uniqueId, text2, text3));
+      return placeholderPlayerItemCache == null ? "§cLoading cache..." : String.valueOf(placeholderPlayerItemCache.getTotalTransactions(mode, timeFrame, uniqueId, sectionId, itemIndex));
    }
 
+   /**
+    * Returns the highest discount the player qualifies for in the section, formatted
+    * as a string ({@code 0} when the section has no discounts).
+    */
    public String getDiscount(Player player, String sectionId) {
       if (this.plugin.getSection(sectionId) == null) {
          return "§cNo shop found for '" + sectionId + "'";
@@ -182,9 +204,9 @@ public class PlaceholderProvider {
 
          for (String key : this.plugin.getDiscounts(sectionId).keySet()) {
             if (PermissionsCache.hasPermission(player, "OnyxShop.discounts." + key)) {
-               double amount2 = this.plugin.getDiscounts(sectionId).get(key);
-               if (amount == 0.0 || amount < amount2) {
-                  amount = amount2;
+               double candidateDiscount = this.plugin.getDiscounts(sectionId).get(key);
+               if (amount == 0.0 || amount < candidateDiscount) {
+                  amount = candidateDiscount;
                }
             }
          }
@@ -193,6 +215,10 @@ public class PlaceholderProvider {
       }
    }
 
+   /**
+    * Returns the highest sell multiplier the player qualifies for in the section,
+    * formatted as a string ({@code 0} when the section has no multipliers).
+    */
    public String getMultiplier(Player player, String sectionId) {
       if (this.plugin.getSection(sectionId) == null) {
          return "§cNo shop found for '" + sectionId + "'";
@@ -203,9 +229,9 @@ public class PlaceholderProvider {
 
          for (String key : this.plugin.getMultipliers(sectionId).keySet()) {
             if (PermissionsCache.hasPermission(player, "OnyxShop.sell-multipliers." + key)) {
-               double amount2 = this.plugin.getMultipliers(sectionId).get(key);
-               if (amount == 0.0 || amount < amount2) {
-                  amount = amount2;
+               double candidateMultiplier = this.plugin.getMultipliers(sectionId).get(key);
+               if (amount == 0.0 || amount < candidateMultiplier) {
+                  amount = candidateMultiplier;
                }
             }
          }
@@ -214,27 +240,28 @@ public class PlaceholderProvider {
       }
    }
 
+   /** Returns the next rotation timestamp of a rotating shop, or an error message. */
    public String getShopRotation(String shopId) {
       ShopSection section = this.plugin.getSection(shopId);
       return section != null && section.getType() == ShopType.ROTATING ? ((RotatingShop)section).getNextRotation() : "§cNo rotating shop found for '" + shopId + "'";
    }
 
-   private String format(String text) {
-      if (text.contains("%translations-")) {
+   private String format(String message) {
+      if (message.contains("%translations-")) {
          try {
-            Lang lang = Lang.valueOf(text.split("%translations-")[1].split("%")[0].toUpperCase(Locale.ENGLISH).replace("-", "_"));
-            text = text.replace("%translations-" + lang.getKey() + "%", lang.get().getLegacy());
+            Lang lang = Lang.valueOf(message.split("%translations-")[1].split("%")[0].toUpperCase(Locale.ENGLISH).replace("-", "_"));
+            message = message.replace("%translations-" + lang.getKey() + "%", lang.get().getLegacy());
          } catch (IllegalArgumentException exception) {
          }
       }
 
-      return ChatUtil.formatColors(text);
+      return ChatUtil.formatColors(message);
    }
 
    private void enablePlaceholderStore() {
-      int value = ConfigManager.getConfig().getInt("placeholders.transaction-cache") * 20;
-      if (value < 200) {
-         value = 200;
+      int intervalTicks = ConfigManager.getConfig().getInt("placeholders.transaction-cache") * 20;
+      if (intervalTicks < 200) {
+         intervalTicks = 200;
       }
 
       this.plugin.runTaskAsyncTimer(() -> {
@@ -259,7 +286,7 @@ public class PlaceholderProvider {
          } else {
             this.getPlaceholderPlayerItemCache().reloadActive();
          }
-      }, 0L, value);
+      }, 0L, intervalTicks);
       this.placeholderCache = true;
    }
 
@@ -294,58 +321,58 @@ public class PlaceholderProvider {
    }
 
    private String getTopPlayer(TransactionLog.TimeFrame timeFrame, Transaction.Mode mode) {
-      HashMap<UUID, Integer> map = new HashMap<>();
+      HashMap<UUID, Integer> totalsByPlayer = new HashMap<>();
 
       for (TransactionLog.SimpleTransaction simpleTransaction : this.plugin.getTransactionLog().getTransactions(timeFrame, mode)) {
          UUID playerId = simpleTransaction.uuid;
          int amount = simpleTransaction.amount;
-         map.put(playerId, map.getOrDefault(playerId, 0) + amount);
+         totalsByPlayer.put(playerId, totalsByPlayer.getOrDefault(playerId, 0) + amount);
       }
 
-      if (map.isEmpty()) {
+      if (totalsByPlayer.isEmpty()) {
          return this.defaultMessage;
       } else {
-         UUID uniqueId = null;
-         int value = 0;
+         UUID topPlayerId = null;
+         int bestAmount = 0;
 
-         for (Entry entry : map.entrySet()) {
-            UUID uniqueId2 = (UUID)entry.getKey();
-            int value2 = (Integer)entry.getValue();
-            if (value2 > value) {
-               value = value2;
-               uniqueId = uniqueId2;
+         for (Entry playerEntry : totalsByPlayer.entrySet()) {
+            UUID playerId = (UUID)playerEntry.getKey();
+            int transactionCount = (Integer)playerEntry.getValue();
+            if (transactionCount > bestAmount) {
+               bestAmount = transactionCount;
+               topPlayerId = playerId;
             }
          }
 
-         return this.getPlayerName(uniqueId);
+         return this.getPlayerName(topPlayerId);
       }
    }
 
    private String getTopItem(TransactionLog.TimeFrame timeFrame, Transaction.Mode mode) {
-      HashMap<String, Integer> map = new HashMap<>();
+      HashMap<String, Integer> totalsByItem = new HashMap<>();
 
       for (TransactionLog.SimpleTransaction simpleTransaction : this.plugin.getTransactionLog().getTransactions(timeFrame, mode)) {
          String itemId = simpleTransaction.itemPath;
          int amount = simpleTransaction.amount;
-         map.put(itemId, map.getOrDefault(itemId, 0) + amount);
+         totalsByItem.put(itemId, totalsByItem.getOrDefault(itemId, 0) + amount);
       }
 
-      if (map.isEmpty()) {
+      if (totalsByItem.isEmpty()) {
          return this.defaultMessage;
       } else {
-         String text = null;
-         int value = 0;
+         String topItemPath = null;
+         int bestAmount = 0;
 
-         for (Entry entry : map.entrySet()) {
-            String text2 = (String)entry.getKey();
-            int value2 = (Integer)entry.getValue();
-            if (value2 > value) {
-               value = value2;
-               text = text2;
+         for (Entry itemEntry : totalsByItem.entrySet()) {
+            String itemPath = (String)itemEntry.getKey();
+            int transactionCount = (Integer)itemEntry.getValue();
+            if (transactionCount > bestAmount) {
+               bestAmount = transactionCount;
+               topItemPath = itemPath;
             }
          }
 
-         return this.getItemName(text);
+         return this.getItemName(topItemPath);
       }
    }
 
@@ -363,6 +390,7 @@ public class PlaceholderProvider {
       }
    }
 
+   /** Tracks which expensive placeholder caches have been populated. */
    private final class ActivePlaceholders {
       boolean top_player_bought_items_current_month = false;
       boolean top_player_bought_items_current_week = false;
@@ -381,27 +409,28 @@ public class PlaceholderProvider {
       }
    }
 
+   /** Cache key for a section/item statistics query. */
    private static final class Item {
       final Transaction.Mode mode;
       final TransactionLog.TimeFrame timeFrame;
       final String section;
       final String index;
 
-      public Item(Transaction.Mode mode, TransactionLog.TimeFrame timeFrame, String itemId, String text) {
+      public Item(Transaction.Mode mode, TransactionLog.TimeFrame timeFrame, String sectionId, String itemIndex) {
          this.mode = mode;
          this.timeFrame = timeFrame;
-         this.section = itemId;
-         this.index = text;
+         this.section = sectionId;
+         this.index = itemIndex;
       }
 
       @Override
-      public boolean equals(Object value) {
-         if (this == value) {
+      public boolean equals(Object other) {
+         if (this == other) {
             return true;
-         } else if (!(value instanceof PlaceholderProvider.Item)) {
+         } else if (!(other instanceof PlaceholderProvider.Item)) {
             return false;
          } else {
-            PlaceholderProvider.Item item = (PlaceholderProvider.Item)value;
+            PlaceholderProvider.Item item = (PlaceholderProvider.Item)other;
             return this.mode == item.mode && this.timeFrame == item.timeFrame && this.section == null
                ? item.section == null
                : this.section.equals(item.section) && Objects.equals(this.index, item.index);
@@ -414,6 +443,7 @@ public class PlaceholderProvider {
       }
    }
 
+   /** Caches top-player and top-item statistics per timeframe and mode. */
    public final class PlaceholderCache {
       private final PlaceholderProvider.ActivePlaceholders activePlaceholders = PlaceholderProvider.this.new ActivePlaceholders();
       private ArrayList<TransactionLog.TopPlayer> top_player_bought_items_current_month;
@@ -664,6 +694,7 @@ public class PlaceholderProvider {
       }
    }
 
+   /** Thread-safe cache of transaction totals keyed by section/item. */
    public final class PlaceholderItemCache {
       private final Map<PlaceholderProvider.Item, Integer> CACHE = new ConcurrentHashMap<>();
 
@@ -673,21 +704,22 @@ public class PlaceholderProvider {
       private void reloadActive() {
          this.CACHE
             .replaceAll(
-               (key, value) -> PlaceholderProvider.this.plugin
+               (key, ignoredValue) -> PlaceholderProvider.this.plugin
                   .getTransactionLog()
                   .getItemTransactions(key.mode, key.timeFrame, key.section, key.index, null)
             );
       }
 
-      public int getTotalTransactions(Transaction.Mode mode, TransactionLog.TimeFrame timeFrame, String text, String text2) {
+      public int getTotalTransactions(Transaction.Mode mode, TransactionLog.TimeFrame timeFrame, String sectionId, String itemIndex) {
          return this.CACHE
             .computeIfAbsent(
-               new PlaceholderProvider.Item(mode, timeFrame, text, text2),
+               new PlaceholderProvider.Item(mode, timeFrame, sectionId, itemIndex),
                key -> PlaceholderProvider.this.plugin.getTransactionLog().getItemTransactions(key.mode, key.timeFrame, key.section, key.index, null)
             );
       }
    }
 
+   /** Thread-safe cache of transaction totals scoped to a player and section/item. */
    public final class PlaceholderPlayerItemCache {
       private final Map<PlaceholderProvider.PlayerItem, Integer> CACHE = new ConcurrentHashMap<>();
 
@@ -697,16 +729,16 @@ public class PlaceholderProvider {
       private void reloadActive() {
          this.CACHE
             .replaceAll(
-               (key, value) -> PlaceholderProvider.this.plugin
+               (key, ignoredValue) -> PlaceholderProvider.this.plugin
                   .getTransactionLog()
                   .getItemTransactions(key.mode, key.timeFrame, key.section, key.index, key.playerUUID)
             );
       }
 
-      public int getTotalTransactions(Transaction.Mode mode, TransactionLog.TimeFrame timeFrame, UUID uniqueId, String text, String text2) {
+      public int getTotalTransactions(Transaction.Mode mode, TransactionLog.TimeFrame timeFrame, UUID uniqueId, String sectionId, String itemIndex) {
          return this.CACHE
             .computeIfAbsent(
-               new PlaceholderProvider.PlayerItem(mode, timeFrame, uniqueId, text, text2),
+               new PlaceholderProvider.PlayerItem(mode, timeFrame, uniqueId, sectionId, itemIndex),
                key -> PlaceholderProvider.this.plugin
                   .getTransactionLog()
                   .getItemTransactions(key.mode, key.timeFrame, key.section, key.index, key.playerUUID)
@@ -714,6 +746,7 @@ public class PlaceholderProvider {
       }
    }
 
+   /** Cache key for a per-player section/item statistics query. */
    private static final class PlayerItem {
       final Transaction.Mode mode;
       final TransactionLog.TimeFrame timeFrame;
@@ -721,22 +754,22 @@ public class PlaceholderProvider {
       final String section;
       final String index;
 
-      public PlayerItem(Transaction.Mode mode, TransactionLog.TimeFrame timeFrame, UUID playerId, String itemId, String text) {
+      public PlayerItem(Transaction.Mode mode, TransactionLog.TimeFrame timeFrame, UUID playerId, String sectionId, String itemIndex) {
          this.mode = mode;
          this.timeFrame = timeFrame;
          this.playerUUID = playerId;
-         this.section = itemId;
-         this.index = text;
+         this.section = sectionId;
+         this.index = itemIndex;
       }
 
       @Override
-      public boolean equals(Object value) {
-         if (this == value) {
+      public boolean equals(Object other) {
+         if (this == other) {
             return true;
-         } else if (!(value instanceof PlaceholderProvider.PlayerItem)) {
+         } else if (!(other instanceof PlaceholderProvider.PlayerItem)) {
             return false;
          } else {
-            PlaceholderProvider.PlayerItem playerItem = (PlaceholderProvider.PlayerItem)value;
+            PlaceholderProvider.PlayerItem playerItem = (PlaceholderProvider.PlayerItem)other;
             return this.mode == playerItem.mode && this.timeFrame == playerItem.timeFrame && this.playerUUID == playerItem.playerUUID && this.section == null
                ? playerItem.section == null
                : this.section.equals(playerItem.section) && Objects.equals(this.index, playerItem.index);

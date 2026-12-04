@@ -20,6 +20,15 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.Plugin;
 
+/**
+ * A virtual anvil GUI built through the version handler's NMS bridge. The player
+ * types into the first slot; clicking the output slot invokes the completion
+ * callback with the current text.
+ *
+ * <p>One instance owns one listener and one open container; closing unregisters
+ * the listener. All work happens on the server/region thread. Use
+ * {@link Builder} to supply the title, initial item, and callbacks.</p>
+ */
 public class AnvilGUI {
    public static VersionHandler.AnvilGUI WRAPPER;
    private final Plugin plugin;
@@ -35,37 +44,37 @@ public class AnvilGUI {
    private boolean open;
 
    @Deprecated
-   public AnvilGUI(Plugin plugin, Player player, String playerName, String text, BiFunction<Player, String, String> task) {
-      this(plugin, player, playerName, text, null, false, null, (element, arg2) -> {
-         String text2 = (String)task.apply(element, arg2);
-         return text2 != null ? AnvilGUI.Response.text(text2) : AnvilGUI.Response.close();
+   public AnvilGUI(Plugin plugin, Player player, String title, String itemName, BiFunction<Player, String, String> completeHandler) {
+      this(plugin, player, title, itemName, null, false, null, (targetPlayer, inputText) -> {
+         String responseText = (String)completeHandler.apply(targetPlayer, inputText);
+         return responseText != null ? AnvilGUI.Response.text(responseText) : AnvilGUI.Response.close();
       });
    }
 
    private AnvilGUI(
       Plugin plugin,
       Player player,
-      String text,
-      String text2,
-      ItemStack itemStack,
-      boolean flag,
-      Consumer<Player> task,
-      BiFunction<Player, String, AnvilGUI.Response> task2
+      String title,
+      String itemName,
+      ItemStack item,
+      boolean preventClose,
+      Consumer<Player> closeListener,
+      BiFunction<Player, String, AnvilGUI.Response> completeFunction
    ) {
       this.plugin = plugin;
       this.player = player;
-      this.inventoryTitle = text;
-      this.insert = itemStack;
-      this.preventClose = flag;
-      this.closeListener = task;
-      this.completeFunction = task2;
-      if (text2 != null) {
-         if (itemStack == null) {
+      this.inventoryTitle = title;
+      this.insert = item;
+      this.preventClose = preventClose;
+      this.closeListener = closeListener;
+      this.completeFunction = completeFunction;
+      if (itemName != null) {
+         if (item == null) {
             this.insert = new ItemStack(Material.PAPER);
          }
 
          ItemMeta itemMeta = this.insert.getItemMeta();
-         itemMeta.setDisplayName(text2);
+         itemMeta.setDisplayName(itemName);
          this.insert.setItemMeta(itemMeta);
       }
 
@@ -104,6 +113,7 @@ public class AnvilGUI {
       return this.inventory;
    }
 
+   /** Fluent builder for an anvil GUI with title, seed item and callbacks. */
    public static class Builder {
       private Consumer<Player> closeListener;
       private boolean preventClose = false;
@@ -124,25 +134,25 @@ public class AnvilGUI {
          return this;
       }
 
-      public AnvilGUI.Builder onClose(Consumer<Player> task) {
-         Validate.notNull(task, "closeListener cannot be null");
-         this.closeListener = task;
+      public AnvilGUI.Builder onClose(Consumer<Player> closeListener) {
+         Validate.notNull(closeListener, "closeListener cannot be null");
+         this.closeListener = closeListener;
          return this;
       }
 
-      public AnvilGUI.Builder onLeftInputClick(Consumer<Player> task) {
-         this.inputLeftClickListener = task;
+      public AnvilGUI.Builder onLeftInputClick(Consumer<Player> inputLeftClickListener) {
+         this.inputLeftClickListener = inputLeftClickListener;
          return this;
       }
 
-      public AnvilGUI.Builder onRightInputClick(Consumer<Player> task) {
-         this.inputRightClickListener = task;
+      public AnvilGUI.Builder onRightInputClick(Consumer<Player> inputRightClickListener) {
+         this.inputRightClickListener = inputRightClickListener;
          return this;
       }
 
-      public AnvilGUI.Builder onComplete(BiFunction<Player, String, AnvilGUI.Response> task) {
-         Validate.notNull(task, "Complete function cannot be null");
-         this.completeFunction = task;
+      public AnvilGUI.Builder onComplete(BiFunction<Player, String, AnvilGUI.Response> completeFunction) {
+         Validate.notNull(completeFunction, "Complete function cannot be null");
+         this.completeFunction = completeFunction;
          return this;
       }
 
@@ -152,9 +162,9 @@ public class AnvilGUI {
          return this;
       }
 
-      public AnvilGUI.Builder text(String text) {
-         Validate.notNull(text, "Text cannot be null");
-         this.itemText = text;
+      public AnvilGUI.Builder text(String itemText) {
+         Validate.notNull(itemText, "Text cannot be null");
+         this.itemText = itemText;
          return this;
       }
 
@@ -165,18 +175,18 @@ public class AnvilGUI {
       }
 
       @Deprecated
-      public AnvilGUI.Builder item(ItemStack itemStack) {
-         return this.itemLeft(itemStack);
+      public AnvilGUI.Builder item(ItemStack item) {
+         return this.itemLeft(item);
       }
 
-      public AnvilGUI.Builder itemLeft(ItemStack itemStack) {
-         Validate.notNull(itemStack, "item cannot be null");
-         this.itemLeft = itemStack;
+      public AnvilGUI.Builder itemLeft(ItemStack item) {
+         Validate.notNull(item, "item cannot be null");
+         this.itemLeft = item;
          return this;
       }
 
-      public AnvilGUI.Builder itemRight(ItemStack itemStack) {
-         this.itemRight = itemStack;
+      public AnvilGUI.Builder itemRight(ItemStack item) {
+         this.itemRight = item;
          return this;
       }
 
@@ -188,6 +198,7 @@ public class AnvilGUI {
       }
    }
 
+   /** Listener that keeps the virtual anvil's slots read-only except for input. */
    private class ListenUp implements Listener {
       private ListenUp() {
       }
@@ -256,11 +267,12 @@ public class AnvilGUI {
       }
    }
 
+   /** Completion result: a replacement text, or a close request when text is null. */
    public static class Response {
       private final String text;
 
-      private Response(String text) {
-         this.text = text;
+      private Response(String message) {
+         this.text = message;
       }
 
       public String getText() {
@@ -271,11 +283,12 @@ public class AnvilGUI {
          return new AnvilGUI.Response(null);
       }
 
-      public static AnvilGUI.Response text(String text) {
-         return new AnvilGUI.Response(text);
+      public static AnvilGUI.Response text(String message) {
+         return new AnvilGUI.Response(message);
       }
    }
 
+   /** Slot constants for the virtual anvil inventory. */
    public static class Slot {
       private static final int[] values = new int[]{0, 1, 2};
       public static final int INPUT_LEFT = 0;

@@ -23,6 +23,16 @@ import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.inventory.meta.SuspiciousStewMeta;
 import org.json.simple.JSONObject;
 
+/**
+ * Parses shop item definition strings into a key/value map, builds the matching
+ * {@link ItemStack}, and serializes an existing stack back into such a map. The
+ * data portion is delegated to the active version module through
+ * {@link VersionHandler}, so legacy NBT and modern components both survive a
+ * config round trip.
+ *
+ * <p>All state lives in the arguments; the class is stateless and its methods
+ * must run on the server thread because they touch item stacks.</p>
+ */
 public class ItemFormatter {
    private static final List<String> allKeys = Arrays.asList(
       "material",
@@ -47,86 +57,97 @@ public class ItemFormatter {
    public ItemFormatter() {
    }
 
-   public static Map<String, String> serialize(String text) {
-      return getData(text);
+   public static Map<String, String> serialize(String itemDefinition) {
+      return getData(itemDefinition);
    }
 
-   private static Map<String, String> getData(String text) {
+   private static Map<String, String> getData(String itemDefinition) {
       HashMap map = new HashMap();
 
-      for (String text2 : allKeys) {
-         int index = text.indexOf(text2 + ":");
-         if (index != -1 && (index == 0 || text.charAt(index - 1) == ' ')) {
-            map.put(text2, getValue(text, text2));
+      for (String key : allKeys) {
+         int keyIndex = itemDefinition.indexOf(key + ":");
+         if (keyIndex != -1 && (keyIndex == 0 || itemDefinition.charAt(keyIndex - 1) == ' ')) {
+            map.put(key, getValue(itemDefinition, key));
          }
       }
 
       return map;
    }
 
-   private static String getValue(String text, String text2) {
-      String text3 = text.split(text2 + ":", 2)[1];
-      char[] values = text3.toCharArray();
+   /**
+    * Reads the value of {@code key} from a definition string. Because values may
+    * themselves contain colons, the scan only stops at a space that is followed
+    * by another known key.
+    */
+   private static String getValue(String itemDefinition, String key) {
+      String valueText = itemDefinition.split(key + ":", 2)[1];
+      char[] chars = valueText.toCharArray();
 
-      for (int index = 0; index < values.length; index++) {
-         if (values[index] == ':') {
-            String text4 = text3.substring(0, index);
-            if (!allKeys.stream().noneMatch(element -> text4.endsWith(' ' + element))) {
-               char[] values2 = text4.toCharArray();
+      for (int charIndex = 0; charIndex < chars.length; charIndex++) {
+         if (chars[charIndex] == ':') {
+            String prefix = valueText.substring(0, charIndex);
+            if (!allKeys.stream().noneMatch(keyName -> prefix.endsWith(' ' + keyName))) {
+               char[] prefixChars = prefix.toCharArray();
 
-               for (int index2 = values2.length; index2 > 0; index2--) {
-                  if (values2[index2 - 1] == ' ') {
-                     return text4.substring(0, index2 - 1);
+               for (int prefixIndex = prefixChars.length; prefixIndex > 0; prefixIndex--) {
+                  if (prefixChars[prefixIndex - 1] == ' ') {
+                     return prefix.substring(0, prefixIndex - 1);
                   }
                }
             }
          }
       }
 
-      return text3;
+      return valueText;
    }
 
-   public static ItemStack build(Map<String, String> itemIds, String text, int value) throws ItemLoadException {
+   /**
+    * Builds an item stack from a parsed definition map.
+    *
+    * @param itemDefinition original definition string, used in error messages
+    * @param index position used by {@link NBTUtils} when persisting converted data
+    */
+   public static ItemStack build(Map<String, String> itemIds, String itemDefinition, int index) throws ItemLoadException {
       ItemStack itemStack = CreateItemMethodes.createItemMaterialFromString(null, (String)itemIds.get("material"));
-      boolean flag = false;
+      boolean modified = false;
       ItemBuilder itemBuilder = new ItemBuilder(itemStack);
       if (itemIds.containsKey("amount")) {
-         flag = true;
+         modified = true;
          if (true) {
             itemBuilder.setAmount(Integer.parseInt((String)itemIds.get("amount")));
          }
       }
 
       if (itemIds.containsKey("name")) {
-         flag = true;
+         modified = true;
          if (true) {
             itemBuilder.setDisplayName(SendMessage.fromConfig((String)itemIds.get("name")));
          }
       }
 
       if (itemIds.containsKey("lore")) {
-         flag = true;
+         modified = true;
          if (true) {
             itemBuilder.setCLore(Arrays.stream(((String)itemIds.get("lore")).split("\\\\n")).map(SendMessage::fromConfig).collect(Collectors.toList()));
          }
       }
 
       if (itemIds.containsKey("skullowner")) {
-         flag = true;
+         modified = true;
          if (true) {
             itemBuilder.setOwner((String)itemIds.get("skullowner"));
          }
       }
 
       if (itemIds.containsKey("skull-texture")) {
-         flag = true;
+         modified = true;
          if (true) {
             itemBuilder.setTexture((String)itemIds.get("skull-texture"));
          }
       }
 
       if (itemIds.containsKey("item-flags")) {
-         flag = true;
+         modified = true;
          if (true) {
             itemBuilder.withItemFlags(Arrays.asList(((String)itemIds.get("item-flags")).split(",")));
          }
@@ -134,7 +155,7 @@ public class ItemFormatter {
 
       try {
          if (itemIds.containsKey("CustomModelData")) {
-            flag = true;
+            modified = true;
             if (true) {
                itemBuilder.withCustomModelData(Integer.parseInt((String)itemIds.get("CustomModelData")));
             }
@@ -142,7 +163,7 @@ public class ItemFormatter {
       } catch (NumberFormatException exception) {
       }
 
-      if (flag) {
+      if (modified) {
          itemStack = itemBuilder.build();
       }
 
@@ -156,12 +177,12 @@ public class ItemFormatter {
 
       if (itemIds.containsKey("potiontypes")) {
          itemStack = CreateItemMethodes.setPotionTypes(
-            itemStack, Arrays.asList(((String)itemIds.get("potiontypes")).split(",")), null, text, itemStack.getType().equals(XMaterial.SPLASH_POTION.parseMaterial())
+            itemStack, Arrays.asList(((String)itemIds.get("potiontypes")).split(",")), null, itemDefinition, itemStack.getType().equals(XMaterial.SPLASH_POTION.parseMaterial())
          );
       }
 
       if (itemIds.containsKey("enchantments")) {
-         itemStack = CreateItemMethodes.setEnchantments(itemStack, Arrays.asList(((String)itemIds.get("enchantments")).split(",")), null, text, null);
+         itemStack = CreateItemMethodes.setEnchantments(itemStack, Arrays.asList(((String)itemIds.get("enchantments")).split(",")), null, itemDefinition, null);
       }
 
       if (itemIds.containsKey("item-flags")) {
@@ -169,7 +190,7 @@ public class ItemFormatter {
       }
 
       try {
-         String nbt = NBTUtils.getNBT(new ItemStack(itemStack), itemIds, text, value, true);
+         String nbt = NBTUtils.getNBT(new ItemStack(itemStack), itemIds, itemDefinition, index, true);
          if (nbt != null) {
             itemStack = CreateItemMethodes.setNBTData(itemStack, nbt, false);
          }
@@ -194,18 +215,25 @@ public class ItemFormatter {
       }
    }
 
-   public static String deserialize(ItemStack itemStack, boolean flag) {
+   /**
+    * Serializes an item stack into a definition map.
+    *
+    * @param keepRawData when true the provider-name lookup and cosmetic metadata
+    *     extraction are skipped and the full raw NBT is retained (the command
+    *     {@code -unsafe} path); when false a clean, shared definition is produced
+    */
+   public static String deserialize(ItemStack itemStack, boolean keepRawData) {
       HashMap<String, String> map = new HashMap<>();
-      if (!flag) {
-         String item = plugin.getItemManager().getItem(itemStack);
-         if (item != null) {
-            map.put("material", item);
+      if (!keepRawData) {
+         String providerId = plugin.getItemManager().getItem(itemStack);
+         if (providerId != null) {
+            map.put("material", providerId);
             return map.entrySet().stream().map(entry -> (String)entry.getKey() + ":" + (String)entry.getValue()).collect(Collectors.joining(" "));
          }
       }
 
       map.put("material", itemStack.getType().name());
-      if (itemStack.hasItemMeta() && !flag) {
+      if (itemStack.hasItemMeta() && !keepRawData) {
          ItemMeta itemMeta = itemStack.getItemMeta();
          if (itemMeta.hasDisplayName()) {
             map.put("name", itemMeta.getDisplayName());
@@ -214,12 +242,12 @@ public class ItemFormatter {
          if (itemMeta.hasLore()) {
             StringBuilder builder = new StringBuilder();
 
-            for (int size = 0; size < itemMeta.getLore().size(); size++) {
-               if (size != 0) {
+            for (int lineIndex = 0; lineIndex < itemMeta.getLore().size(); lineIndex++) {
+               if (lineIndex != 0) {
                   builder.append("\\n");
                }
 
-               builder.append((String)itemMeta.getLore().get(size));
+               builder.append((String)itemMeta.getLore().get(lineIndex));
             }
 
             map.put("lore", builder.toString());
@@ -244,7 +272,7 @@ public class ItemFormatter {
          if (plugin.version >= 114 && itemMeta instanceof SuspiciousStewMeta) {
             List<org.bukkit.potion.PotionEffect> customEffects = ((SuspiciousStewMeta)itemMeta).getCustomEffects();
             if (!customEffects.isEmpty()) {
-               map.put("stew-effect", customEffects.stream().map(element -> element.getType().getName()).collect(Collectors.joining(",")));
+               map.put("stew-effect", customEffects.stream().map(effect -> effect.getType().getName()).collect(Collectors.joining(",")));
             }
          }
 
@@ -274,14 +302,14 @@ public class ItemFormatter {
       }
 
       try {
-         String nbtDataAsString = plugin.versionHandler.getNBTDataAsString(itemStack, flag);
-         if (nbtDataAsString != null) {
-            String text = !flag ? getValidKeys(nbtDataAsString) : nbtDataAsString;
-            if (text == null) {
+         String rawNbt = plugin.versionHandler.getNBTDataAsString(itemStack, keepRawData);
+         if (rawNbt != null) {
+            String nbtText = !keepRawData ? getValidKeys(rawNbt) : rawNbt;
+            if (nbtText == null) {
                throw new NullPointerException();
             }
 
-            map.put(ServerInfo.supportsComponents() ? "components" : "NBTData", text);
+            map.put(ServerInfo.supportsComponents() ? "components" : "NBTData", nbtText);
          }
       } catch (Exception exception) {
          SendMessage.warnMessage("Failed to parse nbt from item, skipping...");
@@ -291,58 +319,62 @@ public class ItemFormatter {
       return map.entrySet().stream().map(entry -> (String)entry.getKey() + ":" + (String)entry.getValue()).collect(Collectors.joining(" "));
    }
 
-   private static String getValidKeys(String text) throws ParseException {
+   /**
+    * Drops keys that are already represented as dedicated definition options
+    * (name, lore, potion, effects, ...), keeping unknown NBT/component data.
+    */
+   private static String getValidKeys(String nbtText) throws ParseException {
       try {
-         Object value = parseTag(text);
+         Object tag = parseTag(nbtText);
 
-         for (String text2 : getKeys(value)) {
-            if (text2.equalsIgnoreCase("display")
-               || text2.equalsIgnoreCase("Potion")
-               || text2.equalsIgnoreCase("SkullOwner")
-               || text2.equalsIgnoreCase("Effects")
-               || allKeys.contains(text2)) {
-               remove(value, text2);
+         for (String key : getKeys(tag)) {
+            if (key.equalsIgnoreCase("display")
+               || key.equalsIgnoreCase("Potion")
+               || key.equalsIgnoreCase("SkullOwner")
+               || key.equalsIgnoreCase("Effects")
+               || allKeys.contains(key)) {
+               remove(tag, key);
             }
          }
 
-         return value.toString();
+         return tag.toString();
       } catch (Exception exception) {
-         JSONObject jsonObject = JsonUtil.parseJson(text);
-         ArrayList values = new ArrayList();
+         JSONObject jsonObject = JsonUtil.parseJson(nbtText);
+         ArrayList keysToRemove = new ArrayList();
 
-         for (Object value : jsonObject.keySet()) {
-            if (((String)value).equalsIgnoreCase("display")
-               || ((String)value).equalsIgnoreCase("Potion")
-               || ((String)value).equalsIgnoreCase("SkullOwner")
-               || ((String)value).equalsIgnoreCase("Effects")
-               || allKeys.contains(value)) {
-               values.add((String)value);
+         for (Object key : jsonObject.keySet()) {
+            if (((String)key).equalsIgnoreCase("display")
+               || ((String)key).equalsIgnoreCase("Potion")
+               || ((String)key).equalsIgnoreCase("SkullOwner")
+               || ((String)key).equalsIgnoreCase("Effects")
+               || allKeys.contains(key)) {
+               keysToRemove.add((String)key);
             }
          }
 
-         values.forEach(jsonObject::remove);
+         keysToRemove.forEach(jsonObject::remove);
          return jsonObject.toString();
       }
    }
 
-   private static Object parseTag(String text) throws ClassNotFoundException, NoSuchMethodException, IllegalAccessException, InvocationTargetException {
-      Class type = Class.forName(
+   private static Object parseTag(String nbtText) throws ClassNotFoundException, NoSuchMethodException, IllegalAccessException, InvocationTargetException {
+      Class parserClass = Class.forName(
          plugin.version > 116 ? "net.minecraft.nbt.MojangsonParser" : "net.minecraft.server." + ServerInfo.getVersion().name() + ".MojangsonParser"
       );
-      Method method = type.getDeclaredMethod(plugin.version > 117 ? "a" : "parse", String.class);
+      Method method = parserClass.getDeclaredMethod(plugin.version > 117 ? "a" : "parse", String.class);
       method.setAccessible(true);
-      return method.invoke(type, text);
+      return method.invoke(parserClass, nbtText);
    }
 
-   private static Set<String> getKeys(Object value) throws NoSuchFieldException , IllegalAccessException{
-      Field field = value.getClass().getDeclaredField(plugin.version > 116 ? "x" : "map");
+   private static Set<String> getKeys(Object nbtTag) throws NoSuchFieldException , IllegalAccessException{
+      Field field = nbtTag.getClass().getDeclaredField(plugin.version > 116 ? "x" : "map");
       field.setAccessible(true);
-      return ((Map)field.get(value)).keySet();
+      return ((Map)field.get(nbtTag)).keySet();
    }
 
-   private static void remove(Object value, String text) throws NoSuchMethodException , IllegalAccessException, InvocationTargetException{
-      Method method = value.getClass().getDeclaredMethod(plugin.version > 117 ? "r" : "remove", String.class);
+   private static void remove(Object nbtTag, String key) throws NoSuchMethodException , IllegalAccessException, InvocationTargetException{
+      Method method = nbtTag.getClass().getDeclaredMethod(plugin.version > 117 ? "r" : "remove", String.class);
       method.setAccessible(true);
-      method.invoke(value, text);
+      method.invoke(nbtTag, key);
    }
 }

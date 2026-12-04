@@ -15,6 +15,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
+/**
+* Search results GUI for shop items. Results are resolved asynchronously and then rendered
+* into pages with the search navbar, mirroring the regular shop page layout.
+*/
 public class ShopSearch extends ShopInventory {
    private Player player;
    private Inventory inv;
@@ -71,22 +75,22 @@ public class ShopSearch extends ShopInventory {
          );
    }
 
-   public void open(int value) {
+   public void open(int page) {
       if (OnyxShop.getInstance().shopSearch) {
          if (!this.inv.isEmpty()) {
             this.inv.clear();
          }
 
-         this.page = value;
-         int size2 = this.getContentSize();
-         int value2 = value * size2 - size2;
+         this.page = page;
+         int contentSize = this.getContentSize();
+         int startIndex = page * contentSize - contentSize;
 
-         for (int index = 0; index < Math.min(this.results.size() - value2, size2); index++) {
-            ShopItem shopItem = this.results.get(value2 + index);
+         for (int index = 0; index < Math.min(this.results.size() - startIndex, contentSize); index++) {
+            ShopItem shopItem = this.results.get(startIndex + index);
             this.inv.setItem(index, OnyxShop.getInstance().getSection(shopItem.section).updateItem(this.player, shopItem));
          }
 
-         OnyxShop.getInstance().navBar.addSearchNavBar(this.inv, this.player, this.currentQuery.cycle(), value, this.pages);
+         OnyxShop.getInstance().navBar.addSearchNavBar(this.inv, this.player, this.currentQuery.cycle(), page, this.pages);
          this.open(this.player, UserManager.getUser(this.player));
       }
    }
@@ -116,8 +120,8 @@ public class ShopSearch extends ShopInventory {
    }
 
    public ShopItem getShopItemForSlot(int slot) {
-      int size2 = this.getContentSize();
-      int offset = this.page * size2 - size2;
+      int contentSize = this.getContentSize();
+      int offset = this.page * contentSize - contentSize;
       return this.results.get(offset + slot);
    }
 
@@ -129,17 +133,17 @@ public class ShopSearch extends ShopInventory {
    private void getResults(Consumer<LinkedList<ShopItem>> task, ShopSearch.QueryMethod queryMethod, String shopId) {
       if (OnyxShop.getInstance().shopSearch) {
          OnyxShop.getInstance().runTaskAsync(() -> {
-            LinkedList values = null;
+            LinkedList results = null;
             QueryBuilder queryBuilder = OnyxShop.getInstance().getQueryBuilder();
             switch (queryMethod) {
                case BY_NAME:
-                  values = queryBuilder.queryByName(shopId);
+                  results = queryBuilder.queryByName(shopId);
                   break;
                case BY_TYPE:
-                  values = queryBuilder.queryByType(shopId);
+                  results = queryBuilder.queryByType(shopId);
             }
 
-            task.accept(values);
+            task.accept(results);
          });
       }
    }
@@ -149,6 +153,9 @@ public class ShopSearch extends ShopInventory {
       return this.inv;
    }
 
+   /**
+   * Supported search strategies; each knows how to move to the next one.
+   */
    public static enum QueryMethod {
       BY_NAME,
       BY_TYPE;

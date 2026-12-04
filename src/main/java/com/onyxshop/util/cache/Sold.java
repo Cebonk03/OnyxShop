@@ -6,6 +6,11 @@ import java.util.Map;
 import java.util.Set;
 import com.onyxshop.util.EcoType;
 
+/**
+ * Accumulated player sales during one shop session: total item count, the price
+ * per currency, and the shop slot indexes involved. Mutable builder-style
+ * aggregate; callers reuse one instance per session.
+ */
 public class Sold {
    private Integer amount = 0;
    private final Map<EcoType, Double> prices = new HashMap<>();
@@ -30,15 +35,15 @@ public class Sold {
       this.indexes.add(index);
    }
 
-   public Sold addValues(int value, Map<EcoType, Double> map) {
-      this.amount = this.amount + value;
-      map.forEach((key, value2) -> this.prices.merge(key, value2, Double::sum));
+   public Sold addValues(int amountToAdd, Map<EcoType, Double> pricesToAdd) {
+      this.amount = this.amount + amountToAdd;
+      pricesToAdd.forEach((ecoType, price) -> this.prices.merge(ecoType, price, Double::sum));
       return this;
    }
 
    public Sold addValue(Sold sold) {
       this.amount = this.amount + sold.getAmount();
-      sold.getPrices().forEach((key, value) -> this.prices.merge(key, value, Double::sum));
+      sold.getPrices().forEach((ecoType, price) -> this.prices.merge(ecoType, price, Double::sum));
       return this;
    }
 
@@ -48,7 +53,7 @@ public class Sold {
    }
 
    public Sold addPrice(Map<EcoType, Double> prices) {
-      prices.forEach((key, value) -> this.prices.put(key, this.prices.getOrDefault(key, 0.0) + value));
+      prices.forEach((ecoType, price) -> this.prices.put(ecoType, this.prices.getOrDefault(ecoType, 0.0) + price));
       return this;
    }
 }

@@ -9,20 +9,23 @@ import com.onyxshop.providers.requirements.ItemRequirement;
 import com.onyxshop.util.exceptions.ItemRequirementLoadException;
 import org.bukkit.entity.Player;
 
+/**
+ * Requires the player to have completed a specific quest from the active quest plugin.
+ */
 public class QuestRequirement implements ItemRequirement {
    private final String questID;
    private final QuestProvider questProvider;
    private final String customMSG;
    private final RequirementManager.RequirementLore lore;
 
-   public QuestRequirement(QuestProvider questProvider, String itemId, List<String> values, String text) throws ItemRequirementLoadException {
-      this.questID = itemId;
+   public QuestRequirement(QuestProvider questProvider, String questId, List<String> loreLines, String customMessage) throws ItemRequirementLoadException {
+      this.questID = questId;
       this.questProvider = questProvider;
-      this.lore = RequirementManager.getLore(values, Lang.QUEST_REQUIREMENT_LORE.get().toString());
-      this.customMSG = text;
+      this.lore = RequirementManager.getLore(loreLines, Lang.QUEST_REQUIREMENT_LORE.get().toString());
+      this.customMSG = customMessage;
       if (this.questProvider.isReady()) {
-         if (!this.questProvider.isLoaded(itemId)) {
-            throw new ItemRequirementLoadException("Quest using ID '" + itemId + "' isn't found");
+         if (!this.questProvider.isLoaded(questId)) {
+            throw new ItemRequirementLoadException("Quest using ID '" + questId + "' isn't found");
          }
 
          this.onLoad();
@@ -43,17 +46,17 @@ public class QuestRequirement implements ItemRequirement {
    }
 
    @Override
-   public String[] getLore(Player player, boolean flag, boolean flag2) {
+   public String[] getLore(Player player, boolean useFastLore, boolean forcePlainLore) {
       return this.lore.isReplaced()
-         ? this.lore.get(player, flag, flag2)
-         : this.lore.get(player, flag, flag2, "%questName%", this.questProvider.getQuestName(this.questID));
+         ? this.lore.get(player, useFastLore, forcePlainLore)
+         : this.lore.get(player, useFastLore, forcePlainLore, "%questName%", this.questProvider.getQuestName(this.questID));
    }
 
    @Override
    public void sendNotMetMessage(Player player) {
-      Translatable text = this.customMSG != null ? SendMessage.fromConfig(this.customMSG) : Lang.QUEST_REQUIREMENT_NOT_MET.get(player);
-      if (!text.isEmpty()) {
-         SendMessage.chatToPlayer(player, text.replace("%questName%", this.questProvider.getQuestName(this.questID)));
+      Translatable notMetMessage = this.customMSG != null ? SendMessage.fromConfig(this.customMSG) : Lang.QUEST_REQUIREMENT_NOT_MET.get(player);
+      if (!notMetMessage.isEmpty()) {
+         SendMessage.chatToPlayer(player, notMetMessage.replace("%questName%", this.questProvider.getQuestName(this.questID)));
       }
    }
 }

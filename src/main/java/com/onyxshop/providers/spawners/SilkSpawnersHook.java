@@ -15,6 +15,12 @@ import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Spawner provider bridging the SilkSpawners plugin.
+ *
+ * Maps entity types to SilkSpawners mob ids and applies them to spawner NBT while
+ * preserving the shop's display name/lore. All item access happens on the server thread.
+ */
 public class SilkSpawnersHook implements SpawnerProvider {
    private final SilkUtil su;
 
@@ -29,17 +35,17 @@ public class SilkSpawnersHook implements SpawnerProvider {
 
    @Override
    public ItemStack setSpawnedType(@Nullable ShopItem shopItem, ItemStack itemStack, EntityType entityType) throws ItemLoadException {
-      String type = entityType.name();
+      String entityName = entityType.name();
 
-      String text;
+      String mobId;
       try {
-         text = (String)this.su.getDisplayNameToMobID().get(type);
+         mobId = (String)this.su.getDisplayNameToMobID().get(entityName);
       } catch (NullPointerException exception) {
-         text = type;
+         mobId = entityName;
       }
 
-      if (text == null) {
-         text = type;
+      if (mobId == null) {
+         mobId = entityName;
       }
 
       ItemMeta itemMeta = itemStack.getItemMeta();
@@ -48,14 +54,14 @@ public class SilkSpawnersHook implements SpawnerProvider {
       }
 
       itemStack.setItemMeta(itemMeta);
-      return this.su.nmsProvider.setNBTEntityID(itemStack, text);
+      return this.su.nmsProvider.setNBTEntityID(itemStack, mobId);
    }
 
    @Override
-   public boolean isShopSpawner(ItemStack itemStack, ItemStack itemStack2, List<String> shopIds) {
-      List tags = NBTMaps.getTags(false, "display::Name");
-      tags.addAll(shopIds);
-      return OnyxShop.getInstance().isSimilar(itemStack, itemStack2, tags);
+   public boolean isShopSpawner(ItemStack candidateItem, ItemStack shopSpawnerItem, List<String> ignoredTags) {
+      List tagsToIgnore = NBTMaps.getTags(false, "display::Name");
+      tagsToIgnore.addAll(ignoredTags);
+      return OnyxShop.getInstance().isSimilar(candidateItem, shopSpawnerItem, tagsToIgnore);
    }
 
    @Override

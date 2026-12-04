@@ -8,6 +8,11 @@ import com.onyxshop.objects.ScheduledRestockJob;
 import com.onyxshop.util.PoolJob;
 import com.onyxshop.util.scheduler.ScheduledTask;
 
+/**
+ * Batches delayed restock work into a {@link PoolJob} so many per-item restocks are flushed in a
+ * single scheduler run. The current pool and its expiry task are guarded by {@code synchronized}
+ * methods; jobs may run asynchronously when the batch fills before the delay elapses.
+ */
 public class JobPoolProvider {
    private final OnyxShop plugin;
    private PoolJob currentPool;
@@ -27,26 +32,34 @@ public class JobPoolProvider {
       SendMessage.infoMessage("Created job pool provider with max size of " + this.MAX_POOL_SIZE + " and execution delay of " + this.delay + "ticks");
    }
 
+   /**
+    * Queues a sell-limit restock; the batch is flushed immediately once it reaches
+    * {@code max-pool-size}.
+    */
    public synchronized void executeRestockItemLimit(String itemId, int restockTime, long limit) {
       if (this.currentPool == null) {
          this.createNewPoolAndSchedule();
       }
 
-      int value = this.currentPool
+      int poolSize = this.currentPool
          .addAndGetSize(new ScheduledRestockJob(() -> this.plugin.getLimitedSellProvider().restockItem(itemId, restockTime, limit), itemId, restockTime, limit));
-      if (value >= this.MAX_POOL_SIZE) {
+      if (poolSize >= this.MAX_POOL_SIZE) {
          this.executePoolNow(this.currentPool, true);
       }
    }
 
+   /**
+    * Queues a global-stock restock; the batch is flushed immediately once it reaches
+    * {@code max-pool-size}.
+    */
    public synchronized void executeRestockItemStock(String itemId, int restockTime, long stock) {
       if (this.currentPool == null) {
          this.createNewPoolAndSchedule();
       }
 
-      int value = this.currentPool
+      int poolSize = this.currentPool
          .addAndGetSize(new ScheduledRestockJob(() -> this.plugin.getLimitedStockProvider().restockItem(itemId, restockTime, stock), itemId, restockTime, stock));
-      if (value >= this.MAX_POOL_SIZE) {
+      if (poolSize >= this.MAX_POOL_SIZE) {
          this.executePoolNow(this.currentPool, true);
       }
    }
@@ -61,10 +74,10 @@ public class JobPoolProvider {
       this.expireTask = this.plugin.runTaskLater(() -> this.executePoolNow(this.currentPool, false), this.delay);
    }
 
-   private synchronized void executePoolNow(PoolJob poolJob, boolean flag) {
+   private synchronized void executePoolNow(PoolJob poolJob, boolean async) {
       this.expireTask.cancel();
       this.currentPool = null;
-      if (flag) {
+      if (async) {
          this.plugin.runTask(poolJob::execute);
       } else {
          poolJob.execute();

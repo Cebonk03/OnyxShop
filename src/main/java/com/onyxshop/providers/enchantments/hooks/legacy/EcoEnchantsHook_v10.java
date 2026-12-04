@@ -17,6 +17,12 @@ import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Enchantment provider bridging the legacy EcoEnchants v10 API.
+ *
+ * Resolves enchantments via Bukkit keys and reads whether lore descriptions are
+ * enabled from the EcoEnchants config. Extends {@link BukkitEnch}.
+ */
 public class EcoEnchantsHook_v10 extends BukkitEnch implements EnchantProvider {
    private final boolean descriptions;
 
@@ -31,11 +37,11 @@ public class EcoEnchantsHook_v10 extends BukkitEnch implements EnchantProvider {
    }
 
    @Override
-   public SimpleEnchantment getEnchant(String itemId, int value) throws ItemLoadException {
+   public SimpleEnchantment getEnchant(String itemId, int level) throws ItemLoadException {
       Enchantment enchantment = Enchantment.getByKey(NamespacedKey.minecraft(itemId));
       if (enchantment != null) {
-         value = OnyxShop.getInstance().allowUnsafeEnchants ? value : (value > enchantment.getMaxLevel() ? enchantment.getMaxLevel() : value);
-         return new SimpleEnchantment(EnchantsProvider.Provider.ECO_ENCHANTS, enchantment, itemId, value);
+         level = OnyxShop.getInstance().allowUnsafeEnchants ? level : (level > enchantment.getMaxLevel() ? enchantment.getMaxLevel() : level);
+         return new SimpleEnchantment(EnchantsProvider.Provider.ECO_ENCHANTS, enchantment, itemId, level);
       } else {
          throw new ItemLoadException("EcoEnchants could not find a enchantment with name '" + itemId + "'");
       }

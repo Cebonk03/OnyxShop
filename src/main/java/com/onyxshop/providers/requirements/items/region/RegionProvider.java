@@ -3,6 +3,9 @@ package com.onyxshop.providers.requirements.items.region;
 import com.onyxshop.OnyxShop;
 import org.bukkit.entity.Player;
 
+/**
+ * Adapter for a supported region plugin; implementations are looked up reflectively.
+ */
 public interface RegionProvider {
    void init(OnyxShop plugin, RegionManager regionManager);
 
@@ -10,7 +13,7 @@ public interface RegionProvider {
 
    String getName();
 
-   boolean isLoaded(String text);
+   boolean isLoaded(String regionId);
 
    String getRegionName(String name);
 

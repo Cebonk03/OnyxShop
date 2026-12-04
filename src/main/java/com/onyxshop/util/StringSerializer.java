@@ -7,6 +7,14 @@ import com.onyxshop.util.serializer.MessageSerializer;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
+/**
+ * Converts item display names/lore between the plugin's configured serializer
+ * ({@link SerializerType}) and Adventure JSON components. Used when a shop item
+ * must be re-serialized for the running server version.
+ *
+ * <p>Stateless; item-meta mutation happens in place on the passed stack and is
+ * only performed when {@code shopItem.needsUpdate()} is true.</p>
+ */
 public class StringSerializer {
    private static final MessageSerializer serializer = new MessageSerializer();
    private static final String[] formats = new String[]{"k", "l", "n", "m", "o"};
@@ -14,6 +22,10 @@ public class StringSerializer {
    public StringSerializer() {
    }
 
+   /**
+    * Rewrites the stack's display name and lore into the serializer's component
+    * form when an update is needed. Returns the same stack.
+    */
    public static ItemStack updateItem(ShopItem shopItem, ItemStack itemStack) {
       if (shopItem.needsUpdate() && itemStack.hasItemMeta()) {
          if (shopItem.getSerializer().isBukkit()) {
@@ -52,51 +64,58 @@ public class StringSerializer {
       }
    }
 
-   public static String fromBukkitSerializer(ShopItem shopItem, String shopId) {
-      if (shopId.isEmpty()) {
-         return shopId;
+   public static String fromBukkitSerializer(ShopItem shopItem, String rawText) {
+      if (rawText.isEmpty()) {
+         return rawText;
       } else {
          switch (shopItem.getSerializer()) {
             case BUKKIT:
-               return shopId;
+               return rawText;
             case BUKKIT_V2:
-               if (shopId.startsWith("§f")) {
-                  return removeRedundant(shopId, "§f");
+               if (rawText.startsWith("§f")) {
+                  return removeRedundant(rawText, "§f");
                }
 
-               return "§f" + shopId;
+               return "§f" + rawText;
             default:
-               return shopId;
+               return rawText;
          }
       }
    }
 
-   private static String removeRedundant(String text, String text2) {
-      for (String text3 : formats) {
-         text = text.replaceAll("(?<!^)" + text2 + "§" + text3, "§" + text3);
+   private static String removeRedundant(String rawText, String formatCode) {
+      for (String styleCode : formats) {
+         rawText = rawText.replaceAll("(?<!^)" + formatCode + "§" + styleCode, "§" + styleCode);
       }
 
-      return text;
+      return rawText;
    }
 
-   public static String serializeString(ShopItem shopItem, String shopId) {
+   /**
+    * Serializes one legacy/plain string according to the shop item's configured
+    * serializer.
+    *
+    * @return JSON component text, or null when the serializer is unsupported or
+    *     the conversion fails
+    */
+   public static String serializeString(ShopItem shopItem, String rawText) {
       switch (shopItem.getSerializer()) {
          case BUKKIT:
-            return serializeBukkitMSGToJson(shopId);
+            return serializeBukkitMSGToJson(rawText);
          case BUKKIT_V2:
-            return serializeBukkitMSGToJson("§f" + shopId);
+            return serializeBukkitMSGToJson("§f" + rawText);
          case CUSTOM_V1:
-            return serializer.serializeToJson(shopId);
+            return serializer.serializeToJson(rawText);
          case CUSTOM_V2:
-            return serializer.serializeToJson("§f" + shopId);
+            return serializer.serializeToJson("§f" + rawText);
          default:
             return null;
       }
    }
 
-   private static String serializeBukkitMSGToJson(String text) {
+   private static String serializeBukkitMSGToJson(String message) {
       try {
-         return (String)ReflectUtil.invokeStaticLegacyVersionMethod("fromStringToJSON", ".util.CraftChatMessage", true, text);
+         return (String)ReflectUtil.invokeStaticLegacyVersionMethod("fromStringToJSON", ".util.CraftChatMessage", true, message);
       } catch (Exception exception) {
          SendMessage.errorMessage("Failed to update item with reason: " + exception.getMessage());
          exception.printStackTrace();

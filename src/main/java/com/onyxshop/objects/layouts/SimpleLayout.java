@@ -5,6 +5,10 @@ import java.util.ArrayList;
 import com.onyxshop.util.JsonUtil;
 import org.json.simple.JSONObject;
 
+/**
+* Metadata for a shop layout file as reported by the marketplace: version information,
+* author name, tags, files, and download statistics.
+*/
 public class SimpleLayout {
    public String title;
    public String authMethod;
@@ -17,8 +21,8 @@ public class SimpleLayout {
    public long creation;
    public int downloads;
 
-   public SimpleLayout(String text) throws ParseException {
-      JSONObject jsonObject = JsonUtil.parseJson(text);
+   public SimpleLayout(String json) throws ParseException {
+      JSONObject jsonObject = JsonUtil.parseJson(json);
       this.title = JsonUtil.getString(jsonObject, "title");
       this.authMethod = JsonUtil.getString(jsonObject, "authMethod");
       this.description = JsonUtil.getString(jsonObject, "description");

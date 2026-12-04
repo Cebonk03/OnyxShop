@@ -17,6 +17,11 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.StringUtil;
 
+/**
+ * {@code /editshop shopstands give <standType> <section> <index>} — gives the executing player a
+ * shop stand item bound to the given shop item. Only players can use this subcommand; the item is
+ * added to their inventory, or refused when no slot is free.
+ */
 public class Give extends SubCommad {
    private final Methods methods;
    private final OnyxShop plugin;
@@ -50,30 +55,30 @@ public class Give extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
-      if (value instanceof Player) {
-         if (values.length > 2) {
+   public void perform(Object sender, String[] args) {
+      if (sender instanceof Player) {
+         if (args.length > 2) {
             try {
-               this.type = StandType.fromName(values[2]);
+               this.type = StandType.fromName(args[2]);
             } catch (StandLoadException exception) {
-               SendMessage.sendMessage(value, Lang.INVALID_SHOP_STAND_TYPE.get().replace("%values%", String.join(",", StandType.getSupported())));
+               SendMessage.sendMessage(sender, Lang.INVALID_SHOP_STAND_TYPE.get().replace("%values%", String.join(",", StandType.getSupported())));
                return;
             }
 
             if (!this.type.getType().isSupported()) {
-               SendMessage.sendMessage(value, Lang.STAND_TYPE_NOT_SUPPORTED.get().replace("%type%", this.type.name()));
-            } else if (values.length > 3) {
-               this.section = this.methods.getSection(value, values[3]);
+               SendMessage.sendMessage(sender, Lang.STAND_TYPE_NOT_SUPPORTED.get().replace("%type%", this.type.name()));
+            } else if (args.length > 3) {
+               this.section = this.methods.getSection(sender, args[3]);
                if (this.section != null) {
-                  if (values.length > 4) {
-                     this.itemLoc = this.methods.getShopItemLoc(value, this.section, values[4]);
+                  if (args.length > 4) {
+                     this.itemLoc = this.methods.getShopItemLoc(sender, this.section, args[4]);
                      if (this.itemLoc != null) {
                         String sectionId = this.section + "." + this.itemLoc;
                         ItemBuilder itemBuilder = new ItemBuilder(this.type.getType().parseItem());
                         itemBuilder.setDisplayName(Lang.DEFAULT_SHOP_STAND_ITEM_NAME.get());
                         itemBuilder.withLore(Lang.DEFAULT_SHOP_STAND_ITEM_LORE.get().replace("%item%", sectionId));
                         ItemStack itemStack = this.plugin.versionHandler.setNBTString(itemBuilder.build(), "shopstand_item", sectionId);
-                        Player player = (Player)value;
+                        Player player = (Player)sender;
                         if (player.getInventory().firstEmpty() == -1) {
                            SendMessage.chatToPlayer(player, Lang.NOT_ENOUGH_SPACE_INSIDE_INVENTORY.get());
                         } else {
@@ -82,14 +87,14 @@ public class Give extends SubCommad {
                         }
                      }
                   } else {
-                     SendMessage.sendMessage(value, this.getSyntax());
+                     SendMessage.sendMessage(sender, this.getSyntax());
                   }
                }
             } else {
-               SendMessage.sendMessage(value, this.getSyntax());
+               SendMessage.sendMessage(sender, this.getSyntax());
             }
          } else {
-            SendMessage.sendMessage(value, this.getSyntax());
+            SendMessage.sendMessage(sender, this.getSyntax());
          }
       }
    }
@@ -104,38 +109,38 @@ public class Give extends SubCommad {
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
-      switch (values.length) {
+   public List<String> getTabCompletion(String[] args) {
+      switch (args.length) {
          case 3:
-            if (!values[2].isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[2], StandType.getSupported(), values2);
-               Collections.sort(values2);
-               return values2;
+            if (!args[2].isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[2], StandType.getSupported(), suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return StandType.getSupported();
          case 4:
-            if (!values[3].isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[3], this.plugin.getShopSections(), values2);
-               Collections.sort(values2);
-               return values2;
+            if (!args[3].isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[3], this.plugin.getShopSections(), suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return this.plugin.getShopSections();
          case 5:
-            if (!this.isSection(values[3])) {
+            if (!this.isSection(args[3])) {
                return null;
             } else {
-               if (!values[2].isEmpty()) {
-                  ArrayList values2 = new ArrayList();
-                  StringUtil.copyPartialMatches(values[4], this.plugin.getSection(values[3]).getItemLocs(), values2);
-                  Collections.sort(values2);
-                  return values2;
+               if (!args[2].isEmpty()) {
+                  ArrayList suggestions = new ArrayList();
+                  StringUtil.copyPartialMatches(args[4], this.plugin.getSection(args[3]).getItemLocs(), suggestions);
+                  Collections.sort(suggestions);
+                  return suggestions;
                }
 
-               return this.plugin.getSection(values[1]).getShopItemLocs();
+               return this.plugin.getSection(args[1]).getShopItemLocs();
             }
          default:
             return null;

@@ -2,6 +2,11 @@ package com.onyxshop.util;
 
 import com.onyxshop.methodes.SendMessage;
 
+/**
+ * Supported economy providers and parsing of the {@code provider[:currency]}
+ * strings used in configs. Each entry maps a display name to the runtime provider
+ * implementation.
+ */
 public enum EconomyType {
    EXP("EXP"),
    ITEM("Item"),
@@ -27,22 +32,28 @@ public enum EconomyType {
       return this.name;
    }
 
-   public static EcoType getFromString(String type) {
-      if (type == null) {
+   /**
+    * Parses a config economy string. The provider key is case-insensitive; after
+    * the first colon an optional currency name is passed through.
+    *
+    * @return the resolved economy identity, or null for unknown/missing keys
+    */
+   public static EcoType getFromString(String economyName) {
+      if (economyName == null) {
          return null;
       } else {
-         String text = type.split(":")[0].toUpperCase();
+         String providerKey = economyName.split(":")[0].toUpperCase();
          EcoType ecoType;
-         switch (text) {
+         switch (providerKey) {
             case "EXP":
                ecoType = new EcoType(EXP);
                break;
             case "ITEM":
                try {
-                  ecoType = new EcoType(ITEM, type.replaceFirst("ITEM:", ""));
+                  ecoType = new EcoType(ITEM, economyName.replaceFirst("ITEM:", ""));
                } catch (ArrayIndexOutOfBoundsException exception) {
                   SendMessage.warnMessage(
-                     "Invalid format for item economy '" + type + "', should be 'ITEM:material:<item>'. Using default item: GOLD_NUGGET..."
+                     "Invalid format for item economy '" + economyName + "', should be 'ITEM:material:<item>'. Using default item: GOLD_NUGGET..."
                   );
                   ecoType = new EcoType(ITEM, "GOLD_INGOT");
                }
@@ -57,36 +68,36 @@ public enum EconomyType {
                ecoType = new EcoType(VAULT);
                break;
             case "VAULTUNLOCKED":
-               if (type.contains(":")) {
-                  ecoType = new EcoType(VAULTUNLOCKED, type.split(":")[1]);
+               if (economyName.contains(":")) {
+                  ecoType = new EcoType(VAULTUNLOCKED, economyName.split(":")[1]);
                } else {
                   ecoType = new EcoType(VAULTUNLOCKED);
                }
                break;
             case "ECOBITS":
-               if (type.contains(":")) {
-                  ecoType = new EcoType(ECOBITS, type.split(":")[1]);
+               if (economyName.contains(":")) {
+                  ecoType = new EcoType(ECOBITS, economyName.split(":")[1]);
                } else {
                   ecoType = new EcoType(ECOBITS);
                }
                break;
             case "EXCELLENT_ECONOMY":
-               if (type.contains(":")) {
-                  ecoType = new EcoType(EXCELLENT_ECONOMY, type.split(":")[1]);
+               if (economyName.contains(":")) {
+                  ecoType = new EcoType(EXCELLENT_ECONOMY, economyName.split(":")[1]);
                } else {
                   ecoType = new EcoType(EXCELLENT_ECONOMY);
                }
                break;
             case "GEMS_ECONOMY":
-               if (type.contains(":")) {
-                  ecoType = new EcoType(GEMS_ECONOMY, type.split(":")[1]);
+               if (economyName.contains(":")) {
+                  ecoType = new EcoType(GEMS_ECONOMY, economyName.split(":")[1]);
                } else {
                   ecoType = new EcoType(GEMS_ECONOMY);
                }
                break;
             case "ULTRA_ECONOMY":
-               if (type.contains(":")) {
-                  ecoType = new EcoType(ULTRA_ECONOMY, type.split(":")[1]);
+               if (economyName.contains(":")) {
+                  ecoType = new EcoType(ULTRA_ECONOMY, economyName.split(":")[1]);
                } else {
                   ecoType = new EcoType(ULTRA_ECONOMY);
                }
@@ -95,15 +106,15 @@ public enum EconomyType {
                ecoType = new EcoType(VOTING_PLUGIN);
                break;
             case "ZESSENTIALS":
-               if (type.contains(":")) {
-                  ecoType = new EcoType(ZESSENTIALS, type.split(":")[1]);
+               if (economyName.contains(":")) {
+                  ecoType = new EcoType(ZESSENTIALS, economyName.split(":")[1]);
                } else {
                   ecoType = new EcoType(ZESSENTIALS);
                }
                break;
             case "EXTERNAL":
-               if (type.contains(":")) {
-                  ecoType = new EcoType(EXTERNAL, type.split(":", 2)[1]);
+               if (economyName.contains(":")) {
+                  ecoType = new EcoType(EXTERNAL, economyName.split(":", 2)[1]);
                } else {
                   ecoType = null;
                }

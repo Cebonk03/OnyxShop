@@ -12,74 +12,81 @@ import com.onyxshop.OnyxShop;
 import com.onyxshop.methodes.SendMessage;
 import com.onyxshop.util.ItemLayout;
 
+/**
+ * Layout where slots are claimed explicitly with {@link #reserve(int)} and then
+ * filled in reservation order. Filling a slot that is already occupied shifts
+ * later reservations forward; items that no longer fit are reported as out of
+ * range.
+ */
 public class ReservedLayout implements ItemLayout {
    private final String section;
    private final Map<Integer, ReservedLayout.Reserved> reserved = new HashMap<>();
    private final ArrayList<ReservedLayout.Reserved> outOfBounds = new ArrayList<>();
 
-   public ReservedLayout(String text) {
-      this.section = text;
+   public ReservedLayout(String section) {
+      this.section = section;
    }
 
-   public void reserve(int value) {
-      this.reserved.put(value, new ReservedLayout.Reserved());
+   public void reserve(int slot) {
+      this.reserved.put(slot, new ReservedLayout.Reserved());
    }
 
    @Override
-   public boolean containsKey(int value) {
-      ReservedLayout.Reserved reserved = this.reserved.get(value);
+   public boolean containsKey(int slot) {
+      ReservedLayout.Reserved reserved = this.reserved.get(slot);
       return reserved != null && reserved.index != null;
    }
 
    @Override
-   public void add(String text) {
+   public void add(String item) {
       for (ReservedLayout.Reserved reserved : this.reserved.values()) {
          if (reserved.getIndex() == null) {
-            reserved.setIndex(text);
+            reserved.setIndex(item);
             return;
          }
       }
 
-      this.outOfBounds.add(new ReservedLayout.Reserved(text));
+      this.outOfBounds.add(new ReservedLayout.Reserved(item));
    }
 
    @Override
-   public void set(int value, String text) {
-      ReservedLayout.Reserved reserved = this.reserved.get(value);
+   public void set(int slot, String item) {
+      ReservedLayout.Reserved reserved = this.reserved.get(slot);
       if (reserved != null && reserved.index != null) {
-         this.shift(value, text);
+         this.shift(slot, item);
       } else {
-         this.reserved.put(value, new ReservedLayout.Reserved(text));
+         this.reserved.put(slot, new ReservedLayout.Reserved(item));
       }
    }
 
-   private void shift(int value, String text) {
-      LinkedList<String> values = new LinkedList<>();
-      ArrayList<Integer> values2 = new ArrayList<>(this.reserved.keySet());
-      Collections.sort(values2);
-      int value2 = (Integer)values2.get(values2.size() - 1);
+   /** Moves the entries from {@code startSlot} forward by one slot. */
+   private void shift(int startSlot, String item) {
+      LinkedList<String> shiftedItems = new LinkedList<>();
+      ArrayList<Integer> dirtySlots = new ArrayList<>(this.reserved.keySet());
+      Collections.sort(dirtySlots);
+      int lastSlot = (Integer)dirtySlots.get(dirtySlots.size() - 1);
 
-      for (int index = value; index < value2; index++) {
-         ReservedLayout.Reserved reserved = this.reserved.get(index);
+      for (int slot = startSlot; slot < lastSlot; slot++) {
+         ReservedLayout.Reserved reserved = this.reserved.get(slot);
          if (reserved != null) {
-            if (values.isEmpty() && reserved.index == null) {
-               reserved.setIndex(text);
+            if (shiftedItems.isEmpty() && reserved.index == null) {
+               reserved.setIndex(item);
                return;
             }
 
-            values.add(reserved.index);
+            shiftedItems.add(reserved.index);
             reserved.setIndex(null);
          }
       }
 
-      for (String text2 : values) {
-         this.add(text2);
+      for (String shiftedItem : shiftedItems) {
+         this.add(shiftedItem);
       }
    }
 
    @Override
-   public List<String> build(Integer value, int value2) {
-      int value3 = this.reserved
+   public List<String> build(Integer requestedSize, int maxSize) {
+      int highestSlot = this.reserved
          .entrySet()
          .stream()
          .filter(entry -> entry.getValue().index != null)
@@ -87,22 +94,22 @@ public class ReservedLayout implements ItemLayout {
          .collect(Collectors.toList())
          .stream()
          .max(Integer::compareTo)
-         .orElse(value2);
-      int value4 = Math.max(9, Math.min((int)Math.ceil(value3 / 9.0) * 9, value2));
-      int value5 = value == null ? value4 : value - (OnyxShop.getInstance().navBar.isEnabled(this.section) ? 9 : 0);
-      ArrayList values = new ArrayList();
+         .orElse(maxSize);
+      int computedSize = Math.max(9, Math.min((int)Math.ceil(highestSlot / 9.0) * 9, maxSize));
+      int slots = requestedSize == null ? computedSize : requestedSize - (OnyxShop.getInstance().navBar.isEnabled(this.section) ? 9 : 0);
+      ArrayList items = new ArrayList();
 
-      for (int index = 0; index < value5; index++) {
-         ReservedLayout.Reserved reserved = this.reserved.remove(index);
+      for (int slot = 0; slot < slots; slot++) {
+         ReservedLayout.Reserved reserved = this.reserved.remove(slot);
          if (reserved != null && reserved.index != null) {
-            values.add(reserved.getIndex());
+            items.add(reserved.getIndex());
          } else {
-            values.add(null);
+            items.add(null);
          }
       }
 
-      while (values.size() < value5) {
-         values.add(null);
+      while (items.size() < slots) {
+         items.add(null);
       }
 
       this.outOfBounds.addAll(this.reserved.values());
@@ -112,27 +119,28 @@ public class ReservedLayout implements ItemLayout {
                SendMessage.warnMessage(
                   "Cannot load item '%itemPath%' because it is out of range for page size %size%"
                      .replace("%itemPath%", this.section + "." + reserved.index)
-                     .replace("%size%", String.valueOf(value5))
+                     .replace("%size%", String.valueOf(slots))
                );
             }
          }
       }
 
-      return values;
+      return items;
    }
 
+   /** A single reserved slot and the item assigned to it, if any. */
    public static final class Reserved {
       private String index;
 
       public Reserved() {
       }
 
-      public Reserved(String text) {
-         this.index = text;
+      public Reserved(String item) {
+         this.index = item;
       }
 
-      public void setIndex(String text) {
-         this.index = text;
+      public void setIndex(String item) {
+         this.index = item;
       }
 
       public String getIndex() {

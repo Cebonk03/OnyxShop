@@ -22,14 +22,20 @@ import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 import su.nightexpress.excellentenchants.api.enchantment.CustomEnchantment;
 
+/**
+ * Enchantment provider bridging the ExcellentEnchants plugin API.
+ *
+ * Reflectively locates the plugin registry so it tolerates version changes. All
+ * operations touch Bukkit item stacks and must run on the server thread.
+ */
 public class ExcellentEnchantsHook extends BukkitEnch implements EnchantProvider {
    private final Class<?> registry;
 
    public ExcellentEnchantsHook(UpdateChecker.Version version) throws EnchantHookLoadException {
-      String text = !version.isGreater(new UpdateChecker.Version("5.3.0")) && !version.isSame(new UpdateChecker.Version("5.3.0")) ? "api" : "enchantment";
+      String registryPackage = !version.isGreater(new UpdateChecker.Version("5.3.0")) && !version.isSame(new UpdateChecker.Version("5.3.0")) ? "api" : "enchantment";
 
       try {
-         this.registry = Class.forName("su.nightexpress.excellentenchants." + text + ".EnchantRegistry");
+         this.registry = Class.forName("su.nightexpress.excellentenchants." + registryPackage + ".EnchantRegistry");
       } catch (ClassNotFoundException exception) {
          throw new EnchantHookLoadException("Failed to locate enchantment registry class for ExcellentEnchantments, this is a bug.");
       }
@@ -56,11 +62,11 @@ public class ExcellentEnchantsHook extends BukkitEnch implements EnchantProvider
    }
 
    @Override
-   public SimpleEnchantment getEnchant(String itemId, int value) throws ItemLoadException {
+   public SimpleEnchantment getEnchant(String itemId, int level) throws ItemLoadException {
       Enchantment enchantment = Enchantment.getByKey(new NamespacedKey("excellentenchants", itemId));
       if (enchantment != null) {
-         value = OnyxShop.getInstance().allowUnsafeEnchants ? value : (value > enchantment.getMaxLevel() ? enchantment.getMaxLevel() : value);
-         return new SimpleEnchantment(EnchantsProvider.Provider.EXCELLENT_ENCHANTS, enchantment, itemId, value);
+         level = OnyxShop.getInstance().allowUnsafeEnchants ? level : (level > enchantment.getMaxLevel() ? enchantment.getMaxLevel() : level);
+         return new SimpleEnchantment(EnchantsProvider.Provider.EXCELLENT_ENCHANTS, enchantment, itemId, level);
       } else {
          throw new ItemLoadException("ExcelentEnchants could not find a enchantment with name '" + itemId + "'");
       }

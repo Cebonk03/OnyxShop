@@ -26,6 +26,10 @@ import org.bukkit.metadata.MetadataValue;
 import org.bukkit.util.Vector;
 import org.json.simple.JSONObject;
 
+/**
+* A placed shop stand, locating its both display and interaction entities and reloading
+* them on demand. Mutable runtime fields are only touched on the server thread.
+*/
 public class Stand {
    private final int id;
    private final String item;
@@ -36,11 +40,11 @@ public class Stand {
    private UUID stand;
    private boolean loaded;
 
-   public Stand(int value, SimpleLocation simpleLocation, String type, StandType standType, StandSettings standSettings) {
+   public Stand(int standId, SimpleLocation simpleLocation, String type, StandType standType, StandSettings standSettings) {
       this.loc = simpleLocation;
       this.item = type;
       this.type = standType;
-      this.id = value;
+      this.id = standId;
       this.settings = standSettings;
    }
 
@@ -162,7 +166,7 @@ public class Stand {
       this.displayItem = item.getUniqueId();
    }
 
-   private void setLived(Item item, int value) {
+   private void setLived(Item item, int lifetimeTicks) {
       try {
          Class type = !ServerInfo.isNMS()
             ? Class.forName("net.minecraft.server." + ServerInfo.getVersion().name() + ".EntityItem")
@@ -177,13 +181,13 @@ public class Stand {
                )
          );
          field.setAccessible(true);
-         Class type2 = Class.forName("org.bukkit.craftbukkit." + ServerInfo.getVersion().name() + ".entity.CraftEntity");
-         Field field2 = ServerInfo.getVersion().getSimple() >= ServerInfo.Version.v1_20_R1.getSimple()
-            ? type2.getDeclaredField("entity")
+         Class craftEntityClass = Class.forName("org.bukkit.craftbukkit." + ServerInfo.getVersion().name() + ".entity.CraftEntity");
+         Field entityField = ServerInfo.getVersion().getSimple() >= ServerInfo.Version.v1_20_R1.getSimple()
+            ? craftEntityClass.getDeclaredField("entity")
             : item.getClass().getDeclaredField("item");
-         field2.setAccessible(true);
-         Object value2 = field2.get(item);
-         field.set(value2, value);
+         entityField.setAccessible(true);
+         Object fieldValue = entityField.get(item);
+         field.set(fieldValue, lifetimeTicks);
       } catch (ClassNotFoundException | IllegalAccessException | NoSuchFieldException exception) {
          SendMessage.errorMessage("Failed to create display item for shop stand");
          exception.printStackTrace();
@@ -248,8 +252,8 @@ public class Stand {
       }
    }
 
-   private boolean matchesLoc(Location location, Location location2) {
-      return location.getX() == location2.getX() && location.getY() == location2.getY() && location.getZ() == location2.getZ();
+   private boolean matchesLoc(Location location, Location other) {
+      return location.getX() == other.getX() && location.getY() == other.getY() && location.getZ() == other.getZ();
    }
 
    private boolean matchTag(Entity entity) {

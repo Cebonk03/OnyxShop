@@ -11,6 +11,11 @@ import com.onyxshop.methodes.SendMessage;
 import com.onyxshop.util.JsonUtil;
 import org.json.simple.JSONObject;
 
+/**
+ * In-memory cache of resolved player-head textures, persisted to {@code cache/skullcache.json}.
+ * Reads are synchronized because texture lookups may happen from async menu/task code; callers
+ * that mutate must still call {@link #write()} to persist.
+ */
 public class SkullCache {
    private final File file;
    private JSONObject skullCache;
@@ -45,8 +50,8 @@ public class SkullCache {
          } catch (Throwable exception) {
             try {
                fileReader.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
 
             throw exception;
@@ -64,8 +69,8 @@ public class SkullCache {
    }
 
    public synchronized SkullCache.PlayerTexture getTexture(String itemId) {
-      Object value = this.skullCache.get(itemId);
-      return value == null ? null : new SkullCache.PlayerTexture((String)value);
+      Object cachedTexture = this.skullCache.get(itemId);
+      return cachedTexture == null ? null : new SkullCache.PlayerTexture((String)cachedTexture);
    }
 
    public synchronized SkullCache.PlayerTexture cacheSkull(String itemId, SkullCache.PlayerTexture playerTexture) {
@@ -88,8 +93,8 @@ public class SkullCache {
          } catch (Throwable exception) {
             try {
                fileWriter.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
 
             throw exception;
@@ -102,6 +107,7 @@ public class SkullCache {
       }
    }
 
+   /** Wrapper holding the raw texture value of a cached player head. */
    public static class PlayerTexture {
       private final String texture;
 

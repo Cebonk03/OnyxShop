@@ -60,6 +60,11 @@ import org.bukkit.ChatColor;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 
+/**
+ * Client for the OnyxShop marketplace: layout upload/update/download, Discord-token validation
+ * and telemetry stripping when sharing {@code config.yml}. Network work is dispatched through
+ * killable async tasks; layout files under the plugin data folder are written from those tasks.
+ */
 public class MarketplaceIntegration {
    private final OnyxShop plugin = OnyxShop.getInstance();
    private static long token = new SecureRandom().nextLong();
@@ -110,31 +115,35 @@ public class MarketplaceIntegration {
       }
    }
 
+/**
+    * Starts an interactive upload: renders the layout customization GUI, authenticates with the
+    * marketplace and then uploads the zipped layout.
+    */
    public void startUpload(Player player) {
       if (!ConfigManager.getConfig().getBoolean("cloud-features.enabled", false)) {
          SendMessage.errorMessage(player, Lang.CLOUD_DISABLED.get(player));
          return;
       }
 
-      new CustomizeLayout(player, element -> {
-         element.setToken(token);
-         new FileUploader(player, element2 -> {
-            if (element2 == null) {
+      new CustomizeLayout(player, customizeLayout -> {
+         customizeLayout.setToken(token);
+         new FileUploader(player, uploadFileNames -> {
+            if (uploadFileNames == null) {
                player.sendMessage(ChatColor.RED + "Cancelled upload process");
             } else {
-               new AuthRequest(player, element3 -> {
-                  element.setAuthMethod(element3);
-                  this.requestCard(player, element, element4 -> this.plugin.runTaskLaterFor(() -> {
+               new AuthRequest(player, authMethod -> {
+                  customizeLayout.setAuthMethod(authMethod);
+                  this.requestCard(player, customizeLayout, cardId -> this.plugin.runTaskLaterFor(() -> {
                      Runnable task = () -> {
-                        if (element.getAuthMethod() == AuthRequest.AuthMethod.DISCORD) {
+                        if (customizeLayout.getAuthMethod() == AuthRequest.AuthMethod.DISCORD) {
                            SendMessage.chatToPlayer(player, ChatColor.GREEN + "Validation success, started upload process");
                         } else {
                            SendMessage.chatToPlayer(player, ChatColor.GREEN + "Started upload process");
                         }
 
-                        this.startUpload(player, element2, element4, null, null, MarketplaceIntegration.UploadReason.CREATE);
+                        this.startUpload(player, uploadFileNames, cardId, null, null, MarketplaceIntegration.UploadReason.CREATE);
                      };
-                     switch (element3) {
+                     switch (authMethod) {
                         case TEMP:
                            task.run();
                            break;
@@ -142,9 +151,9 @@ public class MarketplaceIntegration {
                            player.closeInventory();
                            player.sendTitle("§c§lValidation required", "§6§lClick the link in chat to authorize", 1, 80, 1);
                            TextComponent textComponent = new TextComponent(TextComponent.fromLegacyText(Lang.DISCORD_VALIDATION_REQUIRED.get().getLegacy()));
-                           textComponent.setClickEvent(new ClickEvent(Action.OPEN_URL, this.getAuthorizeURL(element4)));
+                           textComponent.setClickEvent(new ClickEvent(Action.OPEN_URL, this.getAuthorizeURL(cardId)));
                            SendMessage.chatToPlayer(player, textComponent);
-                           this.checkVerification(player, element4, 6000L, task);
+                           this.checkVerification(player, cardId, 6000L, task);
                            break;
                         default:
                            SendMessage.chatToPlayer(player, ChatColor.RED + "Cancelled upload process");
@@ -158,9 +167,9 @@ public class MarketplaceIntegration {
 
    private void requestCard(Player player, SimpleCard simpleCard, Consumer<String> task) {
       this.plugin.runKillableTask(() -> {
-         String text;
+         String responseBody;
          try {
-            text = this.sendRequest(getServer() + "/createLayout?token=" + token, simpleCard.toString());
+            responseBody = this.sendRequest(getServer() + "/createLayout?token=" + token, simpleCard.toString());
          } catch (Exception exception) {
             SendMessage.chatToPlayer(player, ChatColor.RED + "Unable to reach API server at this point, see console for more details.");
             exception.printStackTrace();
@@ -168,18 +177,18 @@ public class MarketplaceIntegration {
          }
 
          try {
-            UUID.fromString(text);
+            UUID.fromString(responseBody);
          } catch (IllegalArgumentException exception) {
             SendMessage.chatToPlayer(player, ChatColor.RED + "Failed to authorize with server, see console for details.");
             exception.printStackTrace();
             return;
          }
 
-         task.accept(text);
+         task.accept(responseBody);
       });
    }
 
-   private void startUpload(Player player, ArrayList<String> playerNames, String text, String text2, String text3, MarketplaceIntegration.UploadReason uploadReason) {
+   private void startUpload(Player player, ArrayList<String> playerNames, String layoutId, String authToken, String statusMessage, MarketplaceIntegration.UploadReason uploadReason) {
       SendMessage.chatToPlayer(player, ChatColor.GREEN + "Started upload process, zipping files...");
       this.plugin
          .runKillableTask(
@@ -204,40 +213,40 @@ public class MarketplaceIntegration {
                );
 
                try {
-                  int value = uploadReason == MarketplaceIntegration.UploadReason.CREATE ? this.upload(path, text) : this.update(path, text, text2, text3);
-                  switch (value) {
+                  int responseStatus = uploadReason == MarketplaceIntegration.UploadReason.CREATE ? this.upload(path, layoutId) : this.update(path, layoutId, authToken, statusMessage);
+                  switch (responseStatus) {
                      case 202:
                         this.checkStatus(
                            player,
-                           text,
+                           layoutId,
                            6000L,
-                           element -> {
-                              if (element.success) {
+                           uploadResponse -> {
+                              if (uploadResponse.success) {
                                  SendMessage.chatToPlayer(
                                     player,
                                     ChatColor.GREEN
                                        + "Your shop layout was uploaded successfully, layout id: "
                                        + ChatColor.WHITE
-                                       + text
+                                       + layoutId
                                  );
-                              } else if (element.reason.equals("deniedBadQuality")) {
+                              } else if (uploadResponse.reason.equals("deniedBadQuality")) {
                                  SendMessage.chatToPlayer(
                                     player,
                                     ChatColor.RED
                                        + "Your shop layout with id "
-                                       + text
+                                       + layoutId
                                        + " was denied for low quality.\n"
                                        + ChatColor.RED
                                        + "The layout was denied for low quality."
                                  );
-                                 SendMessage.warnMessage("Shop layout " + text + " was denied for low quality");
+                                 SendMessage.warnMessage("Shop layout " + layoutId + " was denied for low quality");
                               } else {
                                  SendMessage.chatToPlayer(
                                     player,
                                     ChatColor.RED
                                        + "A error occurred while processing your shop layout, please try again soon or if this keeps happening, contact the developers."
                                  );
-                                 SendMessage.warnMessage("A error occurred while uploading shop layout " + text + " with reason: " + element.reason);
+                                 SendMessage.warnMessage("A error occurred while uploading shop layout " + layoutId + " with reason: " + uploadResponse.reason);
                               }
 
                               token = new SecureRandom().nextLong();
@@ -249,12 +258,12 @@ public class MarketplaceIntegration {
                         SendMessage.chatToPlayer(
                            player, ChatColor.RED + "The shop layout was denied by the server, please make sure the files contain no extra content as needed."
                         );
-                        SendMessage.errorMessage("Server responded with status code '" + value + "'");
+                        SendMessage.errorMessage("Server responded with status code '" + responseStatus + "'");
                         token = new SecureRandom().nextLong();
                         break;
                      default:
                         SendMessage.chatToPlayer(player, ChatColor.RED + "The server failed to process your request at this time, see console for details.");
-                        SendMessage.errorMessage("Server responded with status code '" + value + "'");
+                        SendMessage.errorMessage("Server responded with status code '" + responseStatus + "'");
                         token = new SecureRandom().nextLong();
                   }
                } catch (IOException exception) {
@@ -266,7 +275,10 @@ public class MarketplaceIntegration {
          );
    }
 
-   public void startUpdate(Player player, String playerName) {
+/**
+    * Starts an interactive update of an existing layout owned by the player.
+    */
+   public void startUpdate(Player player, String layoutId) {
       if (!ConfigManager.getConfig().getBoolean("cloud-features.enabled", false)) {
          SendMessage.errorMessage(player, Lang.CLOUD_DISABLED.get(player));
          return;
@@ -277,13 +289,13 @@ public class MarketplaceIntegration {
             () -> {
                SimplePair simplePair;
                try {
-                  simplePair = this.getLayout(playerName, "/createUpdate");
+                  simplePair = this.getLayout(layoutId, "/createUpdate");
                } catch (LayoutNotFoundException exception) {
                   SendMessage.chatToPlayer(
                      player,
                      ChatColor.RED
                         + "Failed to find a layout with ID "
-                        + playerName
+                        + layoutId
                         + ", make sure the ID is spelled correct and the layout still exists. Keep in mind that temporary layouts are removed after 14 days."
                   );
                   return;
@@ -307,21 +319,21 @@ public class MarketplaceIntegration {
                } else {
                   player.sendTitle("§c§lValidation required", "§6§lClick the link in chat to authorize", 1, 80, 1);
                   TextComponent textComponent = new TextComponent(TextComponent.fromLegacyText(Lang.DISCORD_VALIDATION_REQUIRED.get().getLegacy()));
-                  textComponent.setClickEvent(new ClickEvent(Action.OPEN_URL, this.getAuthorizeURL(playerName)));
+                  textComponent.setClickEvent(new ClickEvent(Action.OPEN_URL, this.getAuthorizeURL(layoutId)));
                   SendMessage.chatToPlayer(player, textComponent);
                   this.checkVerification(
                      player,
-                     playerName,
+                     layoutId,
                      6000L,
                      () -> {
                         SendMessage.chatToPlayer(player, ChatColor.GREEN + "Verification success!");
                         new UpdateMessage(
                            player,
-                           element -> new FileUploader(
+                           updateArchive -> new FileUploader(
                               player,
-                              element2 -> {
+                              uploadFileNames -> {
                                  player.closeInventory();
-                                 if (element2 == null) {
+                                 if (uploadFileNames == null) {
                                     player.sendMessage(ChatColor.RED + "Cancelled update process");
                                  } else {
                                     SendMessage.chatToPlayer(
@@ -329,7 +341,7 @@ public class MarketplaceIntegration {
                                        ChatColor.translateAlternateColorCodes(
                                           '&',
                                           "&aYou are about to update layout &c%layoutID% &awith data: \n&6Title: &e%title% \n&6Description: &e%description% \n&6Tags: \n&8- &e%tags% \n&6Compatible MC version(s): &e%mcVer% \n&6Created for plugin version: &e%plVer% \n&6Created at: &e%creationDate% \n&6Downloads: &e%downloads% \n&6Shop files: \n&8- &e%files%"
-                                             .replace("%layoutID%", playerName)
+                                             .replace("%layoutID%", layoutId)
                                              .replace("%title%", ((SimpleLayout)simplePair.key).title)
                                              .replace("%description%", ((SimpleLayout)simplePair.key).description)
                                              .replace("%tags%", String.join("\n&8- &e", ((SimpleLayout)simplePair.key).tags))
@@ -347,9 +359,9 @@ public class MarketplaceIntegration {
                                           + ChatColor.GREEN
                                           + "Enter 'yes' or 'no' in chat to continue.",
                                        player,
-                                       element3 -> this.plugin.runKillableTask(() -> {
-                                          if (element3) {
-                                             this.startUpload(player, element2, playerName, (String)simplePair.value, element, MarketplaceIntegration.UploadReason.UPDATE);
+                                       confirmed -> this.plugin.runKillableTask(() -> {
+                                          if (confirmed) {
+                                             this.startUpload(player, uploadFileNames, layoutId, (String)simplePair.value, updateArchive, MarketplaceIntegration.UploadReason.UPDATE);
                                           } else {
                                              SendMessage.chatToPlayer(player, ChatColor.RED + "Cancelled update process");
                                           }
@@ -366,7 +378,12 @@ public class MarketplaceIntegration {
          );
    }
 
-   public void downloadLayout(Player player, String playerName, boolean flag) {
+/**
+    * Downloads and installs a layout.
+    *
+    * @param installConfig true to overwrite {@code config.yml}; false to merge it type-by-type
+    */
+   public void downloadLayout(Player player, String layoutId, boolean installConfig) {
       if (!ConfigManager.getConfig().getBoolean("cloud-features.enabled", false)) {
          SendMessage.errorMessage(player, Lang.CLOUD_DISABLED.get(player));
          return;
@@ -378,13 +395,13 @@ public class MarketplaceIntegration {
             () -> {
                SimplePair simplePair;
                try {
-                  simplePair = this.getLayout(playerName, "/getLayout");
+                  simplePair = this.getLayout(layoutId, "/getLayout");
                } catch (LayoutNotFoundException exception) {
                   SendMessage.chatToPlayer(
                      player,
                      ChatColor.RED
                         + "Failed to find a layout with ID "
-                        + playerName
+                        + layoutId
                         + ", make sure the ID is spelled correct and the layout still exists. Keep in mind that temporary layouts are removed after 14 days."
                   );
                   return;
@@ -406,7 +423,7 @@ public class MarketplaceIntegration {
                   ChatColor.translateAlternateColorCodes(
                      '&',
                      "&aYou are about to install layout &c%layoutID% &awith data: \n&6Title: &e%title% \n&6Description: &e%description% \n&6Tags: \n&8- &e%tags% \n&6Compatible MC version(s): &e%mcVer% \n&6Created for plugin version: &e%plVer% \n&6Created at: &e%creationDate% \n&6Downloads: &e%downloads% \n&6Shop files: \n&8- &e%files%"
-                        .replace("%layoutID%", playerName)
+                        .replace("%layoutID%", layoutId)
                         .replace("%title%", ((SimpleLayout)simplePair.key).title)
                         .replace("%description%", ((SimpleLayout)simplePair.key).description)
                         .replace("%tags%", String.join("\n&8- &e", ((SimpleLayout)simplePair.key).tags))
@@ -424,14 +441,14 @@ public class MarketplaceIntegration {
                      + ChatColor.GREEN
                      + "Enter 'yes' or 'no' in chat.",
                   player,
-                  element -> this.plugin.runKillableTask(() -> {
-                     if (element) {
-                        File file = this.createLayout(playerName);
+                  confirmed -> this.plugin.runKillableTask(() -> {
+                     if (confirmed) {
+                        File file = this.createLayout(layoutId);
                         Runnable task = () -> {
                            if (!file.exists()) {
                               SendMessage.chatToPlayer(player, ChatColor.RED + "Failed to download layout from server, see console for more details.");
                            } else {
-                              this.installLayout(player, (SimpleLayout)simplePair.key, file, flag);
+                              this.installLayout(player, (SimpleLayout)simplePair.key, file, installConfig);
                            }
                         };
                         if (((SimpleLayout)simplePair.key).requiresAuthorization) {
@@ -439,13 +456,13 @@ public class MarketplaceIntegration {
                            TextComponent textComponent = new TextComponent(TextComponent.fromLegacyText(Lang.DISCORD_VALIDATION_REQUIRED.get().getLegacy()));
                            textComponent.setClickEvent(new ClickEvent(Action.OPEN_URL, this.getAuthorizeURL((String)simplePair.value)));
                            SendMessage.chatToPlayer(player, textComponent);
-                           this.checkVerification(player, playerName, 6000L, () -> {
+                           this.checkVerification(player, layoutId, 6000L, () -> {
                               SendMessage.chatToPlayer(player, ChatColor.GREEN + "Verification success, downloading layout...");
-                              this.downloadFile(playerName, (String)simplePair.value, file, task);
+                              this.downloadFile(layoutId, (String)simplePair.value, file, task);
                            });
                         } else {
                            SendMessage.chatToPlayer(player, ChatColor.GREEN + "Downloading layout...");
-                           this.downloadFile(playerName, (String)simplePair.value, file, task);
+                           this.downloadFile(layoutId, (String)simplePair.value, file, task);
                         }
                      } else {
                         SendMessage.chatToPlayer(player, ChatColor.RED + "Cancelled install process");
@@ -456,45 +473,45 @@ public class MarketplaceIntegration {
          );
    }
 
-   private void installLayout(Player player, SimpleLayout simpleLayout, File file, boolean flag) {
+   private void installLayout(Player player, SimpleLayout simpleLayout, File file, boolean installConfig) {
       SendMessage.chatToPlayer(player, ChatColor.GREEN + "Successfully downloaded layout, extracting files...");
-      if (!this.backupCurrentLayout(player, simpleLayout.files.contains("config.yml") && flag)) {
+      if (!this.backupCurrentLayout(player, simpleLayout.files.contains("config.yml") && installConfig)) {
          SendMessage.chatToPlayer(player, ChatColor.RED + "Layout installation aborted because the backup could not be created.");
          return;
       }
 
-      boolean flag2 = true;
+      boolean success = true;
 
       try {
-         boolean flag3 = false;
+         boolean configEntrySeen = false;
          ZipInputStream zipInputStream = new ZipInputStream(new FileInputStream(file));
 
          for (ZipEntry zipEntry = zipInputStream.getNextEntry(); zipEntry != null; zipEntry = zipInputStream.getNextEntry()) {
             String name = zipEntry.getName();
             if (name.equals("config.yml")) {
-               if (!flag) {
+               if (!installConfig) {
                   name = "temp-" + name;
                }
 
-               flag3 = true;
+               configEntrySeen = true;
             }
 
-            File file2 = new File(this.plugin.getDataFolder(), name.replace("/", File.separator)).getCanonicalFile();
-            if (!file2.toPath().startsWith(this.plugin.getDataFolder().getCanonicalFile().toPath())) {
+            File extractedFile = new File(this.plugin.getDataFolder(), name.replace("/", File.separator)).getCanonicalFile();
+            if (!extractedFile.toPath().startsWith(this.plugin.getDataFolder().getCanonicalFile().toPath())) {
                SendMessage.errorMessage("Skipping unsafe layout entry outside the plugin data folder: " + name);
                continue;
             }
 
-            if (file2.getParentFile() != null && !file2.getParentFile().exists()) {
-               file2.getParentFile().mkdirs();
+            if (extractedFile.getParentFile() != null && !extractedFile.getParentFile().exists()) {
+               extractedFile.getParentFile().mkdirs();
             }
 
-            FileOutputStream fileOutputStream = new FileOutputStream(file2);
-            byte[] value = new byte[1024];
+            FileOutputStream fileOutputStream = new FileOutputStream(extractedFile);
+            byte[] buffer = new byte[1024];
 
-            int value2;
-            while ((value2 = zipInputStream.read(value)) > 0) {
-               fileOutputStream.write(value, 0, value2);
+            int readBytes;
+            while ((readBytes = zipInputStream.read(buffer)) > 0) {
+               fileOutputStream.write(buffer, 0, readBytes);
             }
 
             fileOutputStream.close();
@@ -502,81 +519,81 @@ public class MarketplaceIntegration {
 
          zipInputStream.closeEntry();
          zipInputStream.close();
-         if (simpleLayout.files.contains("config.yml") && !flag) {
+         if (simpleLayout.files.contains("config.yml") && !installConfig) {
             try {
-               File file2 = new File(this.plugin.getDataFolder(), "temp-config.yml");
-               Config config = new Config(file2);
+               File tempConfigFile = new File(this.plugin.getDataFolder(), "temp-config.yml");
+               Config config = new Config(tempConfigFile);
 
-               for (String text : config.getKeys(false)) {
-                  if (!bannedOptions.contains(text)) {
-                     if (listOptions.contains(text) && ConfigManager.getConfig().contains(text)) {
-                        this.addValues(ConfigManager.getConfig(), config, text);
+               for (String layoutEntry : config.getKeys(false)) {
+                  if (!bannedOptions.contains(layoutEntry)) {
+                     if (listOptions.contains(layoutEntry) && ConfigManager.getConfig().contains(layoutEntry)) {
+                        this.addValues(ConfigManager.getConfig(), config, layoutEntry);
                      } else {
-                        ConfigManager.getConfig().set(text, config.get(text));
+                        ConfigManager.getConfig().set(layoutEntry, config.get(layoutEntry));
                      }
                   }
                }
 
                ConfigManager.saveConfig();
-               Files.delete(file2.toPath());
+               Files.delete(tempConfigFile.toPath());
             } catch (ConfigLoadException exception) {
                SendMessage.chatToPlayer(
                   player, ChatColor.RED + "Invalid config.yml format for downloaded layout, try to download the layout again or report this layout as broken."
                );
                SendMessage.warnMessage("A error occurred while reading the config.yml of downloaded shop layout at " + file.getAbsolutePath());
                exception.printStackTrace();
-               flag2 = false;
+               success = false;
             } catch (IOException exception) {
                SendMessage.chatToPlayer(player, ChatColor.RED + "Failed to remove temp config from plugin folder, it may be removed manually.");
                SendMessage.warnMessage("A error occurred while trying to remove temp config at " + file.getAbsolutePath());
                exception.printStackTrace();
-               flag2 = false;
+               success = false;
             }
          }
 
          UpdateChecker.Version version = new UpdateChecker.Version(simpleLayout.requiresAuthorization ? "5.20.2" : "6.10.3");
-         if (!flag
+         if (!installConfig
             && new UpdateChecker.Version(this.plugin.getDescription().getVersion()).isGreater(new UpdateChecker.Version("5.20.2"))
             && new UpdateChecker.Version(simpleLayout.plVer).isSmaller(version)) {
             SendMessage.logDebugMessage("Updating section files from downloaded layout...");
             if (!simpleLayout.files.contains("config.yml")) {
-               for (String text : simpleLayout.files) {
-                  if (!text.equals("config.yml")) {
+               for (String layoutEntry : simpleLayout.files) {
+                  if (!layoutEntry.equals("config.yml")) {
                      try {
-                        File file2 = new File(this.plugin.getDataFolder(), "sections" + File.separator + text);
-                        Config config = new Config(file2);
-                        String text2 = config.getString("slot");
-                        if (text2 != null) {
-                           ArrayList<Integer> slots = this.plugin.calculateAmount.getSlots(text2);
+                        File sectionFile = new File(this.plugin.getDataFolder(), "sections" + File.separator + layoutEntry);
+                        Config config = new Config(sectionFile);
+                        String slotSpec = config.getString("slot");
+                        if (slotSpec != null) {
+                           ArrayList<Integer> slots = this.plugin.calculateAmount.getSlots(slotSpec);
                            if (slots.size() == 1) {
                               config.set("slot", (Integer)slots.get(0) + 2);
                            } else {
-                              config.set("slot", slots.stream().map(element -> String.valueOf(element + 2)).collect(Collectors.joining(",")));
+                              config.set("slot", slots.stream().map(slotIndex -> String.valueOf(slotIndex + 2)).collect(Collectors.joining(",")));
                            }
                         }
 
                         config.save();
                      } catch (ConfigSaveException | ConfigLoadException exception) {
                         SendMessage.chatToPlayer(
-                           player, ChatColor.RED + "Failed to update section config '" + text + "', download this layout again or report this layout as broken."
+                           player, ChatColor.RED + "Failed to update section config '" + layoutEntry + "', download this layout again or report this layout as broken."
                         );
                         SendMessage.warnMessage(
-                           "A error occurred while reading the " + text + " config of downloaded shop layout at " + file.getAbsolutePath()
+                           "A error occurred while reading the " + layoutEntry + " config of downloaded shop layout at " + file.getAbsolutePath()
                         );
                         exception.printStackTrace();
-                        flag2 = false;
+                        success = false;
                      }
                   }
                }
             } else if (!this.plugin.getConfigManager().reload()) {
                SendMessage.chatToPlayer(player, ChatColor.RED + "Failed to reload configs, download this layout again or report this layout as broken.");
                SendMessage.warnMessage("A error occurred while reloading the configuration files of downloaded shop layout at " + file.getAbsolutePath());
-               flag2 = false;
+               success = false;
             }
          }
 
-         if (flag2) {
-            if (flag3) {
+         if (success) {
+            if (configEntrySeen) {
                SendMessage.chatToPlayer(player, ChatColor.GREEN + "Successfully installed shop layout, a server restart is recommended to load all changes.");
             } else {
                SendMessage.chatToPlayer(player, ChatColor.GREEN + "Successfully installed shop layout, use command /sreload to reload all changes.");
@@ -591,37 +608,37 @@ public class MarketplaceIntegration {
       }
    }
 
-   private void addValues(Config config, Config config2, String text) {
-      Object value = config.get(text);
-      Object value2 = config2.get(text);
-      if (value instanceof List && value2 instanceof List) {
-         for (Object value3 : (List)value2) {
-            if (!((List)value).contains(value3)) {
-               ((List)value).add(value3);
+   private void addValues(Config targetConfig, Config sourceConfig, String configKey) {
+      Object targetValue = targetConfig.get(configKey);
+      Object sourceValue = sourceConfig.get(configKey);
+      if (targetValue instanceof List && sourceValue instanceof List) {
+         for (Object sourceElement : (List)sourceValue) {
+            if (!((List)targetValue).contains(sourceElement)) {
+               ((List)targetValue).add(sourceElement);
             }
          }
 
-         config.set(text, value);
-      } else if (value instanceof ConfigurationSection && value2 instanceof ConfigurationSection) {
-         for (String sectionId : ((ConfigurationSection)value2).getKeys(false)) {
-            ((ConfigurationSection)value).set(sectionId, ((ConfigurationSection)value2).get(sectionId));
+         targetConfig.set(configKey, targetValue);
+      } else if (targetValue instanceof ConfigurationSection && sourceValue instanceof ConfigurationSection) {
+         for (String sectionId : ((ConfigurationSection)sourceValue).getKeys(false)) {
+            ((ConfigurationSection)targetValue).set(sectionId, ((ConfigurationSection)sourceValue).get(sectionId));
          }
 
-         config.set(text, value);
+         targetConfig.set(configKey, targetValue);
       }
    }
 
-   private boolean backupCurrentLayout(Player player, boolean flag) {
-      ArrayList<String> values = new ArrayList<>(Collections.singletonList("config.yml"));
-      this.listFiles(new File(this.plugin.getDataFolder() + File.separator + "shops"), true).forEach(entry -> values.add("shops/" + entry));
-      this.listFiles(new File(this.plugin.getDataFolder() + File.separator + "sections"), true).forEach(entry -> values.add("sections/" + entry));
+   private boolean backupCurrentLayout(Player player, boolean layoutIncludesConfig) {
+      ArrayList<String> filesToBackup = new ArrayList<>(Collections.singletonList("config.yml"));
+      this.listFiles(new File(this.plugin.getDataFolder() + File.separator + "shops"), true).forEach(relativePath -> filesToBackup.add("shops/" + relativePath));
+      this.listFiles(new File(this.plugin.getDataFolder() + File.separator + "sections"), true).forEach(relativePath -> filesToBackup.add("sections/" + relativePath));
 
       try {
          Path path = this.createZipFile();
          SendMessage.chatToPlayer(player, ChatColor.GREEN + "Saving backup from current layout as layouts/" + path.getFileName());
          FileOutputStream fileOutputStream = new FileOutputStream(path.toString());
          ZipOutputStream zipOutputStream = new ZipOutputStream(fileOutputStream);
-         this.zipLayout(values, zipOutputStream, false);
+         this.zipLayout(filesToBackup, zipOutputStream, false);
          zipOutputStream.close();
          fileOutputStream.close();
       } catch (IOException exception) {
@@ -630,13 +647,13 @@ public class MarketplaceIntegration {
          return false;
       }
 
-      if (!flag) {
-         values.remove("config.yml");
-         values.add("temp-config.yml");
+      if (!layoutIncludesConfig) {
+         filesToBackup.remove("config.yml");
+         filesToBackup.add("temp-config.yml");
       }
 
-      values.forEach(entry -> {
-         File file = new File(this.plugin.getDataFolder(), entry.replace("/", File.separator));
+      filesToBackup.forEach(relativePath -> {
+         File file = new File(this.plugin.getDataFolder(), relativePath.replace("/", File.separator));
 
          try {
             Files.delete(file.toPath());
@@ -648,31 +665,31 @@ public class MarketplaceIntegration {
       return true;
    }
 
-   private File createLayout(String text) {
-      String text2 = this.plugin.getDataFolder() + File.separator + "layouts" + File.separator + "downloads" + File.separator + text;
-      File file = new File(text2).getParentFile();
+   private File createLayout(String layoutName) {
+      String basePath = this.plugin.getDataFolder() + File.separator + "layouts" + File.separator + "downloads" + File.separator + layoutName;
+      File file = new File(basePath).getParentFile();
       if (!file.exists() || file.isFile()) {
          file.mkdirs();
       }
 
-      int value = 0;
+      int suffix = 0;
 
-      while (new File(text2 + (value > 0 ? "(" + value + ")" : "")).exists()) {
-         value++;
+      while (new File(basePath + (suffix > 0 ? "(" + suffix + ")" : "")).exists()) {
+         suffix++;
       }
 
-      return Paths.get(text2 + (value > 0 ? "(" + value + ")" : "") + ".zip").toFile();
+      return Paths.get(basePath + (suffix > 0 ? "(" + suffix + ")" : "") + ".zip").toFile();
    }
 
-   private String sendRequest(String text, String text2) throws MalformedURLException , IOException, UnsupportedEncodingException{
-      HttpURLConnection httpURLConnection = (HttpURLConnection)new URL(text).openConnection();
+   private String sendRequest(String endpointUrl, String jsonBody) throws MalformedURLException , IOException, UnsupportedEncodingException{
+      HttpURLConnection httpURLConnection = (HttpURLConnection)new URL(endpointUrl).openConnection();
       httpURLConnection.setConnectTimeout(5000);
       httpURLConnection.setDoOutput(true);
       httpURLConnection.setRequestProperty("token", String.valueOf(token));
       httpURLConnection.setRequestProperty("Content-Type", "application/json");
       OutputStream outputStream = httpURLConnection.getOutputStream();
       OutputStreamWriter outputStreamWriter = new OutputStreamWriter(outputStream, "UTF-8");
-      outputStreamWriter.write(text2);
+      outputStreamWriter.write(jsonBody);
       outputStreamWriter.flush();
       outputStreamWriter.close();
       outputStream.close();
@@ -680,35 +697,35 @@ public class MarketplaceIntegration {
       return new BufferedReader(new InputStreamReader(httpURLConnection.getInputStream())).readLine();
    }
 
-   private SimplePair<SimpleLayout, String> getLayout(String text, String text2) throws MalformedURLException, IOException, LayoutNotFoundException, ParseException {
-      HttpURLConnection httpURLConnection = (HttpURLConnection)new URL(getServer() + text2 + "?layout=" + text).openConnection();
+   private SimplePair<SimpleLayout, String> getLayout(String layoutId, String endpointPath) throws MalformedURLException, IOException, LayoutNotFoundException, ParseException {
+      HttpURLConnection httpURLConnection = (HttpURLConnection)new URL(getServer() + endpointPath + "?layout=" + layoutId).openConnection();
       httpURLConnection.setConnectTimeout(5000);
       httpURLConnection.setRequestProperty("token", String.valueOf(token));
       httpURLConnection.connect();
-      String text3 = new BufferedReader(new InputStreamReader(httpURLConnection.getInputStream())).readLine();
+      String responseBody = new BufferedReader(new InputStreamReader(httpURLConnection.getInputStream())).readLine();
       switch (httpURLConnection.getResponseCode()) {
          case 200:
-            SimpleLayout simpleLayout = new SimpleLayout(text3);
+            SimpleLayout simpleLayout = new SimpleLayout(responseBody);
             return new SimplePair<>(simpleLayout, httpURLConnection.getHeaderField("token"));
          case 400:
             throw new LayoutNotFoundException();
          default:
-            throw new NullPointerException("Server responded with " + httpURLConnection.getResponseCode() + ": " + text3);
+            throw new NullPointerException("Server responded with " + httpURLConnection.getResponseCode() + ": " + responseBody);
       }
    }
 
-   private String getAuthorizeURL(String text) {
-      return getServer() + "/authorize?token=" + token + "&layout=" + text;
+   private String getAuthorizeURL(String layoutId) {
+      return getServer() + "/authorize?token=" + token + "&layout=" + layoutId;
    }
 
-   private void checkVerification(Player player, String playerName, long value, Runnable task) {
-      long value2 = value - 100L;
+   private void checkVerification(Player player, String layoutId, long remainingAttempts, Runnable task) {
+      long nextAttempts = remainingAttempts - 100L;
       this.plugin.runKillableTaskLater(() -> {
          try {
-            if (((HttpURLConnection)new URL(getServer() + "/check?token=" + token + "&layout=" + playerName).openConnection()).getResponseCode() == 202) {
+            if (((HttpURLConnection)new URL(getServer() + "/check?token=" + token + "&layout=" + layoutId).openConnection()).getResponseCode() == 202) {
                task.run();
-            } else if (value2 != 0L) {
-               this.checkVerification(player, playerName, value2, task);
+            } else if (nextAttempts != 0L) {
+               this.checkVerification(player, layoutId, nextAttempts, task);
             } else {
                SendMessage.chatToPlayer(player, Lang.VALIDATION_EXPIRED.get());
             }
@@ -718,16 +735,16 @@ public class MarketplaceIntegration {
       }, 100L);
    }
 
-   private void checkStatus(Player player, String playerName, long value, Consumer<MarketplaceIntegration.UploadResponse> task) {
-      long value2;
-      long value3 = value2 = value - 100L;
+   private void checkStatus(Player player, String layoutId, long remainingAttempts, Consumer<MarketplaceIntegration.UploadResponse> task) {
+      long nextAttempts;
+      long currentAttempts = nextAttempts = remainingAttempts - 100L;
       this.plugin
          .runKillableTaskLater(
             () -> {
                HttpURLConnection httpURLConnection = null;
 
                try {
-                  httpURLConnection = (HttpURLConnection)new URL(getServer() + "/getStatus?token=" + token + "&layout=" + playerName).openConnection();
+                  httpURLConnection = (HttpURLConnection)new URL(getServer() + "/getStatus?token=" + token + "&layout=" + layoutId).openConnection();
                   int responseCode = httpURLConnection.getResponseCode();
                   if (responseCode == 200) {
                      task.accept(new MarketplaceIntegration.UploadResponse(true));
@@ -735,10 +752,10 @@ public class MarketplaceIntegration {
                      JsonObject jsonObject = (JsonObject)new Gson()
                         .fromJson(new BufferedReader(new InputStreamReader(httpURLConnection.getErrorStream())).readLine(), JsonObject.class);
                      task.accept(new MarketplaceIntegration.UploadResponse(false, jsonObject.get("reason").getAsString()));
-                  } else if (value3 != 0L) {
-                     this.checkStatus(player, playerName, value3, task);
+                  } else if (currentAttempts != 0L) {
+                     this.checkStatus(player, layoutId, currentAttempts, task);
                   } else {
-                     SendMessage.chatToPlayer(player, ChatColor.RED + "A timeout occurred while uploading layout " + playerName + ", please try again soon.");
+                     SendMessage.chatToPlayer(player, ChatColor.RED + "A timeout occurred while uploading layout " + layoutId + ", please try again soon.");
                   }
                } catch (IOException exception) {
                   exception.printStackTrace();
@@ -753,32 +770,32 @@ public class MarketplaceIntegration {
    private Path createZipFile() {
       DateTimeFormatter dateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd-yyyy");
       LocalDateTime localDateTime = LocalDateTime.now();
-      String text = this.plugin.getDataFolder() + File.separator + "layouts" + File.separator + "layout - " + dateTimeFormatter.format(localDateTime);
-      int value = 0;
+      String basePath = this.plugin.getDataFolder() + File.separator + "layouts" + File.separator + "layout - " + dateTimeFormatter.format(localDateTime);
+      int suffix = 0;
 
-      while (new File(text + (value > 0 ? "(" + value + ")" : "")).exists()) {
-         value++;
+      while (new File(basePath + (suffix > 0 ? "(" + suffix + ")" : "")).exists()) {
+         suffix++;
       }
 
-      return Paths.get(text + (value > 0 ? "(" + value + ")" : "") + ".zip");
+      return Paths.get(basePath + (suffix > 0 ? "(" + suffix + ")" : "") + ".zip");
    }
 
-   private void zipLayout(ArrayList<String> values, ZipOutputStream zipOutputStream, boolean flag) throws FileNotFoundException , IOException{
+   private void zipLayout(ArrayList<String> filePaths, ZipOutputStream zipOutputStream, boolean layoutIncludesConfig) throws FileNotFoundException , IOException{
       File file = this.plugin.getDataFolder();
       if (file.exists() && file.isDirectory()) {
-         for (String text : values) {
-            File file2 = new File(file, text.replace("/", File.separator));
-            if (!file2.isDirectory()) {
-               zipOutputStream.putNextEntry(new ZipEntry(text));
-               if (flag && text.equals("config.yml")) {
-                  zipOutputStream.write(this.stripTelemetry(new FileInputStream(file2)));
+         for (String relativePath : filePaths) {
+            File layoutFile = new File(file, relativePath.replace("/", File.separator));
+            if (!layoutFile.isDirectory()) {
+               zipOutputStream.putNextEntry(new ZipEntry(relativePath));
+               if (layoutIncludesConfig && relativePath.equals("config.yml")) {
+                  zipOutputStream.write(this.stripTelemetry(new FileInputStream(layoutFile)));
                } else {
-                  FileInputStream fileInputStream = new FileInputStream(file2);
-                  byte[] value = new byte[1024];
+                  FileInputStream fileInputStream = new FileInputStream(layoutFile);
+                  byte[] buffer = new byte[1024];
 
-                  int value2;
-                  while ((value2 = fileInputStream.read(value)) >= 0) {
-                     zipOutputStream.write(value, 0, value2);
+                  int readBytes;
+                  while ((readBytes = fileInputStream.read(buffer)) >= 0) {
+                     zipOutputStream.write(buffer, 0, readBytes);
                   }
 
                   fileInputStream.close();
@@ -792,34 +809,34 @@ public class MarketplaceIntegration {
    // download tokens or bStats id in that file.
    private byte[] stripTelemetry(FileInputStream fileInputStream) throws IOException {
       ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-      byte[] value = new byte[1024];
+      byte[] buffer = new byte[1024];
 
-      int value2;
-      while ((value2 = fileInputStream.read(value)) >= 0) {
-         byteArrayOutputStream.write(value, 0, value2);
+      int readBytes;
+      while ((readBytes = fileInputStream.read(buffer)) >= 0) {
+         byteArrayOutputStream.write(buffer, 0, readBytes);
       }
 
       fileInputStream.close();
-      String text = new String(byteArrayOutputStream.toByteArray(), StandardCharsets.UTF_8);
-      String text2 = text.contains("\r\n") ? "\r\n" : "\n";
+      String content = new String(byteArrayOutputStream.toByteArray(), StandardCharsets.UTF_8);
+      String lineSeparator = content.contains("\r\n") ? "\r\n" : "\n";
       StringBuilder builder = new StringBuilder();
-      boolean flag = false;
+      boolean insideBannedSection = false;
 
-      for (String text3 : text.split(text2, -1)) {
-         if (!text3.isEmpty() && !Character.isWhitespace(text3.charAt(0)) && !text3.startsWith("#")) {
-            flag = text3.startsWith("update-checker:") || text3.startsWith("cloud-features:") || text3.startsWith("metrics:");
+      for (String line : content.split(lineSeparator, -1)) {
+         if (!line.isEmpty() && !Character.isWhitespace(line.charAt(0)) && !line.startsWith("#")) {
+            insideBannedSection = line.startsWith("update-checker:") || line.startsWith("cloud-features:") || line.startsWith("metrics:");
          }
 
-         if (!flag) {
-            builder.append(text3).append(text2);
+         if (!insideBannedSection) {
+            builder.append(line).append(lineSeparator);
          }
       }
 
       return builder.toString().getBytes(StandardCharsets.UTF_8);
    }
 
-   private int upload(Path path, String path2) throws MalformedURLException , IOException, ProtocolException{
-      URL url = new URL(getServer() + "/uploadLayout?layout=" + path2);
+   private int upload(Path path, String layoutId) throws MalformedURLException , IOException, ProtocolException{
+      URL url = new URL(getServer() + "/uploadLayout?layout=" + layoutId);
       HttpURLConnection httpURLConnection = (HttpURLConnection)url.openConnection();
       httpURLConnection.setDoOutput(true);
       httpURLConnection.setRequestMethod("POST");
@@ -831,19 +848,19 @@ public class MarketplaceIntegration {
          FileInputStream fileInputStream = new FileInputStream(new File(path.toUri()));
 
          try {
-            byte[] value = new byte[4096];
+            byte[] buffer = new byte[4096];
 
-            int value2;
-            while ((value2 = fileInputStream.read(value)) != -1) {
-               outputStream.write(value, 0, value2);
+            int readBytes;
+            while ((readBytes = fileInputStream.read(buffer)) != -1) {
+               outputStream.write(buffer, 0, readBytes);
             }
 
             outputStream.flush();
          } catch (Throwable exception) {
             try {
                fileInputStream.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
 
             throw exception;
@@ -854,8 +871,8 @@ public class MarketplaceIntegration {
          if (outputStream != null) {
             try {
                outputStream.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -871,13 +888,13 @@ public class MarketplaceIntegration {
       return responseCode;
    }
 
-   private int update(Path path, String path2, String text, String text2) throws MalformedURLException , IOException, ProtocolException{
-      URL url = new URL(getServer() + "/updateLayout?layout=" + path2 + "&token=" + token);
+   private int update(Path path, String layoutId, String authToken, String statusMessage) throws MalformedURLException , IOException, ProtocolException{
+      URL url = new URL(getServer() + "/updateLayout?layout=" + layoutId + "&token=" + token);
       HttpURLConnection httpURLConnection = (HttpURLConnection)url.openConnection();
       httpURLConnection.setDoOutput(true);
       httpURLConnection.setRequestMethod("POST");
-      httpURLConnection.setRequestProperty("token", text);
-      httpURLConnection.setRequestProperty("msg", text2);
+      httpURLConnection.setRequestProperty("token", authToken);
+      httpURLConnection.setRequestProperty("msg", statusMessage);
       httpURLConnection.setRequestProperty("Content-Type", "application/zip");
       OutputStream outputStream = httpURLConnection.getOutputStream();
 
@@ -885,19 +902,19 @@ public class MarketplaceIntegration {
          FileInputStream fileInputStream = new FileInputStream(new File(path.toUri()));
 
          try {
-            byte[] value = new byte[4096];
+            byte[] buffer = new byte[4096];
 
-            int value2;
-            while ((value2 = fileInputStream.read(value)) != -1) {
-               outputStream.write(value, 0, value2);
+            int readBytes;
+            while ((readBytes = fileInputStream.read(buffer)) != -1) {
+               outputStream.write(buffer, 0, readBytes);
             }
 
             outputStream.flush();
          } catch (Throwable exception) {
             try {
                fileInputStream.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
 
             throw exception;
@@ -908,8 +925,8 @@ public class MarketplaceIntegration {
          if (outputStream != null) {
             try {
                outputStream.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
          }
 
@@ -925,19 +942,19 @@ public class MarketplaceIntegration {
       return responseCode;
    }
 
-   private void downloadFile(String text, String text2, File file, Runnable task) {
+   private void downloadFile(String layoutId, String authToken, File file, Runnable task) {
       try {
-         HttpURLConnection httpURLConnection = (HttpURLConnection)new URL(getServer() + "/installLayout?layout=" + text + "&token=" + token).openConnection();
+         HttpURLConnection httpURLConnection = (HttpURLConnection)new URL(getServer() + "/installLayout?layout=" + layoutId + "&token=" + token).openConnection();
          httpURLConnection.setConnectTimeout(5000);
-         httpURLConnection.setRequestProperty("token", text2);
+         httpURLConnection.setRequestProperty("token", authToken);
          httpURLConnection.connect();
          BufferedInputStream bufferedInputStream = new BufferedInputStream(httpURLConnection.getInputStream());
          FileOutputStream fileOutputStream = new FileOutputStream(file);
-         byte[] value = new byte[1024];
+         byte[] buffer = new byte[1024];
 
-         int value2;
-         while ((value2 = bufferedInputStream.read(value, 0, 1024)) != -1) {
-            fileOutputStream.write(value, 0, value2);
+         int readBytes;
+         while ((readBytes = bufferedInputStream.read(buffer, 0, 1024)) != -1) {
+            fileOutputStream.write(buffer, 0, readBytes);
          }
 
          fileOutputStream.close();
@@ -949,21 +966,21 @@ public class MarketplaceIntegration {
       }
    }
 
-   private ArrayList<String> listFiles(File file, boolean flag) {
-      ArrayList values = new ArrayList();
+   private ArrayList<String> listFiles(File file, boolean keepExtension) {
+      ArrayList relativePaths = new ArrayList();
       if (file.exists() && file.isDirectory()) {
-         Arrays.stream(file.listFiles()).forEach(entry -> {
-            if (entry.isDirectory()) {
-               for (String text : this.listFiles(entry, flag)) {
-                  values.add(entry.getName() + "/" + text);
+         Arrays.stream(file.listFiles()).forEach(fileEntry -> {
+            if (fileEntry.isDirectory()) {
+               for (String relativePath : this.listFiles(fileEntry, keepExtension)) {
+                  relativePaths.add(fileEntry.getName() + "/" + relativePath);
                }
             } else {
-               values.add(!flag ? entry.getName().split("\\.")[0] : entry.getName());
+               relativePaths.add(!keepExtension ? fileEntry.getName().split("\\.")[0] : fileEntry.getName());
             }
          });
       }
 
-      return values;
+      return relativePaths;
    }
 
    private void disableCache(HttpURLConnection httpURLConnection) {
@@ -972,6 +989,9 @@ public class MarketplaceIntegration {
       httpURLConnection.setRequestProperty("Expires", "0");
    }
 
+   /**
+    * Whether a marketplace upload creates a new layout or updates an existing one.
+    */
    private static enum UploadReason {
       CREATE,
       UPDATE;
@@ -980,18 +1000,21 @@ public class MarketplaceIntegration {
       }
    }
 
+   /**
+    * Parsed response from the marketplace upload-status endpoint.
+    */
    private class UploadResponse {
       final boolean success;
       final String reason;
 
-      public UploadResponse(boolean flag) {
-         this.success = flag;
+      public UploadResponse(boolean success) {
+         this.success = success;
          this.reason = "";
       }
 
-      public UploadResponse(boolean flag, String text) {
-         this.success = flag;
-         this.reason = text;
+      public UploadResponse(boolean success, String reason) {
+         this.success = success;
+         this.reason = reason;
       }
    }
 }

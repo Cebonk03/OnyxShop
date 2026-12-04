@@ -7,17 +7,20 @@ import com.onyxshop.methodes.SendMessage;
 import com.onyxshop.providers.RequirementManager;
 import org.bukkit.entity.Player;
 
+/**
+ * Requires the player to have (or, with a leading {@code !}, to lack) a permission node.
+ */
 public class PermissionRequirement implements com.onyxshop.providers.requirements.ItemRequirement {
    private final boolean meetsPerm;
    private final String requirement;
    private final String customMSG;
    private final RequirementManager.RequirementLore lore;
 
-   public PermissionRequirement(String permission, List<String> values, String text) {
+   public PermissionRequirement(String permission, List<String> loreLines, String customMessage) {
       this.meetsPerm = !permission.startsWith("!");
       this.requirement = this.meetsPerm ? permission : permission.substring(1);
-      this.lore = RequirementManager.getLore(values, Lang.PERMISSION_REQUIREMENT_LORE.get().toString(), permission);
-      this.customMSG = text;
+      this.lore = RequirementManager.getLore(loreLines, Lang.PERMISSION_REQUIREMENT_LORE.get().toString(), permission);
+      this.customMSG = customMessage;
    }
 
    @Override
@@ -26,15 +29,15 @@ public class PermissionRequirement implements com.onyxshop.providers.requirement
    }
 
    @Override
-   public String[] getLore(Player player, boolean flag, boolean flag2) {
-      return this.lore.get(player, flag, flag2);
+   public String[] getLore(Player player, boolean useFastLore, boolean forcePlainLore) {
+      return this.lore.get(player, useFastLore, forcePlainLore);
    }
 
    @Override
    public void sendNotMetMessage(Player player) {
-      Translatable text = this.customMSG != null ? SendMessage.fromConfig(this.customMSG) : Lang.PERMISSION_REQUIREMENT_NOT_MET.get(player);
-      if (!text.isEmpty()) {
-         SendMessage.chatToPlayer(player, text.replace("%requirement%", this.requirement));
+      Translatable notMetMessage = this.customMSG != null ? SendMessage.fromConfig(this.customMSG) : Lang.PERMISSION_REQUIREMENT_NOT_MET.get(player);
+      if (!notMetMessage.isEmpty()) {
+         SendMessage.chatToPlayer(player, notMetMessage.replace("%requirement%", this.requirement));
       }
    }
 }

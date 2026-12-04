@@ -17,6 +17,11 @@ import com.onyxshop.util.SimpleLocation;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 
+/**
+ * JSON persistence for placed shop stands ({@code stands.json}). Loading silently skips corrupt
+ * entries but reports them; saving overwrites the file atomically through a temp file. Only the
+ * server thread manages stands, so no locking is needed here.
+ */
 public class StandStorage {
    private final File file;
 
@@ -44,30 +49,30 @@ public class StandStorage {
    }
 
    public Set<Stand> getStoredStands() {
-      HashSet values = new HashSet();
+      HashSet storedStands = new HashSet();
 
       try {
          FileReader fileReader = new FileReader(this.file);
 
          try {
-            for (Object value : JsonUtil.parseArray(fileReader)) {
+            for (Object rawStand : JsonUtil.parseArray(fileReader)) {
                try {
-                  JSONObject jsonObject = (JSONObject)value;
+                  JSONObject jsonObject = (JSONObject)rawStand;
                   int id = JsonUtil.getLong(jsonObject, "stand_id").intValue();
                   SimpleLocation simpleLocation = new SimpleLocation(JsonUtil.getString(jsonObject, "location"), id);
                   StandType standType = StandType.fromName(JsonUtil.getString(jsonObject, "type"));
-                  String text = JsonUtil.getString(jsonObject, "item");
+                  String itemPath = JsonUtil.getString(jsonObject, "item");
                   StandSettings standSettings = new StandSettings(JsonUtil.getString(jsonObject, "settings"));
-                  values.add(new Stand(id, simpleLocation, text, standType, standSettings));
+                  storedStands.add(new Stand(id, simpleLocation, itemPath, standType, standSettings));
                } catch (Exception exception) {
-                  SendMessage.errorMessage(Lang.ERROR_LOADING_SHOP_STAND.get().replace("%stand%", value.toString()).replace("%reason%", exception.getMessage()));
+                  SendMessage.errorMessage(Lang.ERROR_LOADING_SHOP_STAND.get().replace("%stand%", rawStand.toString()).replace("%reason%", exception.getMessage()));
                }
             }
          } catch (Throwable exception) {
             try {
                fileReader.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
 
             throw exception;
@@ -79,17 +84,18 @@ public class StandStorage {
          exception.printStackTrace();
       }
 
-      return values;
+      return storedStands;
    }
 
-   public void save(Set<Stand> values) {
-      this.saveToFile(values);
+   /** Persists every stand in the set, replacing the previous file contents. */
+   public void save(Set<Stand> stands) {
+      this.saveToFile(stands);
    }
 
-   private void saveToFile(Set<Stand> values) {
-      JSONArray jsonArray = this.toJSON(values);
+   private void saveToFile(Set<Stand> stands) {
+      JSONArray jsonArray = this.toJSON(stands);
       if (jsonArray != null) {
-         SendMessage.logDebugMessage(Lang.SAVING_SHOP_STANDS.get().replace("%count%", String.valueOf(values.size())));
+         SendMessage.logDebugMessage(Lang.SAVING_SHOP_STANDS.get().replace("%count%", String.valueOf(stands.size())));
 
          try {
             FileWriter fileWriter = new FileWriter(this.file);
@@ -100,8 +106,8 @@ public class StandStorage {
             } catch (Throwable exception) {
                try {
                   fileWriter.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
+               } catch (Throwable closeException) {
+                  exception.addSuppressed(closeException);
                }
 
                throw exception;
@@ -115,13 +121,13 @@ public class StandStorage {
       }
    }
 
-   private JSONArray toJSON(Set<Stand> values) {
-      if (values.isEmpty()) {
+   private JSONArray toJSON(Set<Stand> stands) {
+      if (stands.isEmpty()) {
          return null;
       } else {
          JSONArray jsonArray = new JSONArray();
 
-         for (Stand stand : values) {
+         for (Stand stand : stands) {
             jsonArray.add(stand.serialize());
          }
 

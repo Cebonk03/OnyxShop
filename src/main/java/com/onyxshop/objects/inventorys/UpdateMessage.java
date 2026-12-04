@@ -15,6 +15,10 @@ import org.bukkit.conversations.Prompt;
 import org.bukkit.conversations.StringPrompt;
 import org.bukkit.entity.Player;
 
+/**
+* Chat conversation that collects an update or announcement message and hands it to the
+* caller's callback.
+*/
 public class UpdateMessage {
    private ConversationFactory factory;
    private Conversation conv;
@@ -36,8 +40,8 @@ public class UpdateMessage {
                return "§aEnter a update message of the changes made in this update, maximum 128 characters.";
             }
 
-            public Prompt acceptInput(ConversationContext conversationContext, String text) {
-               conversationContext.setSessionData("result", text);
+            public Prompt acceptInput(ConversationContext conversationContext, String input) {
+               conversationContext.setSessionData("result", input);
                return Prompt.END_OF_CONVERSATION;
             }
          })
@@ -57,20 +61,20 @@ public class UpdateMessage {
       public void conversationAbandoned(ConversationAbandonedEvent event) {
          Player player = (Player)event.getContext().getForWhom();
          if (event.gracefulExit()) {
-            String text = (String)event.getContext().getSessionData("result");
-            if (text.length() < 16) {
+            String message = (String)event.getContext().getSessionData("result");
+            if (message.length() < 16) {
                SendMessage.chatToPlayer(player, "§cMessage must be longer as 16 characters, please write a descriptive explanation of your update");
                UpdateMessage.this.startConversation(player);
                return;
             }
 
-            if (text.length() > 128) {
+            if (message.length() > 128) {
                SendMessage.chatToPlayer(player, "§cMessage cannot be longer as 128 characters, please write a descriptive explanation of your update");
                UpdateMessage.this.startConversation(player);
                return;
             }
 
-            UpdateMessage.this.onComplete.accept(text);
+            UpdateMessage.this.onComplete.accept(message);
          } else {
             SendMessage.chatToPlayer(player, Lang.EXITED_CONVERSATION.get());
          }

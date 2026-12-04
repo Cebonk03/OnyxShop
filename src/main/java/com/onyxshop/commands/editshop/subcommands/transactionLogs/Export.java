@@ -24,6 +24,10 @@ import com.onyxshop.util.Transaction;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 
+/**
+ * {@code /editshop logs export} — exports the transaction log to a JSON file in the plugin
+ * data folder and reports the resulting file.
+ */
 public class Export extends SubCommad {
    private final OnyxShop plugin;
 
@@ -52,47 +56,47 @@ public class Export extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
-      SendMessage.infoMessage(value, "Exporting transaction data, this can take some time depending on the size of the transactions database...");
-      this.plugin.runTaskAsync(() -> this.retrieveAndCreate(value));
+   public void perform(Object sender, String[] args) {
+      SendMessage.infoMessage(sender, "Exporting transaction data, this can take some time depending on the size of the transactions database...");
+      this.plugin.runTaskAsync(() -> this.retrieveAndCreate(sender));
    }
 
-   public void retrieveAndCreate(Object value) {
+   public void retrieveAndCreate(Object sender) {
       long startTime = System.currentTimeMillis();
-      String text = this.plugin.getTransactionLog().exportLogs();
+      String logsJson = this.plugin.getTransactionLog().exportLogs();
 
       try {
-         new Gson().fromJson(text, JsonObject.class);
+         new Gson().fromJson(logsJson, JsonObject.class);
       } catch (JsonSyntaxException exception) {
-         SendMessage.sendMessage(value, "A unknown error occurred while exporting logs data");
+         SendMessage.sendMessage(sender, "A unknown error occurred while exporting logs data");
          exception.printStackTrace();
          return;
       }
 
       try {
-         String text2 = this.export(text);
-         JsonObject jsonObject = (JsonObject)new Gson().fromJson(text2, JsonObject.class);
+         String base64Json = this.export(logsJson);
+         JsonObject jsonObject = (JsonObject)new Gson().fromJson(base64Json, JsonObject.class);
          String asString = jsonObject.get("response").getAsString();
          if (asString.equals("error")) {
-            SendMessage.errorMessage(value, "Failed to export logs at this time with reason: " + asString);
+            SendMessage.errorMessage(sender, "Failed to export logs at this time with reason: " + asString);
             return;
          }
 
-         String asString2 = jsonObject.get("id").getAsString();
+         String logId = jsonObject.get("id").getAsString();
          this.plugin.runTask(() -> {
-            SendMessage.infoMessage(value, "Took " + (System.currentTimeMillis() - startTime) + "ms to create logs view");
-            SendMessage.infoMessage(value, "Log id: " + ChatColor.WHITE + asString2);
+            SendMessage.infoMessage(sender, "Took " + (System.currentTimeMillis() - startTime) + "ms to create logs view");
+            SendMessage.infoMessage(sender, "Log id: " + ChatColor.WHITE + logId);
          });
       } catch (NullPointerException exception) {
-         SendMessage.errorMessage(value, "Failed to export logs at this point, please try again soon.");
+         SendMessage.errorMessage(sender, "Failed to export logs at this point, please try again soon.");
          exception.printStackTrace();
       } catch (Exception exception) {
-         SendMessage.errorMessage(value, "Unable to reach API server at this point, see console for more details.");
+         SendMessage.errorMessage(sender, "Unable to reach API server at this point, see console for more details.");
          exception.printStackTrace();
       }
    }
 
-   private String export(String text) throws IOException {
+   private String export(String logsJson) throws IOException {
       URL url = new URL(MarketplaceIntegration.getServer() + "/exportLogs");
       HttpURLConnection httpURLConnection = (HttpURLConnection)url.openConnection();
       httpURLConnection.setConnectTimeout(5000);
@@ -101,7 +105,7 @@ public class Export extends SubCommad {
       httpURLConnection.setRequestProperty("Content-Type", "application/json");
       OutputStream outputStream = httpURLConnection.getOutputStream();
       OutputStreamWriter outputStreamWriter = new OutputStreamWriter(outputStream, StandardCharsets.UTF_8);
-      outputStreamWriter.write(text);
+      outputStreamWriter.write(logsJson);
       outputStreamWriter.flush();
       outputStreamWriter.close();
       outputStream.close();
@@ -109,7 +113,7 @@ public class Export extends SubCommad {
       return new BufferedReader(new InputStreamReader(httpURLConnection.getInputStream())).readLine();
    }
 
-   private File saveToFile(String text) {
+   private File saveToFile(String logsJson) {
       File file = new File(this.plugin.getDataFolder(), "logs.json");
 
       try {
@@ -124,13 +128,13 @@ public class Export extends SubCommad {
          FileWriter fileWriter = new FileWriter(file);
 
          try {
-            fileWriter.write(text);
+            fileWriter.write(logsJson);
             fileWriter.flush();
          } catch (Throwable exception) {
             try {
                fileWriter.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
 
             throw exception;
@@ -146,7 +150,7 @@ public class Export extends SubCommad {
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
+   public List<String> getTabCompletion(String[] args) {
       return null;
    }
 

@@ -14,10 +14,18 @@ import com.onyxshop.util.EconomyHandler;
 import org.bukkit.configuration.ConfigurationSection;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Factory for price formatters that render currency amounts for display.
+ *
+ * Each formatter is configured from the {@code currency-formats} config section
+ * (optionally per section id) and falls back to the global format settings. Format
+ * instances wrap a mutable {@link NumberFormat} and are not thread-safe.
+ */
 public class PriceFormatter {
    public PriceFormatter() {
    }
 
+   /** Returns a formatter for the global currency format settings. */
    public static PriceFormatter.Format getFormatter() {
       Locale locale = Locale.forLanguageTag(ConfigManager.getConfig().getString("locale", "en-US"));
       NumberFormat numberFormat = getCurrencyFormat(locale, ConfigManager.getConfig().getString("currency-format", "#,##0.00"), "currency-format");
@@ -27,6 +35,11 @@ public class PriceFormatter {
          : new PriceFormatter.ShortFormat(locale, numberFormat, magnitudes.toArray(new String[0])));
    }
 
+   /**
+    * Returns a formatter for the given config section id, falling back to the
+    * default formatter when the section defines no format, locale, or
+    * abbreviations.
+    */
    public static PriceFormatter.Format getFormatter(String sectionId) {
       if (!ConfigManager.getConfig().contains(sectionId + ".format")
          && !ConfigManager.getConfig().contains(sectionId + ".locale")
@@ -42,44 +55,44 @@ public class PriceFormatter {
       }
    }
 
-   private static String getFormat(String text) {
-      String text2 = ConfigManager.getConfig().getString("currency-format", "#,##0.00");
-      return ConfigManager.getConfig().getString(text + ".format", text2);
+   private static String getFormat(String sectionId) {
+      String defaultFormat = ConfigManager.getConfig().getString("currency-format", "#,##0.00");
+      return ConfigManager.getConfig().getString(sectionId + ".format", defaultFormat);
    }
 
-   private static String getLocale(String text) {
-      String text2 = ConfigManager.getConfig().getString("locale", "en-US");
-      return ConfigManager.getConfig().getString(text + ".locale", text2);
+   private static String getLocale(String sectionId) {
+      String defaultLocale = ConfigManager.getConfig().getString("locale", "en-US");
+      return ConfigManager.getConfig().getString(sectionId + ".locale", defaultLocale);
    }
 
-   private static List<String> getMagnitudes(@Nullable String text) {
-      if (text == null || !ConfigManager.getConfig().contains(text + ".abbreviations.enabled")) {
+   private static List<String> getMagnitudes(@Nullable String sectionId) {
+      if (sectionId == null || !ConfigManager.getConfig().contains(sectionId + ".abbreviations.enabled")) {
          return (List<String>)(ConfigManager.getConfig().getBoolean("abbreviations.enabled")
             ? ConfigManager.getConfig().getStringList("abbreviations.formats")
             : new ArrayList<>());
       } else {
-         return (List<String>)(ConfigManager.getConfig().getBoolean(text + ".abbreviations.enabled")
-            ? ConfigManager.getConfig().getStringList(text + ".abbreviations.formats")
+         return (List<String>)(ConfigManager.getConfig().getBoolean(sectionId + ".abbreviations.enabled")
+            ? ConfigManager.getConfig().getStringList(sectionId + ".abbreviations.formats")
             : new ArrayList<>());
       }
    }
 
    private static List<String> getMagnitudes(ConfigurationSection section) {
-      ArrayList values = new ArrayList();
+      ArrayList magnitudes = new ArrayList();
 
-      for (String text : section.getKeys(false)) {
-         values.add(section.getString(text));
+      for (String key : section.getKeys(false)) {
+         magnitudes.add(section.getString(key));
       }
 
-      return values;
+      return magnitudes;
    }
 
-   private static NumberFormat getCurrencyFormat(Locale locale, String text, String text2) {
+   private static NumberFormat getCurrencyFormat(Locale locale, String pattern, String configPath) {
       DecimalFormat decimalFormat;
       try {
-         decimalFormat = new DecimalFormat(text, DecimalFormatSymbols.getInstance(locale));
+         decimalFormat = new DecimalFormat(pattern, DecimalFormatSymbols.getInstance(locale));
       } catch (IllegalArgumentException exception) {
-         SendMessage.warnMessage("Could not load currency format of '" + text + "' at " + text2 + ", with reason: " + exception.getMessage());
+         SendMessage.warnMessage("Could not load currency format of '" + pattern + "' at " + configPath + ", with reason: " + exception.getMessage());
          decimalFormat = new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(locale));
       }
 
@@ -87,12 +100,14 @@ public class PriceFormatter {
       return decimalFormat;
    }
 
+   /** Strategy that renders a currency amount and rounds values before storage. */
    public interface Format {
       String format(EconomyProvider economy, double amount);
 
       double round(double amount);
    }
 
+   /** Plain formatter that uses the configured number pattern with no abbreviation. */
    public static final class LongFormat implements PriceFormatter.Format {
       private final int decimalPoints;
       private final Locale locale;
@@ -113,23 +128,27 @@ public class PriceFormatter {
 
       @Override
       public double round(double amount) {
-         long value = (long)Math.pow(10.0, this.decimalPoints);
-         amount *= value;
-         long value2 = Math.round(amount);
-         return (double)value2 / value;
+         long scale = (long)Math.pow(10.0, this.decimalPoints);
+         amount *= scale;
+         long roundedAmount = Math.round(amount);
+         return (double)roundedAmount / scale;
       }
    }
 
+   /**
+    * Formatter that abbreviates large amounts using magnitude suffixes (for
+    * example {@code 1.5k}) and falls back to the plain pattern below the threshold.
+    */
    public static final class ShortFormat implements PriceFormatter.Format {
       private final int decimalPoints;
       private final Locale locale;
       private final NumberFormat format;
       private final String[] magnitudes;
 
-      public ShortFormat(Locale locale, NumberFormat numberFormat, String[] values) {
+      public ShortFormat(Locale locale, NumberFormat numberFormat, String[] magnitudeSuffixes) {
          this.locale = locale;
          this.format = numberFormat;
-         this.magnitudes = values;
+         this.magnitudes = magnitudeSuffixes;
          this.decimalPoints = numberFormat.getMaximumFractionDigits();
       }
 
@@ -146,22 +165,22 @@ public class PriceFormatter {
 
       @Override
       public double round(double amount) {
-         long value = (long)Math.pow(10.0, this.decimalPoints);
-         amount *= value;
-         long value2 = Math.round(amount);
-         return (double)value2 / value;
+         long scale = (long)Math.pow(10.0, this.decimalPoints);
+         amount *= scale;
+         long roundedAmount = Math.round(amount);
+         return (double)roundedAmount / scale;
       }
 
       private String formatShort(double amount) {
-         int value = 0;
+         int magnitudeIndex = 0;
 
          while (true) {
             amount /= 1000.0;
             if (amount < 1000.0) {
-               return amount == (int)amount ? (int)amount + this.magnitudes[value] : String.format(this.locale, "%,.1f", amount) + this.magnitudes[value];
+               return amount == (int)amount ? (int)amount + this.magnitudes[magnitudeIndex] : String.format(this.locale, "%,.1f", amount) + this.magnitudes[magnitudeIndex];
             }
 
-            value++;
+            magnitudeIndex++;
          }
       }
    }

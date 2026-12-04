@@ -4,6 +4,11 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import com.onyxshop.files.Lang;
 
+/**
+ * Duration parsing/formatting helpers. Durations are expressed as space-separated
+ * tokens such as {@code 1d 2h 30m}; each unit's suffix and translated name come
+ * from the language file.
+ */
 public class TimeUtils {
    private static String[] timeFormats = new String[]{
       Lang.TIME_FORMAT_SECONDS.get().getLegacy(),
@@ -15,17 +20,22 @@ public class TimeUtils {
    public TimeUtils() {
    }
 
-   public static long getTime(String text) throws ParseException {
+   /**
+    * Parses a duration string into milliseconds.
+    *
+    * @throws ParseException when a token has an unknown unit or a non-numeric value
+    */
+   public static long getTime(String duration) throws ParseException {
       long time = 0L;
 
-      for (String text2 : text.split(" ")) {
-         TimeUtils.TimeUnit timeUnit = TimeUtils.TimeUnit.fromFormat(text2.replaceAll("\\d", ""));
+      for (String token : duration.split(" ")) {
+         TimeUtils.TimeUnit timeUnit = TimeUtils.TimeUnit.fromFormat(token.replaceAll("\\d", ""));
          if (timeUnit == null) {
-            throw new ParseException("Invalid date object for '" + text2.replaceAll("\\d", "") + "'", 1);
+            throw new ParseException("Invalid date object for '" + token.replaceAll("\\d", "") + "'", 1);
          }
 
          try {
-            time += timeUnit.toMillis(Integer.parseInt(text2.replaceAll("[a-zA-Z]", "")));
+            time += timeUnit.toMillis(Integer.parseInt(token.replaceAll("[a-zA-Z]", "")));
          } catch (NumberFormatException exception) {
             throw new ParseException("Could not parse the given date object", 1);
          }
@@ -34,18 +44,19 @@ public class TimeUtils {
       return time;
    }
 
+   /** Formats a millisecond duration using the largest applicable units. */
    public static String getReadableTime(long time) {
       StringBuilder builder = new StringBuilder();
 
       for (TimeUtils.TimeUnit timeUnit : TimeUtils.TimeUnit.VALUES) {
-         long time2 = time / timeUnit.millis;
-         if (time2 != 0L) {
+         long unitCount = time / timeUnit.millis;
+         if (unitCount != 0L) {
             if (!builder.toString().isEmpty()) {
                builder.append(" ");
             }
 
-            builder.append(time2).append(timeUnit.translated);
-            time -= time2 * timeUnit.millis;
+            builder.append(unitCount).append(timeUnit.translated);
+            time -= unitCount * timeUnit.millis;
          }
       }
 
@@ -65,16 +76,17 @@ public class TimeUtils {
       return builder.toString();
    }
 
-   public static String getDate(long value) {
+   public static String getDate(long timestamp) {
       SimpleDateFormat simpleDateFormat = new SimpleDateFormat("E, dd MMM yyyy");
-      return simpleDateFormat.format(value);
+      return simpleDateFormat.format(timestamp);
    }
 
-   public static String getDateTime(long time) {
+   public static String getDateTime(long timestamp) {
       SimpleDateFormat simpleDateFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-      return simpleDateFormat.format(time);
+      return simpleDateFormat.format(timestamp);
    }
 
+   /** Duration units with their millisecond factor and display suffix. */
    private static enum TimeUnit {
       SECONDS(1000L, "s", Lang.TIME_FORMAT_SECONDS.get().getLegacy()),
       MINUTES(SECONDS.toMillis(60L), "m", Lang.TIME_FORMAT_MINUTES.get().getLegacy()),
@@ -88,15 +100,15 @@ public class TimeUtils {
       public final String translated;
       public static final TimeUtils.TimeUnit[] VALUES = new TimeUtils.TimeUnit[]{MONTHS, WEEKS, DAYS, HOURS, MINUTES, SECONDS};
 
-      private TimeUnit(long time, String text, String text2) {
-         this.millis = time;
-         this.format = text;
-         this.translated = text2;
+      private TimeUnit(long millis, String format, String translated) {
+         this.millis = millis;
+         this.format = format;
+         this.translated = translated;
       }
 
-      public static TimeUtils.TimeUnit fromFormat(String text) {
+      public static TimeUtils.TimeUnit fromFormat(String formatText) {
          for (TimeUtils.TimeUnit timeUnit : VALUES) {
-            if (timeUnit.format.equals(text)) {
+            if (timeUnit.format.equals(formatText)) {
                return timeUnit;
             }
          }

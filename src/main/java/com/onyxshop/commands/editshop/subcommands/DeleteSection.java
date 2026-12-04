@@ -12,6 +12,9 @@ import com.onyxshop.util.PermissionsCache;
 import org.bukkit.command.CommandSender;
 import org.bukkit.util.StringUtil;
 
+/**
+ * {@code /editshop deletesection <section>} — deletes a shop section's config and shops file.
+ */
 public class DeleteSection extends SubCommad {
    private final Methods methods;
    private final OnyxShop plugin;
@@ -43,26 +46,26 @@ public class DeleteSection extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
-      if (values.length > 1) {
-         this.section = this.methods.getSection(value, values[1]);
+   public void perform(Object sender, String[] args) {
+      if (args.length > 1) {
+         this.section = this.methods.getSection(sender, args[1]);
          if (this.section != null) {
-            this.deleteSection(value);
+            this.deleteSection(sender);
          }
       } else {
-         SendMessage.warnMessage(value, this.getSyntax());
+         SendMessage.warnMessage(sender, this.getSyntax());
       }
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
-      switch (values.length) {
+   public List<String> getTabCompletion(String[] args) {
+      switch (args.length) {
          case 2:
-            if (!values[1].isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[1], this.plugin.getShopSections(), values2);
-               Collections.sort(values2);
-               return values2;
+            if (!args[1].isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[1], this.plugin.getShopSections(), suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return this.plugin.getShopSections();
@@ -71,11 +74,11 @@ public class DeleteSection extends SubCommad {
       }
    }
 
-   private void deleteSection(Object value) {
-      SendMessage.sendMessage(value, Lang.EDITSHOP_REMOVING_SECTION.get());
+   private void deleteSection(Object sender) {
+      SendMessage.sendMessage(sender, Lang.EDITSHOP_REMOVING_SECTION.get());
       this.plugin.getConfigManager().deleteSection(this.section);
       this.plugin.getConfigManager().deleteShopsConfig(this.section);
-      SendMessage.sendMessage(value, Lang.EDITSHOP_REMOVED_SECTION.get().replace("%itemPath%", "ShopSections." + this.section));
-      SendMessage.sendMessage(value, Lang.EDITSHOP_RELOAD_SHOP_TO_SEE_CHANGES.get());
+      SendMessage.sendMessage(sender, Lang.EDITSHOP_REMOVED_SECTION.get().replace("%itemPath%", "ShopSections." + this.section));
+      SendMessage.sendMessage(sender, Lang.EDITSHOP_RELOAD_SHOP_TO_SEE_CHANGES.get());
    }
 }

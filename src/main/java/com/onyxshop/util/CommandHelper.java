@@ -15,14 +15,24 @@ import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
+/**
+ * Executes the commands attached to shop items and click actions. Commands may
+ * be plain, player-scoped ({@code p:}), op-scoped ({@code o:}), or carry a
+ * {@code <ticks>::} prefix for delayed execution. Placeholders and price/quantity
+ * tokens are substituted before dispatch.
+ *
+ * <p>Scheduling goes through the plugin's platform scheduler so delayed commands
+ * run on the correct region/thread. Console commands are always dispatched from
+ * the console sender; op-scoped commands temporarily grant and revoke operator.</p>
+ */
 public class CommandHelper {
    private static OnyxShop plugin;
 
-   public CommandHelper(OnyxShop plugin2) {
-      plugin = plugin2;
+   public CommandHelper(OnyxShop plugin) {
+      CommandHelper.plugin = plugin;
    }
 
-   public static void executeCommandItem(ShopItem shopItem, Player player, CommandType commandType, Map<EcoType, Double> map, int value) {
+   public static void executeCommandItem(ShopItem shopItem, Player player, CommandType commandType, Map<EcoType, Double> map, int quantity) {
       executeCommandItem(
          shopItem,
          player,
@@ -32,11 +42,11 @@ public class CommandHelper {
             : plugin.formatPrices(
                null, map, commandType == CommandType.BUY && shopItem.getABuyPrice().isAll() || commandType == CommandType.SELL && shopItem.getASellPrice().isAll()
             ),
-         value
+         quantity
       );
    }
 
-   public static void executeCommandItem(ShopItem shopItem, Player player, CommandType commandType, String command, int value) {
+   public static void executeCommandItem(ShopItem shopItem, Player player, CommandType commandType, String command, int quantity) {
       Iterator iterator = plugin.versionHandler.getNBTCommands(shopItem.getShopItem(), commandType).iterator();
 
       while (true) {
@@ -53,15 +63,15 @@ public class CommandHelper {
             }
 
             try {
-               long value2 = Long.parseLong(itemId.split("::")[0]);
-               executeDelayedCommand(shopItem, player, getCommand(itemId.split("::")[1], shopItem, value, command), value2);
-               plugin.getDelayedCommandProvider().addDelayedCommand(itemId.split("::")[1], value2 / 20L * 1000L, shopItem, player, command, value);
+               long delayTicks = Long.parseLong(itemId.split("::")[0]);
+               executeDelayedCommand(shopItem, player, getCommand(itemId.split("::")[1], shopItem, quantity, command), delayTicks);
+               plugin.getDelayedCommandProvider().addDelayedCommand(itemId.split("::")[1], delayTicks / 20L * 1000L, shopItem, player, command, quantity);
             } catch (NumberFormatException exception) {
                break;
             }
          }
 
-         executeDelayedCommand(shopItem, player, getCommand(itemId, shopItem, value, command), 1L);
+         executeDelayedCommand(shopItem, player, getCommand(itemId, shopItem, quantity, command), 1L);
       }
    }
 
@@ -82,9 +92,9 @@ public class CommandHelper {
             }
 
             try {
-               long value = Long.parseLong(command.split("::")[0]);
-               executeDelayedCommand(displayItem, player, displayItem instanceof ShopItem ? getCommand(command.split("::")[1], (ShopItem)displayItem) : command.split("::")[1], value);
-               plugin.getDelayedCommandProvider().addDelayedCommand(command.split("::")[1], value / 20L * 1000L, displayItem, player);
+               long delayTicks = Long.parseLong(command.split("::")[0]);
+               executeDelayedCommand(displayItem, player, displayItem instanceof ShopItem ? getCommand(command.split("::")[1], (ShopItem)displayItem) : command.split("::")[1], delayTicks);
+               plugin.getDelayedCommandProvider().addDelayedCommand(command.split("::")[1], delayTicks / 20L * 1000L, displayItem, player);
             } catch (NumberFormatException exception) {
                break;
             }
@@ -94,31 +104,31 @@ public class CommandHelper {
       }
    }
 
-   public static void executeClickCommands(List<String> playerNames, Player player) {
-      Iterator iterator = playerNames.iterator();
+   public static void executeClickCommands(List<String> commands, Player player) {
+      Iterator iterator = commands.iterator();
 
       while (true) {
-         String text;
+         String command;
          while (true) {
             if (!iterator.hasNext()) {
                return;
             }
 
-            text = (String)iterator.next();
-            if (!text.contains("::")) {
+            command = (String)iterator.next();
+            if (!command.contains("::")) {
                break;
             }
 
             try {
-               long value = Long.parseLong(text.split("::")[0]);
-               executeDelayedCommand(null, player, text.split("::")[1], value);
-               plugin.getDelayedCommandProvider().addDelayedCommand(text.split("::")[1], value / 20L * 1000L, null, player);
+               long delayTicks = Long.parseLong(command.split("::")[0]);
+               executeDelayedCommand(null, player, command.split("::")[1], delayTicks);
+               plugin.getDelayedCommandProvider().addDelayedCommand(command.split("::")[1], delayTicks / 20L * 1000L, null, player);
             } catch (NumberFormatException exception) {
                break;
             }
          }
 
-         executeDelayedCommand(null, player, text, 1L);
+         executeDelayedCommand(null, player, command, 1L);
       }
    }
 
@@ -139,42 +149,42 @@ public class CommandHelper {
 
       UserManager.getUser(player).setOpenNewGUI(true);
       if (command.startsWith("p:")) {
-         String text = command.substring(2);
-         executeCommand(() -> Bukkit.dispatchCommand(player, text), player);
+         String resolvedCommand = command.substring(2);
+         executeCommand(() -> Bukkit.dispatchCommand(player, resolvedCommand), player);
       } else if (command.startsWith("o:")) {
-         String text = command.substring(2);
+         String resolvedCommand = command.substring(2);
          executeCommand(() -> {
-            boolean flag = player.isOp();
-            if (!flag) {
+            boolean isOp = player.isOp();
+            if (!isOp) {
                try {
                   player.setOp(true);
-                  Bukkit.dispatchCommand(player, text);
+                  Bukkit.dispatchCommand(player, resolvedCommand);
                } finally {
                   player.setOp(false);
                }
             } else {
-               Bukkit.dispatchCommand(player, text);
+               Bukkit.dispatchCommand(player, resolvedCommand);
             }
          }, player);
       } else {
-         String text = command;
-         executeCommand(() -> Bukkit.dispatchCommand(Bukkit.getServer().getConsoleSender(), text), null);
+         String resolvedCommand = command;
+         executeCommand(() -> Bukkit.dispatchCommand(Bukkit.getServer().getConsoleSender(), resolvedCommand), null);
       }
    }
 
    public static void executeDelayedCommand(ScheduleCache.DelayedCommand delayedCommand) {
       Map<String, String> args = delayedCommand.getArgs();
       DisplayItem displayItem = args.containsKey("item") ? plugin.getDisplayItem((String)args.get("item")) : null;
-      int value = 1;
+      int quantity = 1;
 
       try {
-         value = Integer.parseInt(args.getOrDefault("amount", "1"));
+         quantity = Integer.parseInt(args.getOrDefault("amount", "1"));
       } catch (NumberFormatException exception) {
       }
 
       String command = displayItem != null
-         ? (displayItem instanceof ShopItem ? getCommand(delayedCommand.getTask(), (ShopItem)displayItem, value, args.getOrDefault("price", "null")) : delayedCommand.getTask())
-         : delayedCommand.getTask().replace("%quantity%", String.valueOf(value)).replace("%price%", args.getOrDefault("price", "null"));
+         ? (displayItem instanceof ShopItem ? getCommand(delayedCommand.getTask(), (ShopItem)displayItem, quantity, args.getOrDefault("price", "null")) : delayedCommand.getTask())
+         : delayedCommand.getTask().replace("%quantity%", String.valueOf(quantity)).replace("%price%", args.getOrDefault("price", "null"));
       OfflinePlayer offlinePlayer = args.containsKey("uuid")
          ? Bukkit.getOfflinePlayer(UUID.fromString((String)args.get("uuid")))
          : (args.containsKey("player") ? Bukkit.getOfflinePlayer((String)args.get("player")) : null);
@@ -193,8 +203,8 @@ public class CommandHelper {
             command = command.substring(1);
          }
 
-         String text = command;
-         executeCommand(() -> Bukkit.dispatchCommand(Bukkit.getServer().getConsoleSender(), text), null);
+         String resolvedCommand = command;
+         executeCommand(() -> Bukkit.dispatchCommand(Bukkit.getServer().getConsoleSender(), resolvedCommand), null);
       } else {
          SendMessage.errorMessage(
             "Failed to execute cached delayed command '" + command + "' as player '" + offlinePlayer.getName() + "' because the target is not online, skipping..."
@@ -202,12 +212,12 @@ public class CommandHelper {
       }
    }
 
-   private static void executeDelayedCommand(DisplayItem displayItem, Player player, String command, long value) {
-      plugin.runTaskLater(() -> executeCommand(displayItem, player, command), value);
+   private static void executeDelayedCommand(DisplayItem displayItem, Player player, String command, long delayTicks) {
+      plugin.runTaskLater(() -> executeCommand(displayItem, player, command), delayTicks);
    }
 
-   private static String getCommand(String command, ShopItem shopItem, int value, String shopId) {
-      return getCommand(command, shopItem).replace("%quantity%", String.valueOf(value)).replace("%price%", shopId);
+   private static String getCommand(String command, ShopItem shopItem, int quantity, String priceText) {
+      return getCommand(command, shopItem).replace("%quantity%", String.valueOf(quantity)).replace("%price%", priceText);
    }
 
    private static String getCommand(String command, ShopItem shopItem) {

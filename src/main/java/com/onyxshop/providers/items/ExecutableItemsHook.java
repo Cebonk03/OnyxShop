@@ -18,6 +18,12 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * Item provider bridging the ExecutableItems plugin API.
+ *
+ * Builds items from the plugin's item manager and may wait for its post-load
+ * event before reporting ready. Item generation must run on the server thread.
+ */
 public class ExecutableItemsHook implements ItemProvider, Listener {
    private static final ItemType TYPE = new ItemType(ItemProviderType.EXECUTEABLE_ITEMS);
    private final OnyxShop plugin;

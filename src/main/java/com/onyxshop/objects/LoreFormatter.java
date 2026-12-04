@@ -28,6 +28,13 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
+/**
+ * Builds the rendered lore of shop and transaction items from configurable templates. Each
+ * template section (item, buy, sell, stock, limit, decoration, admin) is resolved once at
+ * startup per locale, then combined per player with placeholder values for the current page
+ * and transaction context. Instances are created on reload and then shared read-only; the
+ * per-render state is carried in the nested lore value objects.
+ */
 public final class LoreFormatter {
    private final OnyxShop plugin;
    private final boolean components;
@@ -56,122 +63,122 @@ public final class LoreFormatter {
       }
 
       String lore = "display-lore-layout.";
-      ArrayList<LoreFormatter.DisplayLore> values = new ArrayList<>();
+      ArrayList<LoreFormatter.DisplayLore> displayLores = new ArrayList<>();
 
-      for (String text : stringList) {
-         int value = stringList.indexOf(text);
+      for (String loreKey : stringList) {
+         int arrangementPosition = stringList.indexOf(loreKey);
          ConfigurationSection section = null;
-         if (!text.equals("item-lore")) {
-            section = ConfigManager.getConfig().getConfigurationSection(lore + text);
+         if (!loreKey.equals("item-lore")) {
+            section = ConfigManager.getConfig().getConfigurationSection(lore + loreKey);
             if (section == null) {
-               SendMessage.warnMessage("Cannot find lore format for %part% inside config.yml, using default...".replace("%part%", text));
-               section = ConfigManager.getConfig().getDef().getConfigurationSection(lore + text);
+               SendMessage.warnMessage("Cannot find lore format for %part% inside config.yml, using default...".replace("%part%", loreKey));
+               section = ConfigManager.getConfig().getDef().getConfigurationSection(lore + loreKey);
             }
          }
 
-         switch (text) {
+         switch (loreKey) {
             case "special-lore":
-               values.add(new LoreFormatter.SpecialLore(section, value > index));
+               displayLores.add(new LoreFormatter.SpecialLore(section, arrangementPosition > index));
                break;
             case "item-requirements":
-               values.add(new LoreFormatter.RequirementLore());
+               displayLores.add(new LoreFormatter.RequirementLore());
                break;
             case "buy-prices":
-               values.add(new LoreFormatter.BuyLore(section, value > index));
+               displayLores.add(new LoreFormatter.BuyLore(section, arrangementPosition > index));
                break;
             case "sell-prices":
-               values.add(new LoreFormatter.SellLore(section, value > index));
+               displayLores.add(new LoreFormatter.SellLore(section, arrangementPosition > index));
                break;
             case "decoration-lore":
-               values.add(new LoreFormatter.DecorationLore(section));
+               displayLores.add(new LoreFormatter.DecorationLore(section));
                break;
             case "item-lore":
-               this.item = value;
-               values.add(new LoreFormatter.ItemLore());
+               this.item = arrangementPosition;
+               displayLores.add(new LoreFormatter.ItemLore());
                break;
             case "item-stock":
-               values.add(new LoreFormatter.StockLore(section, value > index));
+               displayLores.add(new LoreFormatter.StockLore(section, arrangementPosition > index));
                break;
             case "sell-limit":
-               values.add(new LoreFormatter.LimitLore(section, value > index));
+               displayLores.add(new LoreFormatter.LimitLore(section, arrangementPosition > index));
                break;
             case "admin-lore":
-               values.add(new LoreFormatter.AdminLore(section, value > index));
+               displayLores.add(new LoreFormatter.AdminLore(section, arrangementPosition > index));
          }
       }
 
-      this.displayLore = values;
-      ArrayList values2 = new ArrayList();
+      this.displayLore = displayLores;
+      ArrayList staticLores = new ArrayList();
 
-      for (String text : stringList) {
-         ConfigurationSection section = ConfigManager.getConfig().getConfigurationSection(lore + text);
-         if (section == null && !text.equals("item-lore")) {
-            SendMessage.warnMessage("Cannot find lore format for %part% inside config.yml, using default...".replace("%part%", text));
-            section = ConfigManager.getConfig().getDef().getConfigurationSection(lore + text);
+      for (String loreKey : stringList) {
+         ConfigurationSection section = ConfigManager.getConfig().getConfigurationSection(lore + loreKey);
+         if (section == null && !loreKey.equals("item-lore")) {
+            SendMessage.warnMessage("Cannot find lore format for %part% inside config.yml, using default...".replace("%part%", loreKey));
+            section = ConfigManager.getConfig().getDef().getConfigurationSection(lore + loreKey);
          }
 
-         switch (text) {
+         switch (loreKey) {
             case "buy-prices":
-               values2.add(new LoreFormatter.StaticLore(LoreFormatter.LoreType.BUY_LORE, section.getStringList("normal")));
+               staticLores.add(new LoreFormatter.StaticLore(LoreFormatter.LoreType.BUY_LORE, section.getStringList("normal")));
                break;
             case "sell-prices":
-               values2.add(new LoreFormatter.StaticLore(LoreFormatter.LoreType.SELL_LORE, section.getStringList("normal")));
+               staticLores.add(new LoreFormatter.StaticLore(LoreFormatter.LoreType.SELL_LORE, section.getStringList("normal")));
                if (this.plugin.MMB && !Lang.SHIFT_RIGHT_CLICK_SELL_ALL.get().getLegacy().isEmpty()) {
-                  values2.add(new LoreFormatter.StaticLore(LoreFormatter.LoreType.SELL_ALL_LORE, section.getStringList("sell-all")));
+                  staticLores.add(new LoreFormatter.StaticLore(LoreFormatter.LoreType.SELL_ALL_LORE, section.getStringList("sell-all")));
                }
                break;
             case "decoration-lore":
-               for (String sectionId : ConfigManager.getConfig().getConfigurationSection(lore + text).getKeys(false)) {
-                  List stringList2 = ConfigManager.getConfig().getStringList(lore + text + "." + sectionId);
-                  if (!stringList2.isEmpty()) {
+               for (String sectionId : ConfigManager.getConfig().getConfigurationSection(lore + loreKey).getKeys(false)) {
+                  List decorationLoreLines = ConfigManager.getConfig().getStringList(lore + loreKey + "." + sectionId);
+                  if (!decorationLoreLines.isEmpty()) {
                      switch (sectionId) {
                         case "extra-lore":
-                           values2.add(new LoreFormatter.StaticLore(LoreFormatter.LoreType.DECORATION_LORE, stringList2));
+                           staticLores.add(new LoreFormatter.StaticLore(LoreFormatter.LoreType.DECORATION_LORE, decorationLoreLines));
                            break;
                         case "extra-buy-lore":
-                           values2.add(new LoreFormatter.StaticLore(LoreFormatter.LoreType.DECORATION_LORE_BUY, stringList2));
+                           staticLores.add(new LoreFormatter.StaticLore(LoreFormatter.LoreType.DECORATION_LORE_BUY, decorationLoreLines));
                            break;
                         case "extra-sell-all-lore":
                            if (this.plugin.MMB && !Lang.SHIFT_RIGHT_CLICK_SELL_ALL.get().getLegacy().isEmpty()) {
-                              values2.add(new LoreFormatter.StaticLore(LoreFormatter.LoreType.DECORATION_LORE_SELL_ALL, stringList2));
+                              staticLores.add(new LoreFormatter.StaticLore(LoreFormatter.LoreType.DECORATION_LORE_SELL_ALL, decorationLoreLines));
                            }
                            break;
                         case "extra-sell-lore":
-                           values2.add(new LoreFormatter.StaticLore(LoreFormatter.LoreType.DECORATION_LORE_SELL, stringList2));
+                           staticLores.add(new LoreFormatter.StaticLore(LoreFormatter.LoreType.DECORATION_LORE_SELL, decorationLoreLines));
                      }
                   }
                }
                break;
             case "item-lore":
-               values2.add(new LoreFormatter.StaticLore(LoreFormatter.LoreType.ITEM_LORE, (List<String>)null));
+               staticLores.add(new LoreFormatter.StaticLore(LoreFormatter.LoreType.ITEM_LORE, (List<String>)null));
          }
       }
 
-      this.itemLore = values2;
+      this.itemLore = staticLores;
       this.actionAdminLore = new LoreFormatter.ActionAdminLore(ConfigManager.getConfig().getConfigurationSection(lore + ".admin-lore"), false);
    }
 
    public ItemStack format(
-      ActionItem actionItem, ItemStack itemStack, Player player, EcoType ecoType, String itemId, boolean flag, boolean flag2, boolean flag3, boolean flag4, int value, int value2
+      ActionItem actionItem, ItemStack itemStack, Player player, EcoType ecoType, String itemId, boolean nms, boolean forcePlainLore, boolean showItemEditorLore, boolean showItemIndexLore, int page, int totalPages
    ) {
       if (actionItem.hasPlaceholders() && actionItem.getPlaceholders().containsKey(-1)) {
-         itemStack = this.setDisplayname(itemStack, actionItem.getPlaceholders().get(-1), player, actionItem, ecoType, flag, flag2, value, value2);
+         itemStack = this.setDisplayname(itemStack, actionItem.getPlaceholders().get(-1), player, actionItem, ecoType, nms, forcePlainLore, page, totalPages);
       }
 
-      Object value3 = this.components
-         ? (flag ? new LoreFormatter.ComponentLore(itemStack) : new LoreFormatter.RawComponentLore(itemStack))
-         : (flag && !flag2 ? new LoreFormatter.FastLore(itemStack) : new LoreFormatter.ShopLore(itemStack));
+      Object loreBuilder = this.components
+         ? (nms ? new LoreFormatter.ComponentLore(itemStack) : new LoreFormatter.RawComponentLore(itemStack))
+         : (nms && !forcePlainLore ? new LoreFormatter.FastLore(itemStack) : new LoreFormatter.ShopLore(itemStack));
       if (!actionItem.isHideIfUnmet() && actionItem.getRequirements() != null) {
          for (ItemRequirement itemRequirement : actionItem.getRequirements()) {
             if (!itemRequirement.isMet(player)) {
-               ((LoreFormatter.Lore)value3).addAll(itemRequirement.getLore(player, flag, flag2));
+               ((LoreFormatter.Lore)loreBuilder).addAll(itemRequirement.getLore(player, nms, forcePlainLore));
             }
          }
       }
 
-      ((LoreFormatter.Lore)value3).addAll(this.parsePlaceholders(actionItem, player, ecoType, flag, flag2, value, value2));
-      this.actionAdminLore.apply(actionItem, player, (LoreFormatter.Lore)value3, itemId, flag, flag2, flag3, flag4);
-      return ((LoreFormatter.Lore)value3).form();
+      ((LoreFormatter.Lore)loreBuilder).addAll(this.parsePlaceholders(actionItem, player, ecoType, nms, forcePlainLore, page, totalPages));
+      this.actionAdminLore.apply(actionItem, player, (LoreFormatter.Lore)loreBuilder, itemId, nms, forcePlainLore, showItemEditorLore, showItemIndexLore);
+      return ((LoreFormatter.Lore)loreBuilder).form();
    }
 
    public ItemStack format(
@@ -179,117 +186,117 @@ public final class LoreFormatter {
       ShopItem shopItem,
       ItemStack itemStack,
       Player player,
-      String text,
-      boolean flag,
-      boolean flag2,
-      boolean flag3,
-      boolean flag4,
-      boolean flag5,
-      boolean flag6,
-      boolean flag7,
-      boolean flag8,
-      boolean flag9,
-      boolean flag10,
-      boolean flag11,
-      boolean flag12,
-      int value,
-      int value2
+      String shopId,
+      boolean nms,
+      boolean isPr,
+      boolean isBedrock,
+      boolean discountsActive,
+      boolean multipliersActive,
+      boolean itemStockLore,
+      boolean sellLimits,
+      boolean editorPermission,
+      boolean itemIndexesPermission,
+      boolean itemPermission,
+      boolean dynamicLore,
+      boolean showSeasonLore,
+      int page,
+      int totalPages
    ) {
       if (shopItem.hasPlaceholders() && shopItem.getPlaceholders().containsKey(-1)) {
-         itemStack = this.setDisplayname(itemStack, shopItem.getPlaceholders().get(-1), player, shopItem, flag4, flag5, flag12, flag, flag2, value, value2);
+         itemStack = this.setDisplayname(itemStack, shopItem.getPlaceholders().get(-1), player, shopItem, discountsActive, multipliersActive, showSeasonLore, nms, isPr, page, totalPages);
       }
 
-      Object value3 = this.components
-         ? (flag ? new LoreFormatter.ComponentLore(itemStack) : new LoreFormatter.RawComponentLore(itemStack))
-         : (flag && !flag2 && !flag3 ? new LoreFormatter.FastLore(itemStack) : new LoreFormatter.ShopLore(itemStack));
+      Object loreBuilder = this.components
+         ? (nms ? new LoreFormatter.ComponentLore(itemStack) : new LoreFormatter.RawComponentLore(itemStack))
+         : (nms && !isPr && !isBedrock ? new LoreFormatter.FastLore(itemStack) : new LoreFormatter.ShopLore(itemStack));
 
       for (LoreFormatter.DisplayLore displayLore : shopItem.isPriorLore() ? this.priorLore() : this.displayLore) {
          if (displayLore instanceof LoreFormatter.ItemLore) {
-            ((LoreFormatter.Lore)value3).addAll(this.parsePlaceholders(shopItem, player, flag, flag2 || flag3, flag4, flag5, flag12, value, value2));
+            ((LoreFormatter.Lore)loreBuilder).addAll(this.parsePlaceholders(shopItem, player, nms, isPr || isBedrock, discountsActive, multipliersActive, showSeasonLore, page, totalPages));
          } else if (displayLore instanceof LoreFormatter.RequirementLore) {
             if (!shopItem.isHideIfUnmet() && shopItem.getRequirements() != null) {
                for (ItemRequirement itemRequirement : shopItem.getRequirements()) {
                   if (!itemRequirement.isMet(player)) {
-                     ((LoreFormatter.Lore)value3).addAll(itemRequirement.getLore(player, flag, flag2 || flag3));
+                     ((LoreFormatter.Lore)loreBuilder).addAll(itemRequirement.getLore(player, nms, isPr || isBedrock));
                   }
                }
             }
          } else if (!(displayLore instanceof LoreFormatter.BuyLore) && !(displayLore instanceof LoreFormatter.SellLore)) {
             if (displayLore instanceof LoreFormatter.AdminLore) {
-               displayLore.apply(shopItem, player, (LoreFormatter.Lore)value3, text, flag, flag2 || flag3, flag8, flag9);
+               displayLore.apply(shopItem, player, (LoreFormatter.Lore)loreBuilder, shopId, nms, isPr || isBedrock, editorPermission, itemIndexesPermission);
             } else if (displayLore instanceof LoreFormatter.SpecialLore) {
-               displayLore.apply(shopItem, player, (LoreFormatter.Lore)value3, text, flag, flag2 || flag3, flag12, flag10);
+               displayLore.apply(shopItem, player, (LoreFormatter.Lore)loreBuilder, shopId, nms, isPr || isBedrock, showSeasonLore, itemPermission);
             } else if (displayLore instanceof LoreFormatter.StockLore) {
-               if (shopItem.getLimitedStockMode() != 0 && !shopItem.isDisplayItem() && !shopItem.isHideUtilLore() && flag6) {
-                  displayLore.apply(pageIndex, shopItem, player, (LoreFormatter.Lore)value3, text, flag, flag2 || flag3);
+               if (shopItem.getLimitedStockMode() != 0 && !shopItem.isDisplayItem() && !shopItem.isHideUtilLore() && itemStockLore) {
+                  displayLore.apply(pageIndex, shopItem, player, (LoreFormatter.Lore)loreBuilder, shopId, nms, isPr || isBedrock);
                }
             } else if (displayLore instanceof LoreFormatter.LimitLore) {
-               if (shopItem.getLimitedSellMode() != 0 && !shopItem.isDisplayItem() && !shopItem.isHideUtilLore() && flag7) {
-                  displayLore.apply(pageIndex, shopItem, player, (LoreFormatter.Lore)value3, text, flag, flag2 || flag3);
+               if (shopItem.getLimitedSellMode() != 0 && !shopItem.isDisplayItem() && !shopItem.isHideUtilLore() && sellLimits) {
+                  displayLore.apply(pageIndex, shopItem, player, (LoreFormatter.Lore)loreBuilder, shopId, nms, isPr || isBedrock);
                }
             } else if (displayLore instanceof LoreFormatter.DecorationLore) {
-               displayLore.apply(shopItem, player, (LoreFormatter.Lore)value3, text, flag, flag2, flag3);
+               displayLore.apply(shopItem, player, (LoreFormatter.Lore)loreBuilder, shopId, nms, isPr, isBedrock);
             }
          } else if (!shopItem.isHidePricingLore() && !shopItem.hasItemError() && !shopItem.isDisplayItem()) {
-            displayLore.apply(pageIndex, shopItem, player, (LoreFormatter.Lore)value3, text, flag, flag2 || flag3, flag4, flag5, flag11, flag12);
+            displayLore.apply(pageIndex, shopItem, player, (LoreFormatter.Lore)loreBuilder, shopId, nms, isPr || isBedrock, discountsActive, multipliersActive, dynamicLore, showSeasonLore);
          }
       }
 
-      return ((LoreFormatter.Lore)value3).form();
+      return ((LoreFormatter.Lore)loreBuilder).form();
    }
 
    private List<LoreFormatter.DisplayLore> priorLore() {
-      ArrayList values = new ArrayList<>(this.displayLore);
-      values.add(0, values.remove(this.item));
-      return values;
+      ArrayList orderedLores = new ArrayList<>(this.displayLore);
+      orderedLores.add(0, orderedLores.remove(this.item));
+      return orderedLores;
    }
 
    public List<LoreFormatter.StaticLore> getItemLore() {
       return this.itemLore;
    }
 
-   private void addLore(ShopItem shopItem, LoreFormatter.FastLore fastLore, String lore, int value, boolean flag) {
-      if (flag) {
+   private void addLore(ShopItem shopItem, LoreFormatter.FastLore fastLore, String lore, int insertIndex, boolean useNmsPath) {
+      if (useNmsPath) {
          this.plugin.versionHandler.addItemLore(fastLore, lore);
       } else {
-         this.plugin.versionHandler.addItemLore(fastLore, lore, value);
+         this.plugin.versionHandler.addItemLore(fastLore, lore, insertIndex);
       }
    }
 
    private ItemStack setDisplayname(
-      ItemStack itemStack, Placeholder placeholder, Player player, ShopItem shopItem, boolean flag, boolean flag2, boolean flag3, boolean flag4, boolean flag5, int value, int value2
+      ItemStack itemStack, Placeholder placeholder, Player player, ShopItem shopItem, boolean discountsActive, boolean multipliersActive, boolean showSeasonLore, boolean nms, boolean forcePlainLore, int page, int totalPages
    ) {
-      String text = placeholder.translate(
-         player, shopItem.isPriceLore() ? this.pricePlaceholders(placeholder.getRaw(), shopItem, player, flag, flag2, flag3, value, value2) : new Replacement[0]
+      String displayName = placeholder.translate(
+         player, shopItem.isPriceLore() ? this.pricePlaceholders(placeholder.getRaw(), shopItem, player, discountsActive, multipliersActive, showSeasonLore, page, totalPages) : new Replacement[0]
       );
-      if (flag4 && !this.components && !flag5) {
-         return this.plugin.versionHandler.setDisplayname(itemStack, this.plugin.versionHandler.toNBT(text));
+      if (nms && !this.components && !forcePlainLore) {
+         return this.plugin.versionHandler.setDisplayname(itemStack, this.plugin.versionHandler.toNBT(displayName));
       } else {
          ItemMeta itemMeta = itemStack.getItemMeta();
-         this.plugin.getMetaUtils().setRawDisplayName(itemMeta, text);
+         this.plugin.getMetaUtils().setRawDisplayName(itemMeta, displayName);
          itemStack.setItemMeta(itemMeta);
          return itemStack;
       }
    }
 
    private ItemStack setDisplayname(
-      ItemStack itemStack, Placeholder placeholder, Player player, ActionItem actionItem, EcoType ecoType, boolean flag, boolean flag2, int value, int value2
+      ItemStack itemStack, Placeholder placeholder, Player player, ActionItem actionItem, EcoType ecoType, boolean nms, boolean forcePlainLore, int page, int totalPages
    ) {
-      String text = placeholder.translate(player, this.actionPlaceholders(actionItem, player, ecoType, value, value2));
-      if (!this.components && flag && !flag2) {
-         return this.plugin.versionHandler.setDisplayname(itemStack, this.plugin.versionHandler.toNBT(text));
+      String displayName = placeholder.translate(player, this.actionPlaceholders(actionItem, player, ecoType, page, totalPages));
+      if (!this.components && nms && !forcePlainLore) {
+         return this.plugin.versionHandler.setDisplayname(itemStack, this.plugin.versionHandler.toNBT(displayName));
       } else {
          ItemMeta itemMeta = itemStack.getItemMeta();
-         this.plugin.getMetaUtils().setRawDisplayName(itemMeta, text);
+         this.plugin.getMetaUtils().setRawDisplayName(itemMeta, displayName);
          itemStack.setItemMeta(itemMeta);
          return itemStack;
       }
    }
 
-   private LoreFormatter.DynamicLoreList getDynamicLoreList(List<String> lores, String text, String... values) {
+   private LoreFormatter.DynamicLoreList getDynamicLoreList(List<String> lores, String fallbackText, String... placeholderKeys) {
       return (LoreFormatter.DynamicLoreList)(this.components
-         ? new LoreFormatter.DynamicCompLoreList(lores, text, values)
-         : new LoreFormatter.DynamicBukkitLoreList(lores, text, values));
+         ? new LoreFormatter.DynamicCompLoreList(lores, fallbackText, placeholderKeys)
+         : new LoreFormatter.DynamicBukkitLoreList(lores, fallbackText, placeholderKeys));
    }
 
    private static LoreFormatter.LocalizedLore getLocalized(Map<Locale, LoreFormatter.LocalizedLore> map, Player player) {
@@ -301,61 +308,61 @@ public final class LoreFormatter {
       return (List<String>)(section.get(sectionId) instanceof List ? section.getStringList(sectionId) : new ArrayList<>(Collections.singletonList(section.getString(sectionId))));
    }
 
-   private boolean isEmpty(List<String> values) {
-      return values.stream().allMatch(String::isEmpty);
+   private boolean isEmpty(List<String> lores) {
+      return lores.stream().allMatch(String::isEmpty);
    }
 
-   private String translate(String text) {
-      return this.translate(text, Lang.getDefaultLocale());
+   private String translate(String message) {
+      return this.translate(message, Lang.getDefaultLocale());
    }
 
-   private String translate(String text, Locale locale) {
-      if (text == null) {
+   private String translate(String message, Locale locale) {
+      if (message == null) {
          return "";
       } else {
-         while (text.contains("%translations-")) {
+         while (message.contains("%translations-")) {
             try {
-               Lang lang = Lang.valueOf(text.split("%translations-")[1].split("%")[0].toUpperCase(Locale.ENGLISH).replace("-", "_"));
-               text = text.replace("%translations-" + lang.getKey() + "%", lang.getRaw(locale));
+               Lang lang = Lang.valueOf(message.split("%translations-")[1].split("%")[0].toUpperCase(Locale.ENGLISH).replace("-", "_"));
+               message = message.replace("%translations-" + lang.getKey() + "%", lang.getRaw(locale));
             } catch (IllegalArgumentException exception) {
             }
          }
 
-         return this.components ? ChatUtil.getAdventureUtils().formatLegacyToMini(text) : ChatUtil.formatColors(text);
+         return this.components ? ChatUtil.getAdventureUtils().formatLegacyToMini(message) : ChatUtil.formatColors(message);
       }
    }
 
-   private List<String> translate(List<String> values) {
-      return this.translate(values, Lang.getDefaultLocale());
+   private List<String> translate(List<String> lores) {
+      return this.translate(lores, Lang.getDefaultLocale());
    }
 
-   private List<String> translate(List<String> values, Locale locale) {
-      if (values.isEmpty()) {
-         return values;
+   private List<String> translate(List<String> lores, Locale locale) {
+      if (lores.isEmpty()) {
+         return lores;
       } else {
-         ArrayList values2 = new ArrayList();
+         ArrayList translated = new ArrayList();
 
-         for (String text : values) {
-            while (text.contains("%translations-")) {
+         for (String line : lores) {
+            while (line.contains("%translations-")) {
                try {
-                  Lang lang = Lang.valueOf(text.split("%translations-")[1].split("%")[0].toUpperCase(Locale.ENGLISH).replace("-", "_"));
-                  text = text.replace("%translations-" + lang.getKey() + "%", lang.getRaw(locale).replace("\\n", "\n"));
+                  Lang lang = Lang.valueOf(line.split("%translations-")[1].split("%")[0].toUpperCase(Locale.ENGLISH).replace("-", "_"));
+                  line = line.replace("%translations-" + lang.getKey() + "%", lang.getRaw(locale).replace("\\n", "\n"));
                } catch (IllegalArgumentException exception) {
                }
             }
 
-            for (String text2 : text.split("\n")) {
-               values2.add(this.components ? ChatUtil.getAdventureUtils().formatLegacyToMini(text2) : ChatUtil.formatColors(text2));
+            for (String splitLine : line.split("\n")) {
+               translated.add(this.components ? ChatUtil.getAdventureUtils().formatLegacyToMini(splitLine) : ChatUtil.formatColors(splitLine));
             }
          }
 
-         return values2;
+         return translated;
       }
    }
 
-   private String getBuyPrice(String price, ShopItem shopItem, Player player, boolean flag, boolean flag2) {
+   private String getBuyPrice(String price, ShopItem shopItem, Player player, boolean discountsActive, boolean showSeasonLore) {
       if (shopItem.isBuyAble()) {
-         if (!flag2 && !flag) {
+         if (!showSeasonLore && !discountsActive) {
             return shopItem.isABuyPricing()
                ? shopItem.getABuyPrice().formatBuyPrices(price.split("%buyPrice%")[0], null, shopItem.getStackSize(), true)
                : this.plugin.formatPrice(shopItem.getEcoType(), shopItem.getBuyPrice(shopItem.getStackSize(), true));
@@ -369,9 +376,9 @@ public final class LoreFormatter {
       }
    }
 
-   private String getSellPrice(String price, ShopItem shopItem, Player player, boolean flag, boolean flag2) {
+   private String getSellPrice(String price, ShopItem shopItem, Player player, boolean multipliersActive, boolean showSeasonLore) {
       if (shopItem.isSellAble()) {
-         if (!flag2 && !flag) {
+         if (!showSeasonLore && !multipliersActive) {
             return shopItem.isASellPricing()
                ? shopItem.getASellPrice().formatSellPrices(price.split("%sellPrice%")[0], null, shopItem.getStackSize(), true)
                : this.plugin.formatPrice(shopItem.getEcoType(), shopItem.getSellPrice(shopItem.getStackSize(), true));
@@ -385,9 +392,9 @@ public final class LoreFormatter {
       }
    }
 
-   private String getBuyPriceRaw(ShopItem shopItem, Player player, boolean flag, boolean flag2) {
+   private String getBuyPriceRaw(ShopItem shopItem, Player player, boolean discountsActive, boolean showSeasonLore) {
       if (shopItem.isBuyAble()) {
-         if (!flag2 && !flag) {
+         if (!showSeasonLore && !discountsActive) {
             return shopItem.isABuyPricing()
                ? shopItem.getABuyPrice()
                   .getBuyPrices(null, shopItem.getStackSize(), true)
@@ -411,9 +418,9 @@ public final class LoreFormatter {
       }
    }
 
-   private String getSellPriceRaw(ShopItem shopItem, Player player, boolean flag, boolean flag2) {
+   private String getSellPriceRaw(ShopItem shopItem, Player player, boolean multipliersActive, boolean showSeasonLore) {
       if (shopItem.isSellAble()) {
-         if (!flag2 && !flag) {
+         if (!showSeasonLore && !multipliersActive) {
             return shopItem.isASellPricing()
                ? shopItem.getASellPrice()
                   .getSellPrices(null, shopItem.getStackSize(), true)
@@ -437,23 +444,23 @@ public final class LoreFormatter {
       }
    }
 
-   private Replacement[] pricePlaceholders(String price, ShopItem shopItem, Player player, boolean flag, boolean flag2, boolean flag3, int value, int value2) {
+   private Replacement[] pricePlaceholders(String price, ShopItem shopItem, Player player, boolean discountsActive, boolean multipliersActive, boolean showSeasonLore, int page, int totalPages) {
       return new Replacement[]{
-         new Replacement("%buyPrice%", () -> this.getBuyPrice(price, shopItem, player, flag, flag3)),
-         new Replacement("%sellPrice%", () -> this.getSellPrice(price, shopItem, player, flag2, flag3)),
-         new Replacement("%buyPriceRaw%", () -> this.getBuyPriceRaw(shopItem, player, flag, flag3)),
-         new Replacement("%sellPriceRaw%", () -> this.getSellPriceRaw(shopItem, player, flag2, flag3)),
+         new Replacement("%buyPrice%", () -> this.getBuyPrice(price, shopItem, player, discountsActive, showSeasonLore)),
+         new Replacement("%sellPrice%", () -> this.getSellPrice(price, shopItem, player, multipliersActive, showSeasonLore)),
+         new Replacement("%buyPriceRaw%", () -> this.getBuyPriceRaw(shopItem, player, discountsActive, showSeasonLore)),
+         new Replacement("%sellPriceRaw%", () -> this.getSellPriceRaw(shopItem, player, multipliersActive, showSeasonLore)),
          new Replacement("%player_displayname%", () -> this.plugin.getDisplayName(player)),
          new Replacement(
             "%player_balance%", () -> this.plugin.formatPrice(shopItem.getEcoType(), this.plugin.getEcoHandler().getEcon(shopItem.getEcoType()).getBalance(player))
          ),
-         new Replacement("%page%", () -> String.valueOf(value)),
-         new Replacement("%pages%", () -> String.valueOf(value2))
+         new Replacement("%page%", () -> String.valueOf(page)),
+         new Replacement("%pages%", () -> String.valueOf(totalPages))
       };
    }
 
-   private String[] parsePlaceholders(ShopItem shopItem, Player player, boolean flag, boolean flag2, boolean flag3, boolean flag4, boolean flag5, int value, int value2) {
-      String[] lores = shopItem.getLore().get(flag, flag2);
+   private String[] parsePlaceholders(ShopItem shopItem, Player player, boolean nms, boolean forcePlainLore, boolean discountsActive, boolean multipliersActive, boolean showSeasonLore, int page, int totalPages) {
+      String[] lores = shopItem.getLore().get(nms, forcePlainLore);
 
       for (Entry<Integer, Placeholder> entry : shopItem.getPlaceholders().entrySet()) {
          if ((Integer)entry.getKey() != -1) {
@@ -462,7 +469,7 @@ public final class LoreFormatter {
                   lores[entry.getKey()],
                   player,
                   shopItem.isPriceLore()
-                     ? this.pricePlaceholders(((Placeholder)entry.getValue()).getRaw(), shopItem, player, flag3, flag4, flag5, value, value2)
+                     ? this.pricePlaceholders(((Placeholder)entry.getValue()).getRaw(), shopItem, player, discountsActive, multipliersActive, showSeasonLore, page, totalPages)
                      : new Replacement[0]
                );
          }
@@ -471,21 +478,21 @@ public final class LoreFormatter {
       return lores;
    }
 
-   private Replacement[] actionPlaceholders(ActionItem actionItem, Player player, EcoType ecoType, int value, int value2) {
+   private Replacement[] actionPlaceholders(ActionItem actionItem, Player player, EcoType ecoType, int page, int totalPages) {
       return new Replacement[]{
          new Replacement("%player_displayname%", () -> this.plugin.getDisplayName(player)),
          new Replacement("%player_balance%", () -> this.plugin.formatPrice(ecoType, this.plugin.getEcoHandler().getEcon(ecoType).getBalance(player))),
-         new Replacement("%page%", () -> String.valueOf(value)),
-         new Replacement("%pages%", () -> String.valueOf(value2))
+         new Replacement("%page%", () -> String.valueOf(page)),
+         new Replacement("%pages%", () -> String.valueOf(totalPages))
       };
    }
 
-   private String[] parsePlaceholders(ActionItem actionItem, Player player, EcoType ecoType, boolean flag, boolean flag2, int value, int value2) {
-      String[] lores = actionItem.getLore().get(flag, flag2);
+   private String[] parsePlaceholders(ActionItem actionItem, Player player, EcoType ecoType, boolean nms, boolean forcePlainLore, int page, int totalPages) {
+      String[] lores = actionItem.getLore().get(nms, forcePlainLore);
 
       for (Entry<Integer, Placeholder> entry : actionItem.getPlaceholders().entrySet()) {
          if ((Integer)entry.getKey() != -1) {
-            lores[entry.getKey()] = ((Placeholder)entry.getValue()).translate(lores[entry.getKey()], player, this.actionPlaceholders(actionItem, player, ecoType, value, value2));
+            lores[entry.getKey()] = ((Placeholder)entry.getValue()).translate(lores[entry.getKey()], player, this.actionPlaceholders(actionItem, player, ecoType, page, totalPages));
          }
       }
 
@@ -497,8 +504,8 @@ public final class LoreFormatter {
       private final LoreFormatter.DynamicLoreList itemIndex;
       private final boolean after;
 
-      public ActionAdminLore(ConfigurationSection section, boolean flag) {
-         this.after = flag;
+      public ActionAdminLore(ConfigurationSection section, boolean after) {
+         this.after = after;
          this.itemEditor = LoreFormatter.this.getDynamicLoreList(
             LoreFormatter.this.getStringList(section, "item-editor"), Lang.SHIFT_CLICK_ITEM_EDITOR.get().toString()
          );
@@ -507,13 +514,13 @@ public final class LoreFormatter {
          );
       }
 
-      public void apply(ActionItem actionItem, Player player, LoreFormatter.Lore lore, String itemId, boolean flag, boolean flag2, boolean... playerNames) {
+      public void apply(ActionItem actionItem, Player player, LoreFormatter.Lore lore, String itemId, boolean nms, boolean forcePlainLore, boolean... playerNames) {
          if (playerNames[0]) {
-            lore.addAll(this.itemEditor.get(flag, flag2, player));
+            lore.addAll(this.itemEditor.get(nms, forcePlainLore, player));
          }
 
          if (playerNames[1]) {
-            lore.addAll(this.itemIndex.get(flag, flag2, player, "%shopsection%", itemId, "%itemLoc%", actionItem.itemLoc));
+            lore.addAll(this.itemIndex.get(nms, forcePlainLore, player, "%shopsection%", itemId, "%itemLoc%", actionItem.itemLoc));
          }
       }
    }
@@ -523,8 +530,8 @@ public final class LoreFormatter {
       private final LoreFormatter.DynamicLoreList itemIndex;
       private final boolean after;
 
-      public AdminLore(ConfigurationSection section, boolean flag) {
-         this.after = flag;
+      public AdminLore(ConfigurationSection section, boolean after) {
+         this.after = after;
          this.itemEditor = LoreFormatter.this.getDynamicLoreList(
             LoreFormatter.this.getStringList(section, "item-editor"), Lang.SHIFT_CLICK_ITEM_EDITOR.get().toString()
          );
@@ -534,19 +541,19 @@ public final class LoreFormatter {
       }
 
       @Override
-      public void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean flag, boolean flag2, boolean... itemIds) {
+      public void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... itemIds) {
          if (itemIds[0]) {
-            lore.addAll(this.itemEditor.get(flag, flag2, player));
+            lore.addAll(this.itemEditor.get(nms, forcePlainLore, player));
          }
 
          if (itemIds[1]) {
-            lore.addAll(this.itemIndex.get(flag, flag2, player, "%shopsection%", shopId, "%itemLoc%", shopItem.itemLoc));
+            lore.addAll(this.itemIndex.get(nms, forcePlainLore, player, "%shopsection%", shopId, "%itemLoc%", shopItem.itemLoc));
          }
       }
 
       @Override
       public void apply(
-         LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String lore2, boolean flag, boolean flag2, boolean... shopIds
+         LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... shopIds
       ) {
       }
    }
@@ -560,8 +567,8 @@ public final class LoreFormatter {
       private final LoreFormatter.DynamicLoreList discountedBuyPrices;
       private final boolean after;
 
-      public BuyLore(ConfigurationSection section, boolean flag) {
-         this.after = flag;
+      public BuyLore(ConfigurationSection section, boolean after) {
+         this.after = after;
          this.disabled = LoreFormatter.this.getDynamicLoreList(section.getStringList("disabled"), Lang.ITEM_CANNOT_BE_BOUGHT.get().toString());
          this.undefined = LoreFormatter.this.getDynamicLoreList(section.getStringList("undefined"), "");
          this.buyPrices = LoreFormatter.this.getDynamicLoreList(
@@ -579,13 +586,13 @@ public final class LoreFormatter {
       }
 
       @Override
-      public void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean flag, boolean flag2, boolean... itemIds) {
-         this.apply(null, shopItem, player, lore, shopId, flag, flag2, itemIds);
+      public void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... itemIds) {
+         this.apply(null, shopItem, player, lore, shopId, nms, forcePlainLore, itemIds);
       }
 
       @Override
       public void apply(
-         LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String lore2, boolean flag, boolean flag2, boolean... shopIds
+         LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... shopIds
       ) {
          if (shopItem.isBuyLore()) {
             if (shopItem.isBuyAble()) {
@@ -593,8 +600,8 @@ public final class LoreFormatter {
                   lore.addAll(
                      this.seasonalBuyPrices
                         .get(
-                           flag,
-                           flag2,
+                           nms,
+                           forcePlainLore,
                            player,
                            "%dpp%",
                            shopItem.isDynamicPricing() && shopIds[2] ? LoreFormatter.this.plugin.getDynamicPricingProvider().getStatus(shopItem, player, true) : "",
@@ -619,12 +626,12 @@ public final class LoreFormatter {
                               : LoreFormatter.this.plugin.formatPrice(shopItem.getEcoType(), shopItem.getBuyPrice(player, shopItem.getStackSize(), true, pageIndex))
                         )
                   );
-               } else if (shopIds[0] && CalculateAmount.calculateDiscount(player, lore2, shopItem.getBuyPrice()) != shopItem.getBuyPrice()) {
+               } else if (shopIds[0] && CalculateAmount.calculateDiscount(player, shopId, shopItem.getBuyPrice()) != shopItem.getBuyPrice()) {
                   lore.addAll(
                      this.discountedBuyPrices
                         .get(
-                           flag,
-                           flag2,
+                           nms,
+                           forcePlainLore,
                            player,
                            "%dpp%",
                            shopItem.isDynamicPricing() && shopIds[2] ? LoreFormatter.this.plugin.getDynamicPricingProvider().getStatus(shopItem, player, true) : "",
@@ -653,8 +660,8 @@ public final class LoreFormatter {
                   lore.addAll(
                      this.dynamicBuyPrices
                         .get(
-                           flag,
-                           flag2,
+                           nms,
+                           forcePlainLore,
                            player,
                            "%dpp%",
                            LoreFormatter.this.plugin.getDynamicPricingProvider().getStatus(shopItem, player, true),
@@ -683,8 +690,8 @@ public final class LoreFormatter {
                   lore.addAll(
                      this.buyPrices
                         .get(
-                           flag,
-                           flag2,
+                           nms,
+                           forcePlainLore,
                            player,
                            "%buyPrice%",
                            shopItem.isABuyPricing()
@@ -703,10 +710,10 @@ public final class LoreFormatter {
                   );
                }
             } else {
-               lore.addAll(this.disabled.get(flag, flag2, player));
+               lore.addAll(this.disabled.get(nms, forcePlainLore, player));
             }
          } else {
-            lore.addAll(this.undefined.get(flag, flag2, player));
+            lore.addAll(this.undefined.get(nms, forcePlainLore, player));
          }
       }
    }
@@ -720,13 +727,13 @@ public final class LoreFormatter {
       }
 
       @Override
-      public void addAll(String[] values) {
-         this.lore.addAll(Arrays.asList(values));
+      public void addAll(String[] lines) {
+         this.lore.addAll(Arrays.asList(lines));
       }
 
       @Override
-      public void add(String text) {
-         this.lore.add(text);
+      public void add(String line) {
+         this.lore.add(line);
       }
 
       @Override
@@ -759,77 +766,77 @@ public final class LoreFormatter {
       }
 
       @Override
-      public void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean flag, boolean flag2, boolean... itemIds) {
+      public void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... itemIds) {
          if (shopItem.isDecorationLore()) {
-            lore.addAll(this.lore.get(flag, flag2 || itemIds[0], player));
+            lore.addAll(this.lore.get(nms, forcePlainLore || itemIds[0], player));
             if (!itemIds[0]) {
                if (shopItem.isBuyAble() && shopItem.isBuyLore()) {
-                  lore.addAll(this.buyLore.get(flag, flag2 || itemIds[0], player));
+                  lore.addAll(this.buyLore.get(nms, forcePlainLore || itemIds[0], player));
                }
 
                if (shopItem.isSellAble() && shopItem.isSellLore()) {
                   if (LoreFormatter.this.plugin.MMB) {
-                     lore.addAll(this.sellAllLore.get(flag, flag2 || itemIds[0], player));
+                     lore.addAll(this.sellAllLore.get(nms, forcePlainLore || itemIds[0], player));
                   }
 
-                  lore.addAll(this.sellLore.get(flag, flag2 || itemIds[0], player));
+                  lore.addAll(this.sellLore.get(nms, forcePlainLore || itemIds[0], player));
                }
             } else {
-               lore.addAll(this.manageLore.get(flag, itemIds[0], player));
+               lore.addAll(this.manageLore.get(nms, itemIds[0], player));
             }
          }
       }
 
       @Override
       public void apply(
-         LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String lore2, boolean flag, boolean flag2, boolean... shopIds
+         LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... shopIds
       ) {
       }
    }
 
    private interface DisplayLore {
-      void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean flag, boolean flag2, boolean... itemIds);
+      void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... itemIds);
 
-      void apply(LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String lore2, boolean flag, boolean flag2, boolean... shopIds);
+      void apply(LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... shopIds);
    }
 
    private final class DynamicBukkitLoreList implements LoreFormatter.DynamicLoreList {
       private final LoreFormatter.LocalizedLore lore;
       private final Map<Locale, LoreFormatter.LocalizedLore> localizedLore;
 
-      public DynamicBukkitLoreList(List<String> lores, String text, String... values) {
-         String[] values2 = lores != null
+      public DynamicBukkitLoreList(List<String> lores, String fallbackText, String... placeholderKeys) {
+         String[] lines = lores != null
             ? (!LoreFormatter.this.isEmpty(lores) ? LoreFormatter.this.translate(lores).toArray(new String[lores.size()]) : new String[0])
-            : LoreFormatter.this.translate(text).split("\n");
-         String[] values3 = Arrays.stream(values2).map(element -> LoreFormatter.this.plugin.versionHandler.toNBT(element)).toArray(String[]::new);
-         this.lore = !LoreFormatter.this.plugin.perPlayerLanguages ? new LoreFormatter.LocalizedLore(values2, values3, values) : null;
-         this.localizedLore = LoreFormatter.this.plugin.perPlayerLanguages ? this.getlocalizedLore(lores, text, values) : null;
+            : LoreFormatter.this.translate(fallbackText).split("\n");
+         String[] nbtLines = Arrays.stream(lines).map(element -> LoreFormatter.this.plugin.versionHandler.toNBT(element)).toArray(String[]::new);
+         this.lore = !LoreFormatter.this.plugin.perPlayerLanguages ? new LoreFormatter.LocalizedLore(lines, nbtLines, placeholderKeys) : null;
+         this.localizedLore = LoreFormatter.this.plugin.perPlayerLanguages ? this.getlocalizedLore(lores, fallbackText, placeholderKeys) : null;
       }
 
-      private Map<Locale, LoreFormatter.LocalizedLore> getlocalizedLore(List<String> lores, String text, String... values) {
+      private Map<Locale, LoreFormatter.LocalizedLore> getlocalizedLore(List<String> lores, String fallbackText, String... placeholderKeys) {
          HashMap map = new HashMap();
 
          for (Locale locale : Lang.getLocales()) {
-            String[] values2 = lores != null
+            String[] lines = lores != null
                ? (!LoreFormatter.this.isEmpty(lores) ? LoreFormatter.this.translate(lores, locale).toArray(new String[0]) : new String[0])
-               : LoreFormatter.this.translate(text, locale).split("\n");
-            String[] values3 = Arrays.stream(values2).map(element -> LoreFormatter.this.plugin.versionHandler.toNBT(element)).toArray(String[]::new);
-            map.put(locale, new LoreFormatter.LocalizedLore(values2, values3, values));
+               : LoreFormatter.this.translate(fallbackText, locale).split("\n");
+            String[] nbtLines = Arrays.stream(lines).map(element -> LoreFormatter.this.plugin.versionHandler.toNBT(element)).toArray(String[]::new);
+            map.put(locale, new LoreFormatter.LocalizedLore(lines, nbtLines, placeholderKeys));
          }
 
          return map;
       }
 
       @Override
-      public String[] get(boolean flag, boolean flag2, Player player, String... playerNames) {
+      public String[] get(boolean nms, boolean forcePlainLore, Player player, String... playerNames) {
          LoreFormatter.LocalizedLore localizedLore = this.localizedLore != null ? LoreFormatter.getLocalized(this.localizedLore, player) : this.lore;
-         String[] text = (String[])(flag && !flag2 ? localizedLore.fastLore : localizedLore.lore).clone();
+         String[] lines = (String[])(nms && !forcePlainLore ? localizedLore.fastLore : localizedLore.lore).clone();
 
          for (Entry<Integer, Placeholder> entry : localizedLore.placeholders.entrySet()) {
-            text[entry.getKey()] = ((Placeholder)entry.getValue()).translate(text[entry.getKey()], player, playerNames);
+            lines[entry.getKey()] = ((Placeholder)entry.getValue()).translate(lines[entry.getKey()], player, playerNames);
          }
 
-         return text;
+         return lines;
       }
    }
 
@@ -837,44 +844,44 @@ public final class LoreFormatter {
       private final LoreFormatter.LocalizedLore lore;
       private final Map<Locale, LoreFormatter.LocalizedLore> localizedLore;
 
-      public DynamicCompLoreList(List<String> lores, String text, String... values) {
-         String[] values2 = lores != null
+      public DynamicCompLoreList(List<String> lores, String fallbackText, String... placeholderKeys) {
+         String[] lines = lores != null
             ? (!LoreFormatter.this.isEmpty(lores) ? LoreFormatter.this.translate(lores).toArray(new String[lores.size()]) : new String[0])
-            : LoreFormatter.this.translate(text).split("\n");
-         String[] values3 = Arrays.stream(values2).map(ChatUtil::getGsonComponent).toArray(String[]::new);
-         this.lore = !LoreFormatter.this.plugin.perPlayerLanguages ? new LoreFormatter.LocalizedLore(values2, values3, values) : null;
-         this.localizedLore = LoreFormatter.this.plugin.perPlayerLanguages ? this.getlocalizedLore(lores, text, values) : null;
+            : LoreFormatter.this.translate(fallbackText).split("\n");
+         String[] nbtLines = Arrays.stream(lines).map(ChatUtil::getGsonComponent).toArray(String[]::new);
+         this.lore = !LoreFormatter.this.plugin.perPlayerLanguages ? new LoreFormatter.LocalizedLore(lines, nbtLines, placeholderKeys) : null;
+         this.localizedLore = LoreFormatter.this.plugin.perPlayerLanguages ? this.getlocalizedLore(lores, fallbackText, placeholderKeys) : null;
       }
 
-      private Map<Locale, LoreFormatter.LocalizedLore> getlocalizedLore(List<String> lores, String text, String... values) {
+      private Map<Locale, LoreFormatter.LocalizedLore> getlocalizedLore(List<String> lores, String fallbackText, String... placeholderKeys) {
          HashMap map = new HashMap();
 
          for (Locale locale : Lang.getLocales()) {
-            String[] values2 = lores != null
+            String[] lines = lores != null
                ? (!LoreFormatter.this.isEmpty(lores) ? LoreFormatter.this.translate(lores, locale).toArray(new String[0]) : new String[0])
-               : LoreFormatter.this.translate(text, locale).split("\n");
-            String[] values3 = Arrays.stream(values2).map(ChatUtil::getGsonComponent).toArray(String[]::new);
-            map.put(locale, new LoreFormatter.LocalizedLore(values2, values3, values));
+               : LoreFormatter.this.translate(fallbackText, locale).split("\n");
+            String[] nbtLines = Arrays.stream(lines).map(ChatUtil::getGsonComponent).toArray(String[]::new);
+            map.put(locale, new LoreFormatter.LocalizedLore(lines, nbtLines, placeholderKeys));
          }
 
          return map;
       }
 
       @Override
-      public String[] get(boolean flag, boolean flag2, Player player, String... playerNames) {
+      public String[] get(boolean nms, boolean forcePlainLore, Player player, String... playerNames) {
          LoreFormatter.LocalizedLore localizedLore = this.localizedLore != null ? LoreFormatter.getLocalized(this.localizedLore, player) : this.lore;
-         String[] text = (String[])(flag ? localizedLore.fastLore : localizedLore.lore).clone();
+         String[] lines = (String[])(nms ? localizedLore.fastLore : localizedLore.lore).clone();
 
          for (Entry<Integer, Placeholder> entry : localizedLore.placeholders.entrySet()) {
-            text[entry.getKey()] = ((Placeholder)entry.getValue()).translate(text[entry.getKey()], player, playerNames);
+            lines[entry.getKey()] = ((Placeholder)entry.getValue()).translate(lines[entry.getKey()], player, playerNames);
          }
 
-         return text;
+         return lines;
       }
    }
 
    private interface DynamicLoreList {
-      String[] get(boolean flag, boolean flag2, Player player, String... playerNames);
+      String[] get(boolean nms, boolean forcePlainLore, Player player, String... playerNames);
    }
 
    private final class FastLore implements LoreFormatter.Lore {
@@ -886,18 +893,18 @@ public final class LoreFormatter {
       }
 
       @Override
-      public void add(String text) {
-         LoreFormatter.this.plugin.versionHandler.addItemLore(this.lore, text);
+      public void add(String line) {
+         LoreFormatter.this.plugin.versionHandler.addItemLore(this.lore, line);
       }
 
-      public void add(String text, int value) {
-         LoreFormatter.this.plugin.versionHandler.addItemLore(this.lore, text, value);
+      public void add(String line, int index) {
+         LoreFormatter.this.plugin.versionHandler.addItemLore(this.lore, line, index);
       }
 
       @Override
-      public void addAll(String[] values) {
-         for (String text : values) {
-            this.add(text);
+      public void addAll(String[] lines) {
+         for (String line : lines) {
+            this.add(line);
          }
       }
 
@@ -912,12 +919,12 @@ public final class LoreFormatter {
       }
 
       @Override
-      public void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean flag, boolean flag2, boolean... itemIds) {
+      public void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... itemIds) {
       }
 
       @Override
       public void apply(
-         LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String lore2, boolean flag, boolean flag2, boolean... shopIds
+         LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... shopIds
       ) {
       }
    }
@@ -928,8 +935,8 @@ public final class LoreFormatter {
       private final LoreFormatter.DynamicLoreList restocking;
       private final boolean after;
 
-      public LimitLore(ConfigurationSection section, boolean flag) {
-         this.after = flag;
+      public LimitLore(ConfigurationSection section, boolean after) {
+         this.after = after;
          this.currentLimit = LoreFormatter.this.getDynamicLoreList(
             LoreFormatter.this.getStringList(section, "current-limit"), Lang.SELL_LIMIT.get().toString(), "%limit%"
          );
@@ -942,35 +949,35 @@ public final class LoreFormatter {
       }
 
       @Override
-      public void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean flag, boolean flag2, boolean... itemIds) {
+      public void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... itemIds) {
       }
 
       @Override
       public void apply(
-         LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String lore2, boolean flag, boolean flag2, boolean... shopIds
+         LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... shopIds
       ) {
          int itemLimit = LoreFormatter.this.plugin.getLimitedSellProvider().getItemLimit(shopItem, player.getUniqueId(), true, true, pageIndex);
          if (itemLimit >= 0) {
-            lore.addAll(this.currentLimit.get(flag, flag2, player, "%limit%", String.valueOf(itemLimit)));
+            lore.addAll(this.currentLimit.get(nms, forcePlainLore, player, "%limit%", String.valueOf(itemLimit)));
          } else if (itemLimit == -1) {
             lore.addAll(
-               this.restocking.get(flag, flag2, player, "%time%", LoreFormatter.this.plugin.getLimitedSellProvider().getTimeLeftToRestock(shopItem.getItemPath()))
+               this.restocking.get(nms, forcePlainLore, player, "%time%", LoreFormatter.this.plugin.getLimitedSellProvider().getTimeLeftToRestock(shopItem.getItemPath()))
             );
          } else if (itemLimit == -2) {
             lore.addAll(
                this.restocking
                   .get(
-                     flag,
-                     flag2,
+                     nms,
+                     forcePlainLore,
                      player,
                      "%time%",
                      LoreFormatter.this.plugin.getLimitedSellProvider().getTimeLeftToRestock(player.getUniqueId(), shopItem.getItemPath())
                   )
             );
          } else if (itemLimit != -3 && itemLimit != -4) {
-            lore.addAll(this.currentLimit.get(flag, flag2, player, "%limit%", String.valueOf(itemLimit)));
+            lore.addAll(this.currentLimit.get(nms, forcePlainLore, player, "%limit%", String.valueOf(itemLimit)));
          } else {
-            lore.addAll(this.reachedLimit.get(flag, flag2, player));
+            lore.addAll(this.reachedLimit.get(nms, forcePlainLore, player));
          }
       }
    }
@@ -980,25 +987,25 @@ public final class LoreFormatter {
       private final String[] lore;
       private final String[] fastLore;
 
-      private LocalizedLore(String[] lores, String[] values, String... values2) {
+      private LocalizedLore(String[] lores, String[] fastLoreLines, String... placeholderKeys) {
          this.lore = lores;
-         this.fastLore = values;
-         int value = 0;
+         this.fastLore = fastLoreLines;
+         int placeholderSlot = 0;
 
-         for (String text : lores) {
-            if (Placeholder.isPlaceholder(text, values2)) {
-               this.placeholders.put(value, new Placeholder(text, values2));
+         for (String line : lores) {
+            if (Placeholder.isPlaceholder(line, placeholderKeys)) {
+               this.placeholders.put(placeholderSlot, new Placeholder(line, placeholderKeys));
             }
 
-            value++;
+            placeholderSlot++;
          }
       }
    }
 
    private interface Lore {
-      void addAll(String[] values);
+      void addAll(String[] lines);
 
-      void add(String text);
+      void add(String line);
 
       ItemStack form();
    }
@@ -1022,8 +1029,8 @@ public final class LoreFormatter {
       public final int page;
       private List<ShopItem> items;
 
-      public PageIndex(String text, int page) {
-         this.section = text;
+      public PageIndex(String sectionId, int page) {
+         this.section = sectionId;
          this.page = page;
       }
 
@@ -1045,13 +1052,13 @@ public final class LoreFormatter {
       }
 
       @Override
-      public void addAll(String[] values) {
-         this.lore.addAll(Arrays.asList(values));
+      public void addAll(String[] lines) {
+         this.lore.addAll(Arrays.asList(lines));
       }
 
       @Override
-      public void add(String text) {
-         this.lore.add(text);
+      public void add(String line) {
+         this.lore.add(line);
       }
 
       @Override
@@ -1073,12 +1080,12 @@ public final class LoreFormatter {
       }
 
       @Override
-      public void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean flag, boolean flag2, boolean... itemIds) {
+      public void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... itemIds) {
       }
 
       @Override
       public void apply(
-         LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String lore2, boolean flag, boolean flag2, boolean... shopIds
+         LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... shopIds
       ) {
       }
    }
@@ -1093,8 +1100,8 @@ public final class LoreFormatter {
       private final LoreFormatter.DynamicLoreList sellAllLore;
       private final boolean after;
 
-      public SellLore(ConfigurationSection section, boolean flag) {
-         this.after = flag;
+      public SellLore(ConfigurationSection section, boolean after) {
+         this.after = after;
          this.disabled = LoreFormatter.this.getDynamicLoreList(section.getStringList("disabled"), Lang.ITEM_CANNOT_BE_SOLD.get().toString());
          this.undefined = LoreFormatter.this.getDynamicLoreList(section.getStringList("undefined"), "");
          this.sellPrices = LoreFormatter.this.getDynamicLoreList(
@@ -1113,13 +1120,13 @@ public final class LoreFormatter {
       }
 
       @Override
-      public void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean flag, boolean flag2, boolean... itemIds) {
-         this.apply(null, shopItem, player, lore, shopId, flag, flag2, itemIds);
+      public void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... itemIds) {
+         this.apply(null, shopItem, player, lore, shopId, nms, forcePlainLore, itemIds);
       }
 
       @Override
       public void apply(
-         LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String lore2, boolean flag, boolean flag2, boolean... shopIds
+         LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... shopIds
       ) {
          if (shopItem.isSellLore()) {
             if (shopItem.isSellAble()) {
@@ -1127,8 +1134,8 @@ public final class LoreFormatter {
                   lore.addAll(
                      this.seasonalSellPrices
                         .get(
-                           flag,
-                           flag2,
+                           nms,
+                           forcePlainLore,
                            player,
                            "%dpp%",
                            shopItem.isDynamicPricing() && shopIds[2] ? LoreFormatter.this.plugin.getDynamicPricingProvider().getStatus(shopItem, player, false) : "",
@@ -1153,12 +1160,12 @@ public final class LoreFormatter {
                               : LoreFormatter.this.plugin.formatPrice(shopItem.getEcoType(), shopItem.getSellPrice(player, shopItem.getStackSize(), true, pageIndex))
                         )
                   );
-               } else if (shopIds[1] && CalculateAmount.calculateMultiplier(player, lore2, shopItem.getSellPrice()) != shopItem.getSellPrice()) {
+               } else if (shopIds[1] && CalculateAmount.calculateMultiplier(player, shopId, shopItem.getSellPrice()) != shopItem.getSellPrice()) {
                   lore.addAll(
                      this.multipliedSellPrices
                         .get(
-                           flag,
-                           flag2,
+                           nms,
+                           forcePlainLore,
                            player,
                            "%dpp%",
                            shopItem.isDynamicPricing() && shopIds[2] ? LoreFormatter.this.plugin.getDynamicPricingProvider().getStatus(shopItem, player, false) : "",
@@ -1187,8 +1194,8 @@ public final class LoreFormatter {
                   lore.addAll(
                      this.dynamicSellPrices
                         .get(
-                           flag,
-                           flag2,
+                           nms,
+                           forcePlainLore,
                            player,
                            "%dpp%",
                            LoreFormatter.this.plugin.getDynamicPricingProvider().getStatus(shopItem, player, false),
@@ -1217,8 +1224,8 @@ public final class LoreFormatter {
                   lore.addAll(
                      this.sellPrices
                         .get(
-                           flag,
-                           flag2,
+                           nms,
+                           forcePlainLore,
                            player,
                            "%sellPrice%",
                            shopItem.isASellPricing()
@@ -1238,13 +1245,13 @@ public final class LoreFormatter {
                }
 
                if (LoreFormatter.this.plugin.MMB) {
-                  lore.addAll(this.sellAllLore.get(flag, flag2, player));
+                  lore.addAll(this.sellAllLore.get(nms, forcePlainLore, player));
                }
             } else {
-               lore.addAll(this.disabled.get(flag, flag2, player));
+               lore.addAll(this.disabled.get(nms, forcePlainLore, player));
             }
          } else {
-            lore.addAll(this.undefined.get(flag, flag2, player));
+            lore.addAll(this.undefined.get(nms, forcePlainLore, player));
          }
       }
    }
@@ -1258,18 +1265,18 @@ public final class LoreFormatter {
       }
 
       @Override
-      public void add(String text) {
-         this.lore.add(text);
+      public void add(String line) {
+         this.lore.add(line);
       }
 
-      public void add(String text, int value) {
-         this.lore.add(value, text);
+      public void add(String line, int index) {
+         this.lore.add(index, line);
       }
 
       @Override
-      public void addAll(String[] values) {
-         for (String text : values) {
-            this.add(text);
+      public void addAll(String[] lines) {
+         for (String line : lines) {
+            this.add(line);
          }
       }
 
@@ -1289,8 +1296,8 @@ public final class LoreFormatter {
       private final LoreFormatter.DynamicLoreList seasonalPrice;
       private final boolean after;
 
-      public SpecialLore(ConfigurationSection section, boolean flag) {
-         this.after = flag;
+      public SpecialLore(ConfigurationSection section, boolean after) {
+         this.after = after;
          this.itemPerms = LoreFormatter.this.getDynamicLoreList(
             LoreFormatter.this.getStringList(section, "missing-item-permission.without-rank"), Lang.MISSING_REQUIRED_ITEM_PERMISSIONS.get().toString()
          );
@@ -1306,13 +1313,13 @@ public final class LoreFormatter {
       }
 
       @Override
-      public void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean flag, boolean flag2, boolean... itemIds) {
+      public void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... itemIds) {
          if (itemIds[0]) {
             lore.addAll(
                this.seasonalPrice
                   .get(
-                     flag,
-                     flag2,
+                     nms,
+                     forcePlainLore,
                      player,
                      "%season-icon%",
                      SeasonProvider.getSeason(player.getWorld().getName()).getIcon(),
@@ -1324,28 +1331,28 @@ public final class LoreFormatter {
 
          if (!shopItem.isPermRequirement()) {
             if (itemIds[1]) {
-               lore.addAll(this.alreadyPurchased.get(flag, flag2, player));
+               lore.addAll(this.alreadyPurchased.get(nms, forcePlainLore, player));
             }
          } else if (!itemIds[1]) {
-            lore.addAll(this.getMissingRequiredPerms(player, shopItem.getPermission(), shopId, flag, flag2));
+            lore.addAll(this.getMissingRequiredPerms(player, shopItem.getPermission(), shopId, nms, forcePlainLore));
          }
       }
 
       @Override
       public void apply(
-         LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String lore2, boolean flag, boolean flag2, boolean... shopIds
+         LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... shopIds
       ) {
       }
 
-      private String[] getMissingRequiredPerms(Player player, String playerName, String text, boolean flag, boolean flag2) {
+      private String[] getMissingRequiredPerms(Player player, String itemPermission, String shopId, boolean nms, boolean forcePlainLore) {
          if (LoreFormatter.this.plugin.getPermissionManager().getProvider() != null && LoreFormatter.this.plugin.permissionRankName) {
-            String groupName = LoreFormatter.this.plugin.getPermissionManager().getProvider().getGroupName("OnyxShop.shop." + text + ".item." + playerName);
+            String groupName = LoreFormatter.this.plugin.getPermissionManager().getProvider().getGroupName("OnyxShop.shop." + shopId + ".item." + itemPermission);
             if (groupName != null) {
-               return this.itemPermsRank.get(flag, flag2, player, "%rank_name%", groupName);
+               return this.itemPermsRank.get(nms, forcePlainLore, player, "%rank_name%", groupName);
             }
          }
 
-         return this.itemPerms.get(flag, flag2, player);
+         return this.itemPerms.get(nms, forcePlainLore, player);
       }
    }
 
@@ -1382,8 +1389,8 @@ public final class LoreFormatter {
       private final LoreFormatter.DynamicLoreList restocking;
       private final boolean after;
 
-      public StockLore(ConfigurationSection section, boolean flag) {
-         this.after = flag;
+      public StockLore(ConfigurationSection section, boolean after) {
+         this.after = after;
          this.currentStock = LoreFormatter.this.getDynamicLoreList(
             LoreFormatter.this.getStringList(section, "current-stock"), Lang.CURRENT_ITEM_STOCK.get().toString(), "%itemStock%"
          );
@@ -1396,35 +1403,35 @@ public final class LoreFormatter {
       }
 
       @Override
-      public void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean flag, boolean flag2, boolean... itemIds) {
+      public void apply(ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... itemIds) {
       }
 
       @Override
       public void apply(
-         LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String lore2, boolean flag, boolean flag2, boolean... shopIds
+         LoreFormatter.PageIndex pageIndex, ShopItem shopItem, Player player, LoreFormatter.Lore lore, String shopId, boolean nms, boolean forcePlainLore, boolean... shopIds
       ) {
          int itemStock = LoreFormatter.this.plugin.getLimitedStockProvider().getItemStock(shopItem, player.getUniqueId(), true, true, pageIndex);
          if (itemStock >= 0) {
-            lore.addAll(this.currentStock.get(flag, flag2, player, "%itemStock%", String.valueOf(itemStock)));
+            lore.addAll(this.currentStock.get(nms, forcePlainLore, player, "%itemStock%", String.valueOf(itemStock)));
          } else if (itemStock == -1) {
             lore.addAll(
-               this.restocking.get(flag, flag2, player, "%time%", LoreFormatter.this.plugin.getLimitedStockProvider().getTimeLeftToRestock(shopItem.getItemPath()))
+               this.restocking.get(nms, forcePlainLore, player, "%time%", LoreFormatter.this.plugin.getLimitedStockProvider().getTimeLeftToRestock(shopItem.getItemPath()))
             );
          } else if (itemStock == -2) {
             lore.addAll(
                this.restocking
                   .get(
-                     flag,
-                     flag2,
+                     nms,
+                     forcePlainLore,
                      player,
                      "%time%",
                      LoreFormatter.this.plugin.getLimitedStockProvider().getTimeLeftToRestock(player.getUniqueId(), shopItem.getItemPath())
                   )
             );
          } else if (itemStock != -3 && itemStock != -4) {
-            lore.addAll(this.currentStock.get(flag, flag2, player, "%itemStock%", String.valueOf(itemStock)));
+            lore.addAll(this.currentStock.get(nms, forcePlainLore, player, "%itemStock%", String.valueOf(itemStock)));
          } else {
-            lore.addAll(this.outOfStock.get(flag, flag2, player));
+            lore.addAll(this.outOfStock.get(nms, forcePlainLore, player));
          }
       }
    }

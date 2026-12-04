@@ -21,6 +21,11 @@ import org.bukkit.World.Environment;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 
+/**
+ * Loads seasonal price modifiers from config and keeps them in sync with the RealisticSeasons
+ * plugin. Season changes are handled on the event thread; the loaded modifier map is replaced on
+ * reload.
+ */
 public class SeasonProvider implements Listener {
    private final OnyxShop plugin;
    private final Map<String, SeasonProvider.SeasonModifiers> LOADED_MODIFIERS = new HashMap<>();
@@ -55,23 +60,23 @@ public class SeasonProvider implements Listener {
       }
    }
 
-   public static Season getSeason(String text) {
-      return LOADED_SEASONS.get(text);
+   public static Season getSeason(String seasonKey) {
+      return LOADED_SEASONS.get(seasonKey);
    }
 
-   private void setSeason(SeasonType seasonType, String type) {
+   private void setSeason(SeasonType seasonType, String worldName) {
       Season season = this.getSeason(seasonType);
-      LOADED_SEASONS.put(type, season);
+      LOADED_SEASONS.put(worldName, season);
    }
 
    private Season getSeason(SeasonType seasonType) {
-      String text = this.matchConfig(seasonType);
-      if (text == null) {
+      String seasonKey = this.matchConfig(seasonType);
+      if (seasonKey == null) {
          return new Season("null", "null", seasonType);
       } else {
-         String text2 = ConfigManager.getConfig().getString("seasonal-lore." + text + ".icon", "null");
-         String text3 = ConfigManager.getConfig().getString("seasonal-lore." + text + ".name", "null");
-         return new Season(ChatUtil.formatColors(text2), ChatUtil.formatColors(text3), seasonType);
+         String icon = ConfigManager.getConfig().getString("seasonal-lore." + seasonKey + ".icon", "null");
+         String name = ConfigManager.getConfig().getString("seasonal-lore." + seasonKey + ".name", "null");
+         return new Season(ChatUtil.formatColors(icon), ChatUtil.formatColors(name), seasonType);
       }
    }
 
@@ -79,12 +84,12 @@ public class SeasonProvider implements Listener {
       SendMessage.infoMessage(Lang.LOADING_SEASON_MODIFIERS.get());
 
       for (World world : plugin.getServer().getWorlds()) {
-         boolean flag = false;
+         boolean worldHandled = false;
          if (world.getEnvironment() != Environment.NETHER && world.getEnvironment() != Environment.THE_END) {
             SeasonType seasonType = SeasonType.get(this.api.getSeason(world));
             if (seasonType != null && seasonType != SeasonType.DISABLED) {
-               String text = this.matchConfig(seasonType);
-               if (text != null) {
+               String seasonKey = this.matchConfig(seasonType);
+               if (seasonKey != null) {
                   this.setSeason(seasonType, world.getName());
                   Map newSeasonModifiers = this.getNewSeasonModifiers(world, seasonType, true);
                   if (newSeasonModifiers == null) {
@@ -105,35 +110,35 @@ public class SeasonProvider implements Listener {
       this.ready = true;
    }
 
-   private void enableModifiers(Map<String, SeasonModifier> map) {
-      for (String key : map.keySet()) {
+   private void enableModifiers(Map<String, SeasonModifier> modifiersByItem) {
+      for (String itemPath : modifiersByItem.keySet()) {
          try {
-            SeasonModifier seasonModifier = (SeasonModifier)map.get(key);
-            if (key.split("\\.").length <= 2) {
+            SeasonModifier seasonModifier = (SeasonModifier)modifiersByItem.get(itemPath);
+            if (itemPath.split("\\.").length <= 2) {
                throw new NullPointerException();
             }
 
-            this.plugin.getShopItem(key).addPriceModifier(seasonModifier);
-            this.LOADED_MODIFIERS.computeIfAbsent(key, key2 -> new SeasonProvider.SeasonModifiers()).add(seasonModifier);
+            this.plugin.getShopItem(itemPath).addPriceModifier(seasonModifier);
+            this.LOADED_MODIFIERS.computeIfAbsent(itemPath, key -> new SeasonProvider.SeasonModifiers()).add(seasonModifier);
          } catch (NullPointerException exception) {
-            SendMessage.warnMessage(Lang.CANNOT_LOAD_SEASON_MODIFIER.get().replace("%path%", key));
+            SendMessage.warnMessage(Lang.CANNOT_LOAD_SEASON_MODIFIER.get().replace("%path%", itemPath));
          }
       }
    }
 
-   private void disableModifiers(String text) {
+   private void disableModifiers(String worldName) {
       for (Entry entry : this.LOADED_MODIFIERS.entrySet()) {
-         SeasonModifier seasonModifier = ((SeasonProvider.SeasonModifiers)entry.getValue()).getByWorld(text);
+         SeasonModifier seasonModifier = ((SeasonProvider.SeasonModifiers)entry.getValue()).getByWorld(worldName);
          if (seasonModifier != null) {
             try {
                if (((String)entry.getKey()).split("\\.").length > 2) {
                   this.plugin.getShopItem((String)entry.getKey()).removePriceModifier(seasonModifier);
                } else {
                   ShopSection section = this.plugin.getSection(((String)entry.getKey()).split("\\.")[0]);
-                  section.getShopItems().forEach(entry2 -> entry2.removePriceModifier(seasonModifier));
+                  section.getShopItems().forEach(shopItem -> shopItem.removePriceModifier(seasonModifier));
                }
 
-               ((SeasonProvider.SeasonModifiers)entry.getValue()).removeByWorld(text);
+               ((SeasonProvider.SeasonModifiers)entry.getValue()).removeByWorld(worldName);
             } catch (NullPointerException exception) {
                SendMessage.warnMessage("Failed to disable season modifier for '" + (String)entry.getKey() + "' because there was no loaded section/item found.");
             }
@@ -151,93 +156,93 @@ public class SeasonProvider implements Listener {
       return null;
    }
 
-   private int getModifier(String text) {
-      String text2 = ConfigManager.getConfig().getString(text, null);
-      if (text2 == null) {
-         SendMessage.errorMessage(Lang.INVALID_SEASON_MODIFIER.get().replace("%path%", text).replace("%current%", ConfigManager.getConfig().get(text) + ""));
+   private int getModifier(String configPath) {
+      String rawValue = ConfigManager.getConfig().getString(configPath, null);
+      if (rawValue == null) {
+         SendMessage.errorMessage(Lang.INVALID_SEASON_MODIFIER.get().replace("%path%", configPath).replace("%current%", ConfigManager.getConfig().get(configPath) + ""));
          return 0;
       } else {
-         text2 = text2.replace("%", "");
+         rawValue = rawValue.replace("%", "");
 
          try {
-            int value = Integer.parseInt(text2);
-            if (value <= 100 && value >= -100) {
-               return value;
+            int parsedModifier = Integer.parseInt(rawValue);
+            if (parsedModifier <= 100 && parsedModifier >= -100) {
+               return parsedModifier;
             }
          } catch (NumberFormatException exception) {
          }
 
-         SendMessage.errorMessage(Lang.INVALID_SEASON_MODIFIER.get().replace("%path%", text).replace("%current%", ConfigManager.getConfig().get(text) + ""));
+         SendMessage.errorMessage(Lang.INVALID_SEASON_MODIFIER.get().replace("%path%", configPath).replace("%current%", ConfigManager.getConfig().get(configPath) + ""));
          return 0;
       }
    }
 
-   private boolean exists(String text) {
-      if (!this.plugin.getShopSections().contains(text.split("\\.")[0])
-         || (text.split("\\.").length > 2 ? this.plugin.getShopItem(text) == null : !text.split("\\.")[1].equalsIgnoreCase("all"))) {
-         SendMessage.warnMessage(Lang.CANNOT_LOAD_SEASON_MODIFIER.get().replace("%path%", text));
+   private boolean exists(String itemPath) {
+      if (!this.plugin.getShopSections().contains(itemPath.split("\\.")[0])
+         || (itemPath.split("\\.").length > 2 ? this.plugin.getShopItem(itemPath) == null : !itemPath.split("\\.")[1].equalsIgnoreCase("all"))) {
+         SendMessage.warnMessage(Lang.CANNOT_LOAD_SEASON_MODIFIER.get().replace("%path%", itemPath));
          return false;
       } else {
          return true;
       }
    }
 
-   private boolean existsSoft(String text) {
-      String text2 = text.split("\\.")[0];
-      if (this.plugin.getShopSections().contains(text2)
+   private boolean existsSoft(String itemPath) {
+      String sectionId = itemPath.split("\\.")[0];
+      if (this.plugin.getShopSections().contains(sectionId)
          && (
-            text.split("\\.").length > 2
-               ? this.plugin.getConfigManager().getItemsRaw(text2).contains(text.split("\\.", 2)[1])
-               : text.split("\\.")[1].equalsIgnoreCase("all")
+            itemPath.split("\\.").length > 2
+               ? this.plugin.getConfigManager().getItemsRaw(sectionId).contains(itemPath.split("\\.", 2)[1])
+               : itemPath.split("\\.")[1].equalsIgnoreCase("all")
          )) {
-         if (!ConfigManager.getShop(text2)
-            .contains((this.plugin.getConfigManager().getShopType(text2) == ShopType.CATEGORY ? "pages." : "") + text.split("\\.", 2)[1] + ".action")) {
+         if (!ConfigManager.getShop(sectionId)
+            .contains((this.plugin.getConfigManager().getShopType(sectionId) == ShopType.CATEGORY ? "pages." : "") + itemPath.split("\\.", 2)[1] + ".action")) {
             return true;
          } else {
-            SendMessage.warnMessage(Lang.CANNOT_LOAD_SEASON_MODIFIER_ACTION_ITEM.get().replace("%path%", text));
+            SendMessage.warnMessage(Lang.CANNOT_LOAD_SEASON_MODIFIER_ACTION_ITEM.get().replace("%path%", itemPath));
             return false;
          }
       } else {
-         SendMessage.warnMessage(Lang.CANNOT_LOAD_SEASON_MODIFIER.get().replace("%path%", text));
+         SendMessage.warnMessage(Lang.CANNOT_LOAD_SEASON_MODIFIER.get().replace("%path%", itemPath));
          return false;
       }
    }
 
-   private Map<String, SeasonModifier> getNewSeasonModifiers(World world, SeasonType seasonType, boolean flag) {
-      String text = this.matchConfig(seasonType);
-      if (text == null) {
+   private Map<String, SeasonModifier> getNewSeasonModifiers(World world, SeasonType seasonType, boolean lenient) {
+      String seasonKey = this.matchConfig(seasonType);
+      if (seasonKey == null) {
          return null;
       } else {
-         LinkedHashMap map = new LinkedHashMap();
-         int value = 0;
+         LinkedHashMap modifiersByItem = new LinkedHashMap();
+         int loadedCount = 0;
 
-         for (String sectionId : ConfigManager.getConfig().getConfigurationSection("season-price-modifiers." + text).getKeys(false)) {
-            for (String price : ConfigManager.getConfig().getConfigurationSection("season-price-modifiers." + text + "." + sectionId).getKeys(false)) {
-               String text2 = sectionId + "." + price.replace(":", ".");
-               if (flag ? this.existsSoft(text2) : this.exists(text2)) {
-                  int modifier = this.getModifier("season-price-modifiers." + text + "." + sectionId + "." + price);
+         for (String sectionId : ConfigManager.getConfig().getConfigurationSection("season-price-modifiers." + seasonKey).getKeys(false)) {
+            for (String price : ConfigManager.getConfig().getConfigurationSection("season-price-modifiers." + seasonKey + "." + sectionId).getKeys(false)) {
+               String itemPath = sectionId + "." + price.replace(":", ".");
+               if (lenient ? this.existsSoft(itemPath) : this.exists(itemPath)) {
+                  int modifier = this.getModifier("season-price-modifiers." + seasonKey + "." + sectionId + "." + price);
                   if (modifier != 0) {
-                     value++;
+                     loadedCount++;
                      SeasonModifier seasonModifier = new SeasonModifier(world.getName(), modifier);
                      if (price.equalsIgnoreCase("all")) {
-                        this.plugin.getSection(sectionId).getShopItems().forEach(entry -> map.put(entry.getItemPath(), seasonModifier));
+                        this.plugin.getSection(sectionId).getShopItems().forEach(item -> modifiersByItem.put(item.getItemPath(), seasonModifier));
                      } else {
-                        map.put(text2, seasonModifier);
+                        modifiersByItem.put(itemPath, seasonModifier);
                      }
                   }
                }
             }
          }
 
-         if (value != 0) {
+         if (loadedCount != 0) {
             SendMessage.infoMessage(
-               Lang.LOADED_SEASON_MODIFIERS.get().replace("%total%", String.valueOf(value)).replace("%season%", seasonType.name()).replace("%world%", world.getName())
+               Lang.LOADED_SEASON_MODIFIERS.get().replace("%total%", String.valueOf(loadedCount)).replace("%season%", seasonType.name()).replace("%world%", world.getName())
             );
          } else {
             SendMessage.warnMessage(Lang.NO_SEASON_MODIFIERS_FOUND.get().replace("%season%", seasonType.name()));
          }
 
-         return map;
+         return modifiersByItem;
       }
    }
 

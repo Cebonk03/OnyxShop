@@ -3,6 +3,11 @@ package com.onyxshop.api.objects;
 import com.onyxshop.providers.economys.ExternalEconomyProvider;
 import org.bukkit.OfflinePlayer;
 
+/**
+ * Base class for add-ons that provide an economy implementation to OnyxShop. Register an instance
+ * through {@link com.onyxshop.api.events.EconomyPreLoadEvent#registerExternal(ExternalEconomy)}
+ * during startup.
+ */
 public abstract class ExternalEconomy extends ExternalEconomyProvider {
    public ExternalEconomy() {
    }

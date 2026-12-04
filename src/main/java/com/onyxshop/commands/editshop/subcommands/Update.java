@@ -10,6 +10,10 @@ import com.onyxshop.util.PermissionsCache;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+/**
+ * {@code /editshop update} — triggers an update check against the configured update
+ * endpoint, if update checking is enabled and an endpoint is set.
+ */
 public class Update extends SubCommad {
    public Update() {
    }
@@ -35,20 +39,20 @@ public class Update extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
-      if (value instanceof Player) {
+   public void perform(Object sender, String[] args) {
+      if (sender instanceof Player) {
          if (!ConfigManager.getConfig().getBoolean("update-checker.enabled", false)
             || ConfigManager.getConfig().getString("update-checker.endpoint", "").isEmpty()) {
-            SendMessage.errorMessage(value, Lang.UPDATE_DISABLED.get());
+            SendMessage.errorMessage(sender, Lang.UPDATE_DISABLED.get());
             return;
          }
 
-         UpdateHandler.checkForUpdate((Player)value);
+         UpdateHandler.checkForUpdate((Player)sender);
       }
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
+   public List<String> getTabCompletion(String[] args) {
       return null;
    }
 }

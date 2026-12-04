@@ -16,6 +16,10 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.util.StringUtil;
 
+/**
+ * {@code /editshop playerstock add <player|*> <section> <item> <amount>} — adds to the
+ * per-player stock counter of a shop item.
+ */
 public class AddStock extends SubCommad {
    private final Methods methods;
    private final OnyxShop plugin;
@@ -50,20 +54,20 @@ public class AddStock extends SubCommad {
    }
 
    @Override
-   public void perform(Object value, String[] values) {
-      if (values.length > 2) {
-         this.playerName = values[2].equalsIgnoreCase("all") ? null : values[2];
-         if (values.length > 3) {
-            this.section = this.methods.getSection(value, values[3]);
+   public void perform(Object sender, String[] args) {
+      if (args.length > 2) {
+         this.playerName = args[2].equalsIgnoreCase("all") ? null : args[2];
+         if (args.length > 3) {
+            this.section = this.methods.getSection(sender, args[3]);
             if (this.section != null) {
-               if (values.length > 4) {
-                  this.itemLoc = this.methods.getShopItemLoc(value, this.section, values[4]);
+               if (args.length > 4) {
+                  this.itemLoc = this.methods.getShopItemLoc(sender, this.section, args[4]);
                   if (this.itemLoc != null) {
-                     if (values.length > 5) {
+                     if (args.length > 5) {
                         try {
-                           this.amount = Integer.parseInt(values[5]);
+                           this.amount = Integer.parseInt(args[5]);
                         } catch (NumberFormatException exception) {
-                           SendMessage.sendMessage(value, Lang.NO_VALID_AMOUNT.get());
+                           SendMessage.sendMessage(sender, Lang.NO_VALID_AMOUNT.get());
                            return;
                         }
 
@@ -75,10 +79,10 @@ public class AddStock extends SubCommad {
                               this.amount
                            );
                         if (this.playerName == null) {
-                           SendMessage.sendMessage(value, Lang.PLAYERSTOCK_SET_ALL_PLAYERS.get().replace("%itemPath%", this.section + "." + this.itemLoc));
+                           SendMessage.sendMessage(sender, Lang.PLAYERSTOCK_SET_ALL_PLAYERS.get().replace("%itemPath%", this.section + "." + this.itemLoc));
                         } else {
                            SendMessage.sendMessage(
-                              value,
+                              sender,
                               Lang.PLAYERSTOCK_SET_SUCCESSFUL
                                  .get()
                                  .replace("%player%", this.playerName)
@@ -86,58 +90,58 @@ public class AddStock extends SubCommad {
                            );
                         }
                      } else {
-                        SendMessage.sendMessage(value, this.getSyntax());
+                        SendMessage.sendMessage(sender, this.getSyntax());
                      }
                   }
                } else {
-                  SendMessage.sendMessage(value, this.getSyntax());
+                  SendMessage.sendMessage(sender, this.getSyntax());
                }
             }
          } else {
-            SendMessage.sendMessage(value, this.getSyntax());
+            SendMessage.sendMessage(sender, this.getSyntax());
          }
       } else {
-         SendMessage.sendMessage(value, this.getSyntax());
+         SendMessage.sendMessage(sender, this.getSyntax());
       }
    }
 
    @Override
-   public List<String> getTabCompletion(String[] values) {
-      switch (values.length) {
+   public List<String> getTabCompletion(String[] args) {
+      switch (args.length) {
          case 3:
-            if (!values[2].isEmpty()) {
+            if (!args[2].isEmpty()) {
                List playerNames = this.plugin.getServer().getOnlinePlayers().stream().map(Player::getName).collect(Collectors.toList());
                playerNames.add("all");
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[2], playerNames, values2);
-               Collections.sort(values2);
-               return values2;
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[2], playerNames, suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             List names = this.plugin.getServer().getOnlinePlayers().stream().map(Player::getName).collect(Collectors.toList());
             names.add("all");
             return names;
          case 4:
-            if (!values[3].isEmpty()) {
-               ArrayList values2 = new ArrayList();
-               StringUtil.copyPartialMatches(values[3], this.plugin.getShopSections(), values2);
-               Collections.sort(values2);
-               return values2;
+            if (!args[3].isEmpty()) {
+               ArrayList suggestions = new ArrayList();
+               StringUtil.copyPartialMatches(args[3], this.plugin.getShopSections(), suggestions);
+               Collections.sort(suggestions);
+               return suggestions;
             }
 
             return this.plugin.getShopSections();
          case 5:
-            if (!this.plugin.getShopSections().contains(values[3])) {
+            if (!this.plugin.getShopSections().contains(args[3])) {
                return null;
             } else {
-               if (!values[4].isEmpty()) {
-                  ArrayList values2 = new ArrayList();
-                  StringUtil.copyPartialMatches(values[4], this.plugin.getSection(values[2]).getShopItemLocs(), values2);
-                  Collections.sort(values2);
-                  return values2;
+               if (!args[4].isEmpty()) {
+                  ArrayList suggestions = new ArrayList();
+                  StringUtil.copyPartialMatches(args[4], this.plugin.getSection(args[2]).getShopItemLocs(), suggestions);
+                  Collections.sort(suggestions);
+                  return suggestions;
                }
 
-               return new ArrayList<>(this.plugin.getSection(values[2]).getShopItemLocs());
+               return new ArrayList<>(this.plugin.getSection(args[2]).getShopItemLocs());
             }
          case 6:
             return Arrays.asList("1", "5", "10", "25");

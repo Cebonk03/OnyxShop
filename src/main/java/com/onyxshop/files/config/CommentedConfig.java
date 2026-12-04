@@ -31,6 +31,11 @@ import org.bukkit.configuration.MemorySection;
 import org.bukkit.configuration.serialization.ConfigurationSerializable;
 import org.yaml.snakeyaml.Yaml;
 
+/**
+ * {@link Config} subclass that preserves YAML comments and default keys across saves. It parses
+ * comments out of the packaged resource and re-emits them line by line, using indentation depth
+ * to rebuild nested keys; a save may trigger a reload when defaults had to be merged in.
+ */
 public class CommentedConfig extends Config {
    private final Set<String> specialKeys = new HashSet<>(
       Arrays.asList(
@@ -42,47 +47,49 @@ public class CommentedConfig extends Config {
 
    public CommentedConfig(OnyxShop plugin, File file, InputStream inputStream) throws ConfigLoadException {
       super(file);
-      Object value = new HashMap();
+      Object commentMap = new HashMap();
 
       try {
          BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
-         value = this.getComments(bufferedReader.lines().collect(Collectors.toList()));
+         commentMap = this.getComments(bufferedReader.lines().collect(Collectors.toList()));
          bufferedReader.close();
       } catch (FileNotFoundException exception) {
       } catch (IOException exception) {
          throw new ConfigLoadException("A unknown IOE Exception occurred while loading " + file.getName() + "\n" + this.stackTraceToString(exception));
       }
 
-      this.comments = (Map<String, String>)value;
+      this.comments = (Map<String, String>)commentMap;
       this.setDef(plugin.loadConfiguration(new BufferedReader(new InputStreamReader(plugin.getResource(file.getName()), StandardCharsets.UTF_8)), file.getName()));
    }
 
+   /** Flattens all loaded and default keys into dotted paths, merging missing defaults. */
    private Set<String> getKeys() {
-      LinkedHashSet values = new LinkedHashSet();
+      LinkedHashSet knownKeys = new LinkedHashSet();
       Set keys = this.getKeys(false);
-      keys.removeAll(values);
+      keys.removeAll(knownKeys);
 
-      for (String text : this.defaults.getKeys(false)) {
-         values.add(text);
-         Object value = this.get(text);
-         if (value instanceof MemorySection) {
-            for (String sectionId : (this.specialKeys.contains(text) ? this.getDef() : this).getConfigurationSection(text).getKeys(true)) {
-               values.add(text + "." + sectionId);
+      for (String key : this.defaults.getKeys(false)) {
+         knownKeys.add(key);
+         Object nodeValue = this.get(key);
+         if (nodeValue instanceof MemorySection) {
+            for (String sectionId : (this.specialKeys.contains(key) ? this.getDef() : this).getConfigurationSection(key).getKeys(true)) {
+               knownKeys.add(key + "." + sectionId);
             }
-         } else if (value == null) {
-            ConfigurationSection section = this.getDef().getConfigurationSection(text);
+         } else if (nodeValue == null) {
+            ConfigurationSection section = this.getDef().getConfigurationSection(key);
             if (section != null) {
-               section.getKeys(true).forEach(entry -> values.add(text + "." + entry));
+               section.getKeys(true).forEach(childKey -> knownKeys.add(key + "." + childKey));
             }
 
             this.reload = true;
          }
       }
 
-      values.addAll(keys);
-      return values;
+      knownKeys.addAll(keys);
+      return knownKeys;
    }
 
+   /** Writes the config back with its original comments, then reloads if defaults were merged. */
    @Override
    public void save() throws ConfigSaveException {
       try {
@@ -90,49 +97,49 @@ public class CommentedConfig extends Config {
          BufferedWriter bufferedWriter = new BufferedWriter(new OutputStreamWriter(Files.newOutputStream(file.toPath()), StandardCharsets.UTF_8));
          Yaml yaml = new Yaml();
 
-         for (String text : this.getKeys()) {
-            String[] values = text.split("\\.");
-            String text2 = values[values.length - 1];
-            String text3 = this.comments.get(text);
+         for (String keyPath : this.getKeys()) {
+            String[] segments = keyPath.split("\\.");
+            String leafKey = segments[segments.length - 1];
+            String comment = this.comments.get(keyPath);
             StringBuilder builder = new StringBuilder();
-            int value = values.length - 1;
-            this.appendPrefixSpaces(builder, value);
-            String text4 = builder.toString();
-            if (text3 != null) {
-               bufferedWriter.write(text3);
+            int indentLevel = segments.length - 1;
+            this.appendPrefixSpaces(builder, indentLevel);
+            String indent = builder.toString();
+            if (comment != null) {
+               bufferedWriter.write(comment);
             }
 
-            Object value2 = this.get(text, this.getDef().get(text));
-            if (value2 instanceof ConfigurationSerializable) {
-               bufferedWriter.write(text4 + text2 + ": " + yaml.dump(((ConfigurationSerializable)value2).serialize()));
-            } else if (!(value2 instanceof String) && !(value2 instanceof Character)) {
-               if (value2 instanceof List) {
-                  bufferedWriter.write(this.getListAsString((List)value2, text2, text4));
-               } else if (value2 instanceof MemorySection) {
-                  bufferedWriter.write(text4 + text2 + ":\n");
+            Object nodeValue = this.get(keyPath, this.getDef().get(keyPath));
+            if (nodeValue instanceof ConfigurationSerializable) {
+               bufferedWriter.write(indent + leafKey + ": " + yaml.dump(((ConfigurationSerializable)nodeValue).serialize()));
+            } else if (!(nodeValue instanceof String) && !(nodeValue instanceof Character)) {
+               if (nodeValue instanceof List) {
+                  bufferedWriter.write(this.getListAsString((List)nodeValue, leafKey, indent));
+               } else if (nodeValue instanceof MemorySection) {
+                  bufferedWriter.write(indent + leafKey + ":\n");
                } else {
-                  bufferedWriter.write(text4 + text2 + ": " + yaml.dump(value2));
+                  bufferedWriter.write(indent + leafKey + ": " + yaml.dump(nodeValue));
                }
-            } else if (value2 instanceof String && ((String)value2).contains("\n")) {
-               bufferedWriter.write(text4 + text2 + ": \"" + ((String)value2).replace("\n", "\\n") + "\"\n");
+            } else if (nodeValue instanceof String && ((String)nodeValue).contains("\n")) {
+               bufferedWriter.write(indent + leafKey + ": \"" + ((String)nodeValue).replace("\n", "\\n") + "\"\n");
             } else {
-               String text5 = yaml.dump(value2);
-               if (!text5.startsWith("|")) {
-                  bufferedWriter.write(text4 + text2 + ": " + text5);
+               String dumpedValue = yaml.dump(nodeValue);
+               if (!dumpedValue.startsWith("|")) {
+                  bufferedWriter.write(indent + leafKey + ": " + dumpedValue);
                } else {
-                  String[] values2 = text5.substring(0, text5.length() - 1).split("\n");
-                  bufferedWriter.write(text4 + text2 + ": " + values2[0] + "\n");
+                  String[] dumpLines = dumpedValue.substring(0, dumpedValue.length() - 1).split("\n");
+                  bufferedWriter.write(indent + leafKey + ": " + dumpLines[0] + "\n");
 
-                  for (int index = 1; index < values2.length; index++) {
-                     bufferedWriter.write(text4 + "  " + values2[index] + "\n");
+                  for (int lineIndex = 1; lineIndex < dumpLines.length; lineIndex++) {
+                     bufferedWriter.write(indent + "  " + dumpLines[lineIndex] + "\n");
                   }
                }
             }
          }
 
-         String text = this.comments.get(null);
-         if (text != null) {
-            bufferedWriter.write(text);
+         String keyPath = this.comments.get(null);
+         if (keyPath != null) {
+            bufferedWriter.write(keyPath);
          }
 
          bufferedWriter.close();
@@ -160,57 +167,59 @@ public class CommentedConfig extends Config {
       return stringWriter.toString();
    }
 
-   private Map<String, String> getComments(List<String> values) {
-      HashMap map = new HashMap();
+   /** Maps each dotted key to the comment block that precedes it; the {@code null} key holds the footer. */
+   private Map<String, String> getComments(List<String> lines) {
+      HashMap commentsByKey = new HashMap();
       StringBuilder builder = new StringBuilder();
-      StringBuilder builder2 = new StringBuilder();
-      int value = 0;
+      StringBuilder keyBuilder = new StringBuilder();
+      int depth = 0;
 
-      for (String text : values) {
-         if (text == null || !text.trim().startsWith("-")) {
-            if (text != null && !text.trim().equals("") && !text.trim().startsWith("#")) {
-               value = this.setFullKey(builder2, text, value);
-               if (builder2.length() > 0) {
-                  map.put(builder2.toString(), builder.toString());
+      for (String line : lines) {
+         if (line == null || !line.trim().startsWith("-")) {
+            if (line != null && !line.trim().equals("") && !line.trim().startsWith("#")) {
+               depth = this.setFullKey(keyBuilder, line, depth);
+               if (keyBuilder.length() > 0) {
+                  commentsByKey.put(keyBuilder.toString(), builder.toString());
                   builder.setLength(0);
                }
             } else {
-               builder.append(text).append("\n");
+               builder.append(line).append("\n");
             }
          }
       }
 
       if (builder.length() > 0) {
-         map.put(null, builder.toString());
+         commentsByKey.put(null, builder.toString());
       }
 
-      return map;
+      return commentsByKey;
    }
 
-   private String getListAsString(List values, String text, String text2) {
-      StringBuilder builder = new StringBuilder(text2).append(text).append(":");
-      if (values.isEmpty()) {
+   /** Renders a YAML list without losing readable quoting/indentation. */
+   private String getListAsString(List elements, String key, String indent) {
+      StringBuilder builder = new StringBuilder(indent).append(key).append(":");
+      if (elements.isEmpty()) {
          builder.append(" []\n");
          return builder.toString();
       } else {
          builder.append("\n");
 
-         for (int size = 0; size < values.size(); size++) {
-            Object value = values.get(size);
-            if (value instanceof String || value instanceof Character) {
-               String text3 = value.toString();
-               if (text3.contains("\"") || text3.contains("'")) {
-                  text3 = text3.replace("'", "''");
+         for (int size = 0; size < elements.size(); size++) {
+            Object elementValue = elements.get(size);
+            if (elementValue instanceof String || elementValue instanceof Character) {
+               String element = elementValue.toString();
+               if (element.contains("\"") || element.contains("'")) {
+                  element = element.replace("'", "''");
                }
 
-               builder.append(text2).append("- '").append(text3).append("'");
-            } else if (value instanceof List) {
-               builder.append(text2).append("- ").append(new Yaml().dump(value));
+               builder.append(indent).append("- '").append(element).append("'");
+            } else if (elementValue instanceof List) {
+               builder.append(indent).append("- ").append(new Yaml().dump(elementValue));
             } else {
-               builder.append(text2).append("- ").append(value);
+               builder.append(indent).append("- ").append(elementValue);
             }
 
-            if (size != values.size()) {
+            if (size != elements.size()) {
                builder.append("\n");
             }
          }
@@ -219,24 +228,25 @@ public class CommentedConfig extends Config {
       }
    }
 
-   private int setFullKey(StringBuilder builder, String key, int value) {
-      int amount = this.countIndents(key);
-      String text = key.trim().split(":")[0];
+   /** Appends {@code key} to the dotted path, using the indentation depth to backtrack. */
+   private int setFullKey(StringBuilder builder, String key, int depth) {
+      int indentWidth = this.countIndents(key);
+      String bareKey = key.trim().split(":")[0];
       if (builder.length() == 0) {
-         builder.append(text);
-      } else if (amount == value) {
+         builder.append(bareKey);
+      } else if (indentWidth == depth) {
          this.removeLastKey(builder);
          if (builder.length() > 0) {
             builder.append(".");
          }
 
-         builder.append(text);
-      } else if (amount > value) {
-         builder.append(".").append(text);
+         builder.append(bareKey);
+      } else if (indentWidth > depth) {
+         builder.append(".").append(bareKey);
       } else {
-         int value2 = value - amount;
+         int levelsUp = depth - indentWidth;
 
-         for (int index = 0; index < value2 + 1; index++) {
+         for (int index = 0; index < levelsUp + 1; index++) {
             this.removeLastKey(builder);
          }
 
@@ -244,51 +254,52 @@ public class CommentedConfig extends Config {
             builder.append(".");
          }
 
-         builder.append(text);
+         builder.append(bareKey);
       }
 
-      return amount;
+      return indentWidth;
    }
 
-   private int countIndents(String text) {
-      int amount = 0;
+   private int countIndents(String line) {
+      int indentWidth = 0;
 
-      for (char character : text.toCharArray()) {
+      for (char character : line.toCharArray()) {
          if (character != ' ') {
             break;
          }
 
-         amount++;
+         indentWidth++;
       }
 
-      return amount / 2;
+      return indentWidth / 2;
    }
 
    private void removeLastKey(StringBuilder builder) {
-      String key = builder.toString();
-      String[] values = key.split("\\.");
-      if (values.length == 1) {
+      String path = builder.toString();
+      String[] segments = path.split("\\.");
+      if (segments.length == 1) {
          builder.setLength(0);
       } else {
-         key = key.substring(0, key.length() - values[values.length - 1].length() - 1);
-         builder.setLength(key.length());
+         path = path.substring(0, path.length() - segments[segments.length - 1].length() - 1);
+         builder.setLength(path.length());
       }
    }
 
-   private String getPrefixSpaces(int value) {
+   private String getPrefixSpaces(int depth) {
       StringBuilder builder = new StringBuilder();
 
-      for (int index = 0; index < value; index++) {
+      for (int level = 0; level < depth; level++) {
          builder.append("  ");
       }
 
       return builder.toString();
    }
 
-   private void appendPrefixSpaces(StringBuilder builder, int value) {
-      builder.append(this.getPrefixSpaces(value));
+   private void appendPrefixSpaces(StringBuilder builder, int depth) {
+      builder.append(this.getPrefixSpaces(depth));
    }
 
+   /** Holds the packaged default configuration for comment-preserving saves. */
    private final class ConfigurationDefaults {
       public Configuration defaults;
 

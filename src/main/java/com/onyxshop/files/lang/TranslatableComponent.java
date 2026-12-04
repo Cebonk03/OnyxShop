@@ -11,15 +11,20 @@ import com.onyxshop.util.meta.PaperMeta;
 import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
 
+/**
+ * Adventure-backed {@link Translatable} used on Paper. Stores a MiniMessage string; legacy
+ * {@code &}/{@code §} input is converted up front unless the caller marks it preformatted.
+ */
 public class TranslatableComponent implements Translatable {
    private final String miniMessage;
 
-   public TranslatableComponent(String text) {
-      this.miniMessage = ChatUtil.getAdventureUtils().formatLegacyToMini(text);
+   public TranslatableComponent(String message) {
+      this.miniMessage = ChatUtil.getAdventureUtils().formatLegacyToMini(message);
    }
 
-   public TranslatableComponent(String text, boolean flag) {
-      this.miniMessage = text;
+   /** @param preformatted {@code true} when {@code miniMessage} is already in MiniMessage form */
+   public TranslatableComponent(String miniMessage, boolean preformatted) {
+      this.miniMessage = miniMessage;
    }
 
    public TranslatableComponent(Component component) {
@@ -27,17 +32,17 @@ public class TranslatableComponent implements Translatable {
    }
 
    @Override
-   public Translatable replace(String text, String text2) {
-      return this.miniMessage.indexOf(text) == -1
+   public Translatable replace(String key, String replacement) {
+      return this.miniMessage.indexOf(key) == -1
          ? this
-         : new TranslatableComponent(this.miniMessage.replace(text, ChatUtil.getAdventureUtils().formatLegacyToMini(text2)), false);
+         : new TranslatableComponent(this.miniMessage.replace(key, ChatUtil.getAdventureUtils().formatLegacyToMini(replacement)), false);
    }
 
    @Override
-   public Translatable replace(String text, Translatable text2) {
-      return this.miniMessage.indexOf(text) == -1
+   public Translatable replace(String key, Translatable replacement) {
+      return this.miniMessage.indexOf(key) == -1
          ? this
-         : new TranslatableComponent(this.miniMessage.replace(text, ChatUtil.getAdventureUtils().formatLegacyToMini(text2.toString())), false);
+         : new TranslatableComponent(this.miniMessage.replace(key, ChatUtil.getAdventureUtils().formatLegacyToMini(replacement.toString())), false);
    }
 
    @Override
@@ -88,6 +93,7 @@ public class TranslatableComponent implements Translatable {
       return new TranslatableComponent.ComponentBuilder(this);
    }
 
+   /** Accumulates MiniMessage parts into a new translatable component. */
    public static class ComponentBuilder implements Translatable.Builder {
       private StringBuilder component;
 
@@ -96,14 +102,14 @@ public class TranslatableComponent implements Translatable {
       }
 
       @Override
-      public Translatable.Builder append(Translatable text) {
-         this.component.append(text.toString());
+      public Translatable.Builder append(Translatable content) {
+         this.component.append(content.toString());
          return this;
       }
 
       @Override
-      public Translatable.Builder append(String text) {
-         this.component.append(ChatUtil.getAdventureUtils().formatLegacyToMini(text));
+      public Translatable.Builder append(String content) {
+         this.component.append(ChatUtil.getAdventureUtils().formatLegacyToMini(content));
          return this;
       }
 

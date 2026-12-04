@@ -8,6 +8,13 @@ import net.milkbowl.vault.permission.Permission;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.RegisteredServiceProvider;
 
+/**
+ * Permissions provider bridging a Vault-registered permission service.
+ *
+ * Group names are resolved by asking the permission backend whether each group
+ * has the requested permission node; this is a linear scan, so callers should cache
+ * the result.
+ */
 public class VaultPerms implements PermissionsProvider {
    private Permission api;
 
@@ -31,9 +38,9 @@ public class VaultPerms implements PermissionsProvider {
 
    @Override
    public String getGroupName(String name) {
-      for (String text : this.api.getGroups()) {
-         if (this.api.groupHas((String)null, text, name.toLowerCase(Locale.ENGLISH))) {
-            return text;
+      for (String groupName : this.api.getGroups()) {
+         if (this.api.groupHas((String)null, groupName, name.toLowerCase(Locale.ENGLISH))) {
+            return groupName;
          }
       }
 

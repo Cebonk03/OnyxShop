@@ -5,6 +5,15 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.bukkit.ChatColor;
 
+/**
+ * Legacy color formatting helpers: translates {@code &}-codes, resolves
+ * {@code #rrggbb} RGB codes where the server supports them, and detects MiniMessage
+ * content through the optional Adventure bridge.
+ *
+ * <p>When the Adventure utility is unavailable (pre-1.19 servers) all operations
+ * degrade to plain {@link ChatColor} handling. The class is stateless, so its
+ * methods are safe to call from any thread.</p>
+ */
 public class ChatUtil {
    private static final Pattern rgbPattern = Pattern.compile("#[a-fA-F0-9]{6}");
    private static final Pattern startGradientPattern = Pattern.compile("<gradient:#[a-fA-F0-9]{6}>");
@@ -21,74 +30,78 @@ public class ChatUtil {
       return adventureUtils;
    }
 
-   public static String getLastColor(String text) {
-      String text2 = "";
-      int value = text.length();
+   /**
+    * Returns the trailing color/format codes of a legacy string (the codes that
+    * would still apply at its end), or the raw hex code when one is found.
+    */
+   public static String getLastColor(String message) {
+      String suffix = "";
+      int length = message.length();
 
-      for (int index = value - 1; index > -1; index--) {
-         char character = text.charAt(index);
-         if ((character == 167 || character == '&') && index < value - 1) {
-            char character2 = text.charAt(index + 1);
-            ChatColor chatColor = ChatColor.getByChar(character2);
+      for (int charIndex = length - 1; charIndex > -1; charIndex--) {
+         char character = message.charAt(charIndex);
+         if ((character == 167 || character == '&') && charIndex < length - 1) {
+            char codeChar = message.charAt(charIndex + 1);
+            ChatColor chatColor = ChatColor.getByChar(codeChar);
             if (chatColor != null) {
                if (chatColor.isColor() || chatColor.equals(ChatColor.RESET)) {
-                  text2 = chatColor.toString() + text2;
+                  suffix = chatColor.toString() + suffix;
                   break;
                }
 
                if (chatColor.isFormat()) {
-                  text2 = chatColor.toString() + text2;
+                  suffix = chatColor.toString() + suffix;
                }
             }
-         } else if (character == '#' && index < value - 6 && supportsRGB && ServerInfo.supportsSpigot()) {
-            String text3 = text.substring(index, index + 6);
+         } else if (character == '#' && charIndex < length - 6 && supportsRGB && ServerInfo.supportsSpigot()) {
+            String hexColor = message.substring(charIndex, charIndex + 6);
 
             try {
-               Color.decode(text3);
-               return character + text3;
+               Color.decode(hexColor);
+               return character + hexColor;
             } catch (NumberFormatException exception) {
             }
          }
       }
 
-      return text2;
+      return suffix;
    }
 
-   private static String formatLegacy(String text) {
+   private static String formatLegacy(String message) {
       if (supportsRGB) {
-         Gradient gradient = findGradient(text);
+         Gradient gradient = findGradient(message);
          if (gradient != null) {
-            text = gradient.get();
+            message = gradient.get();
          }
 
-         for (Matcher matcher = rgbPattern.matcher(text); matcher.find(); matcher = rgbPattern.matcher(text)) {
-            String text2 = text.substring(matcher.start(), matcher.end());
-            net.md_5.bungee.api.ChatColor chatColor = net.md_5.bungee.api.ChatColor.of(text2);
-            if (matcher.start() != 0 && matcher.end() != text.length()) {
-               if (text.charAt(matcher.start() - 1) == '&') {
-                  text2 = "&" + text2;
+         for (Matcher matcher = rgbPattern.matcher(message); matcher.find(); matcher = rgbPattern.matcher(message)) {
+            String hexColor = message.substring(matcher.start(), matcher.end());
+            net.md_5.bungee.api.ChatColor chatColor = net.md_5.bungee.api.ChatColor.of(hexColor);
+            if (matcher.start() != 0 && matcher.end() != message.length()) {
+               if (message.charAt(matcher.start() - 1) == '&') {
+                  hexColor = "&" + hexColor;
                }
 
-               if (text.charAt(matcher.start() - 1) == '{' && text.charAt(matcher.end()) == '}') {
-                  text2 = "{" + text2 + "}";
+               if (message.charAt(matcher.start() - 1) == '{' && message.charAt(matcher.end()) == '}') {
+                  hexColor = "{" + hexColor + "}";
                }
             }
 
-            text = text.replace(text2, String.valueOf(chatColor));
+            message = message.replace(hexColor, String.valueOf(chatColor));
          }
       }
 
-      return ChatColor.translateAlternateColorCodes('&', text).replace("\\n", "\n");
+      return ChatColor.translateAlternateColorCodes('&', message).replace("\\n", "\n");
    }
 
-   private static Gradient findGradient(String text) {
-      Matcher matcher = startGradientPattern.matcher(text);
+   private static Gradient findGradient(String message) {
+      Matcher matcher = startGradientPattern.matcher(message);
       if (matcher.find()) {
-         String text2 = text.substring(matcher.start(), matcher.end());
-         matcher = endGradientPattern.matcher(text);
+         String startTag = message.substring(matcher.start(), matcher.end());
+         matcher = endGradientPattern.matcher(message);
          if (matcher.find()) {
-            String text3 = text.substring(matcher.start(), matcher.end());
-            return new Gradient(text2, text3, text);
+            String endTag = message.substring(matcher.start(), matcher.end());
+            return new Gradient(startTag, endTag, message);
          } else {
             return null;
          }
@@ -97,63 +110,65 @@ public class ChatUtil {
       }
    }
 
-   private static String formatVanilla(String text) {
+   private static String formatVanilla(String rawText) {
       if (supportsRGB) {
-         for (Matcher matcher = rgbPattern.matcher(text); matcher.find(); matcher = rgbPattern.matcher(text)) {
-            String text2 = text.substring(matcher.start(), matcher.end());
-            net.md_5.bungee.api.ChatColor chatColor = net.md_5.bungee.api.ChatColor.of(text2);
-            if (matcher.start() != 0 && matcher.end() != text.length()) {
-               if (text.charAt(matcher.start() - 1) == '&') {
-                  text2 = "&" + text2;
+         for (Matcher matcher = rgbPattern.matcher(rawText); matcher.find(); matcher = rgbPattern.matcher(rawText)) {
+            String hexColor = rawText.substring(matcher.start(), matcher.end());
+            net.md_5.bungee.api.ChatColor chatColor = net.md_5.bungee.api.ChatColor.of(hexColor);
+            if (matcher.start() != 0 && matcher.end() != rawText.length()) {
+               if (rawText.charAt(matcher.start() - 1) == '&') {
+                  hexColor = "&" + hexColor;
                }
 
-               if (text.charAt(matcher.start() - 1) == '{' && text.charAt(matcher.end()) == '}') {
-                  text2 = "{" + text2 + "}";
+               if (rawText.charAt(matcher.start() - 1) == '{' && rawText.charAt(matcher.end()) == '}') {
+                  hexColor = "{" + hexColor + "}";
                }
             }
 
-            text = text.replace(text2, String.valueOf(chatColor));
+            rawText = rawText.replace(hexColor, String.valueOf(chatColor));
          }
       }
 
-      return ChatColor.translateAlternateColorCodes('&', text).replace("\\n", "\n");
+      return ChatColor.translateAlternateColorCodes('&', rawText).replace("\\n", "\n");
    }
 
-   public static boolean hasRGB(String text) {
+   /** True when the message carries an RGB hex color and the server supports it. */
+   public static boolean hasRGB(String message) {
       if (ServerInfo.getVersion().olderOrEqualAs(ServerInfo.Version.v1_15_R1)) {
          return false;
       } else {
          if (adventureUtils != null) {
-            text = adventureUtils.formatMiniToLegacy(text);
+            message = adventureUtils.formatMiniToLegacy(message);
          }
 
-         String text2 = formatLegacy(text).replace("§x", "#").replaceAll("§", "");
-         return rgbPattern.matcher(text2).find();
+         String plainText = formatLegacy(message).replace("§x", "#").replaceAll("§", "");
+         return rgbPattern.matcher(plainText).find();
       }
    }
 
-   public static String formatColors(String text) {
+   /** Applies legacy color formatting, resolving MiniMessage first when available. */
+   public static String formatColors(String rawText) {
       if (adventureUtils != null) {
-         text = adventureUtils.formatMiniToLegacy(text);
+         rawText = adventureUtils.formatMiniToLegacy(rawText);
       }
 
-      return formatLegacy(text);
+      return formatLegacy(rawText);
    }
 
-   public static String stripColor(String text) {
-      return adventureUtils != null ? adventureUtils.stripColor(text) : ChatColor.stripColor(text);
+   public static String stripColor(String message) {
+      return adventureUtils != null ? adventureUtils.stripColor(message) : ChatColor.stripColor(message);
    }
 
-   public static String getLastColors(String text) {
-      return adventureUtils != null ? adventureUtils.getLastColors(text) : getLastColor(text);
+   public static String getLastColors(String message) {
+      return adventureUtils != null ? adventureUtils.getLastColors(message) : getLastColor(message);
    }
 
-   public static String toMini(String text) {
-      return adventureUtils.formatLegacyToMini(text);
+   public static String toMini(String message) {
+      return adventureUtils.formatLegacyToMini(message);
    }
 
-   public static String getGsonComponent(String text) {
-      return adventureUtils.getGsonComponent(text);
+   public static String getGsonComponent(String message) {
+      return adventureUtils.getGsonComponent(message);
    }
 
    private static boolean isMiniLibAvailable() {

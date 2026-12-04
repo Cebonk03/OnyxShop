@@ -20,6 +20,12 @@ import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Spawner provider bridging the SilkSpawners v2 plugin.
+ *
+ * Reads spawner display name/lore templates from the SilkSpawners config and maps
+ * lore lines back to entity types. All item access happens on the server thread.
+ */
 public class SilkSpawnersV2HookV1 implements SpawnerProvider {
    private FileConfiguration ssConfig;
    private boolean customName = true;
@@ -60,16 +66,16 @@ public class SilkSpawnersV2HookV1 implements SpawnerProvider {
 
    @Override
    public ItemStack setSpawnedType(@Nullable ShopItem shopItem, ItemStack itemStack, EntityType entityType) throws ItemLoadException {
-      String type = null;
-      List values = null;
+      String displayName = null;
+      List lore = null;
       if (shopItem != null) {
          ItemMeta itemMeta = itemStack.getItemMeta();
          if (itemMeta.hasDisplayName()) {
-            type = itemMeta.getDisplayName();
+            displayName = itemMeta.getDisplayName();
          }
 
          if (itemMeta.hasLore()) {
-            values = itemMeta.getLore();
+            lore = itemMeta.getLore();
          }
       }
 
@@ -85,16 +91,16 @@ public class SilkSpawnersV2HookV1 implements SpawnerProvider {
 
       if (shopItem != null) {
          ItemMeta itemMeta = itemStack.getItemMeta();
-         if (type != null) {
-            itemMeta.setDisplayName(type);
+         if (displayName != null) {
+            itemMeta.setDisplayName(displayName);
          }
 
          if (this.itemName == null || this.itemName.isEmpty()) {
             OnyxShop.getInstance().getMetaUtils().setDisplayName(itemMeta, SpawnerManager.getDefaultName(entityType));
          }
 
-         if (values != null) {
-            itemMeta.setLore(values);
+         if (lore != null) {
+            itemMeta.setLore(lore);
          }
 
          itemStack.setItemMeta(itemMeta);
@@ -116,10 +122,10 @@ public class SilkSpawnersV2HookV1 implements SpawnerProvider {
    }
 
    @Override
-   public boolean isShopSpawner(ItemStack itemStack, ItemStack itemStack2, List<String> shopIds) {
-      List tags = NBTMaps.getTags(false, "display::Name", "display::Lore", "BlockEntityTag");
-      tags.addAll(shopIds);
-      return this.getSpawnedType(itemStack).equals(this.getSpawnedType(itemStack2)) && OnyxShop.getInstance().isSimilar(itemStack, itemStack2, tags);
+   public boolean isShopSpawner(ItemStack candidateItem, ItemStack shopSpawnerItem, List<String> ignoredTags) {
+      List tagsToIgnore = NBTMaps.getTags(false, "display::Name", "display::Lore", "BlockEntityTag");
+      tagsToIgnore.addAll(ignoredTags);
+      return this.getSpawnedType(candidateItem).equals(this.getSpawnedType(shopSpawnerItem)) && OnyxShop.getInstance().isSimilar(candidateItem, shopSpawnerItem, tagsToIgnore);
    }
 
    @Override
@@ -131,13 +137,13 @@ public class SilkSpawnersV2HookV1 implements SpawnerProvider {
    public String getSpawnedType(ItemStack itemStack) {
       try {
          if (itemStack.hasItemMeta() && itemStack.getItemMeta().hasLore()) {
-            String text = (String)itemStack.getItemMeta().getLore().get(0);
-            if (text.startsWith(this.prefix)) {
-               return EntityType.fromName(text.replace(this.prefix, "").replace(" ", "_").toLowerCase()).name();
+            String loreLine = (String)itemStack.getItemMeta().getLore().get(0);
+            if (loreLine.startsWith(this.prefix)) {
+               return EntityType.fromName(loreLine.replace(this.prefix, "").replace(" ", "_").toLowerCase()).name();
             }
 
-            if (!this.oldPrefix.equals("") && text.startsWith(this.oldPrefix)) {
-               return EntityType.fromName(text.replace(this.oldPrefix, "").replace(" ", "_").toLowerCase()).name();
+            if (!this.oldPrefix.equals("") && loreLine.startsWith(this.oldPrefix)) {
+               return EntityType.fromName(loreLine.replace(this.oldPrefix, "").replace(" ", "_").toLowerCase()).name();
             }
          }
       } catch (NullPointerException exception) {

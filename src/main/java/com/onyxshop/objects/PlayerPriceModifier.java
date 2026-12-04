@@ -3,6 +3,11 @@ package com.onyxshop.objects;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+* Per-player price modifier overrides, keyed by shop section id and by item id. Values are
+* consulted by the pricing pipeline after configuration reloads; the maps are mutable and not
+* synchronized, so callers are expected to mutate them from the server thread only.
+*/
 public class PlayerPriceModifier {
    private final Map<String, PriceModifierData> sectionModifiers = new HashMap<>();
    private final Map<String, PriceModifierData> itemModifiers = new HashMap<>();

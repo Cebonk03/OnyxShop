@@ -30,6 +30,11 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.SkullMeta;
 
+/**
+* One-shot "action" entry shown in the shop GUI: instead of being bought or sold it runs a
+* configured action (command, message, or item hand-out) when clicked. Requirements and
+* permission checks are evaluated by the owning {@link com.onyxshop.objects.shops.ShopSection}.
+*/
 public class ActionItem implements DisplayItem {
    private static final String[] actionPlaceholders = new String[]{
       "%player_name%", "%player_displayname%", "%player_level%", "%player_balance%", "%page%", "%pages%"
@@ -55,20 +60,20 @@ public class ActionItem implements DisplayItem {
       this.section = section.getSection();
       this.itemLoc = itemId;
       this.itemPath = this.section + "." + this.itemLoc;
-      ConfigurationSection section2 = ConfigManager.getShop(this.section).getConfigurationSection((this.rotates ? "" : "pages.") + this.itemLoc);
-      this.closeMenu = section2.getBoolean("close-menu");
+      ConfigurationSection sectionConfig = ConfigManager.getShop(this.section).getConfigurationSection((this.rotates ? "" : "pages.") + this.itemLoc);
+      this.closeMenu = sectionConfig.getBoolean("close-menu");
 
       try {
          this.requirements = plugin.getRequirementManager().load(this.section, itemId);
-         this.hideIfUnmet = this.requirements != null && section2.getBoolean("if-not-met.hide");
-         if (this.hideIfUnmet && section2.contains("if-not-met.placeholder") && section2.contains("if-not-met.placeholder.material")) {
-            this.ifUnmet = plugin.createItem.createFillItem(section2.getConfigurationSection("if-not-met.placeholder"), this.section);
+         this.hideIfUnmet = this.requirements != null && sectionConfig.getBoolean("if-not-met.hide");
+         if (this.hideIfUnmet && sectionConfig.contains("if-not-met.placeholder") && sectionConfig.contains("if-not-met.placeholder.material")) {
+            this.ifUnmet = plugin.createItem.createFillItem(sectionConfig.getConfigurationSection("if-not-met.placeholder"), this.section);
          }
 
          try {
-            this.action = ActionItem.Action.getFromString(section2.getString("action", "NONE"));
+            this.action = ActionItem.Action.getFromString(sectionConfig.getString("action", "NONE"));
          } catch (IllegalArgumentException exception) {
-            throw new ItemLoadException(Lang.INVALID_ITEM_ACTION.get().replace("%action%", section2.getString("action")));
+            throw new ItemLoadException(Lang.INVALID_ITEM_ACTION.get().replace("%action%", sectionConfig.getString("action")));
          }
 
          this.actionItem = plugin.createItem.loadActionItem(this);
@@ -162,13 +167,13 @@ public class ActionItem implements DisplayItem {
    }
 
    @Override
-   public boolean meetsRequirements(Player player, boolean flag) {
+   public boolean meetsRequirements(Player player, boolean silent) {
       if (this.requirements == null) {
          return true;
       } else {
          for (ItemRequirement itemRequirement : this.requirements) {
             if (!itemRequirement.isMet(player)) {
-               if (!flag) {
+               if (!silent) {
                   itemRequirement.sendNotMetMessage(player);
                }
 
@@ -186,8 +191,8 @@ public class ActionItem implements DisplayItem {
    }
 
    @Override
-   public void addItemRequirements(Collection<? extends ItemRequirement> values) {
-      this.requirements.addAll(values);
+   public void addItemRequirements(Collection<? extends ItemRequirement> itemRequirements) {
+      this.requirements.addAll(itemRequirements);
    }
 
    @Override
@@ -210,8 +215,8 @@ public class ActionItem implements DisplayItem {
    }
 
    @Override
-   public void removeItemRequirements(Collection<? extends ItemRequirement> values) {
-      this.requirements.removeAll(values);
+   public void removeItemRequirements(Collection<? extends ItemRequirement> itemRequirements) {
+      this.requirements.removeAll(itemRequirements);
    }
 
    @Override
@@ -249,7 +254,7 @@ public class ActionItem implements DisplayItem {
    }
 
    @Override
-   public boolean canPurchase(Player player, String playerName, boolean flag) {
+   public boolean canPurchase(Player player, String playerName, boolean silent) {
       return true;
    }
 
@@ -264,9 +269,9 @@ public class ActionItem implements DisplayItem {
    }
 
    @Override
-   public void updateSkullTexture(Object value, boolean flag) {
+   public void updateSkullTexture(Object skullProfile, boolean applyToItemToGive) {
       SkullMeta skullMeta = (SkullMeta)this.actionItem.getItemMeta();
-      SkullUtil.applySkullProfile(value, skullMeta);
+      SkullUtil.applySkullProfile(skullProfile, skullMeta);
       this.actionItem.setItemMeta(skullMeta);
    }
 
@@ -274,6 +279,9 @@ public class ActionItem implements DisplayItem {
       return (DisplayItem.DynamicLore)(plugin.paperMeta ? new ActionItem.DynamicCompLore(lores) : new ActionItem.DynamicBukkitLore(plugin, lores));
    }
 
+   /**
+   * Click behaviours an action entry can perform, resolved from the {@code action} config key.
+   */
    public static enum Action {
       BACK,
       CLOSE,
@@ -304,16 +312,19 @@ public class ActionItem implements DisplayItem {
          this.fastLore = Arrays.stream(this.lore).map(element -> plugin.versionHandler.toNBT(this.removeUnknownFormats(element))).toArray(String[]::new);
       }
 
-      private String removeUnknownFormats(String text) {
-         return text.replaceAll("&[gGhHiIjJpPqQsStTuUvVwWyYzZ心他自天生物稳]", "").replaceAll("§[gGhHiIjJpPqQsStTuUvVwWyYzZ心他自天生物稳]", "");
+      private String removeUnknownFormats(String rawText) {
+         return rawText.replaceAll("&[gGhHiIjJpPqQsStTuUvVwWyYzZ心他自天生物稳]", "").replaceAll("§[gGhHiIjJpPqQsStTuUvVwWyYzZ心他自天生物稳]", "");
       }
 
       @Override
-      public String[] get(boolean flag, boolean flag2) {
-         return (String[])(flag && !flag2 ? this.fastLore : this.lore).clone();
+      public String[] get(boolean preferFastLore, boolean forcePlainLore) {
+         return (String[])(preferFastLore && !forcePlainLore ? this.fastLore : this.lore).clone();
       }
    }
 
+   /**
+   * Lore view backed by Adventure components, used when the server supports Paper components.
+   */
    public final class DynamicCompLore implements DisplayItem.DynamicLore {
       private final String[] lore;
       private final String[] compLore;
@@ -323,13 +334,13 @@ public class ActionItem implements DisplayItem {
          this.compLore = Arrays.stream(this.lore).map(ChatUtil::getGsonComponent).toArray(String[]::new);
       }
 
-      private String removeUnknownFormats(String text) {
-         return text.replaceAll("&[gGhHiIjJpPqQsStTuUvVwWyYzZ心他自天生物稳]", "").replaceAll("§[gGhHiIjJpPqQsStTuUvVwWyYzZ心他自天生物稳]", "");
+      private String removeUnknownFormats(String rawText) {
+         return rawText.replaceAll("&[gGhHiIjJpPqQsStTuUvVwWyYzZ心他自天生物稳]", "").replaceAll("§[gGhHiIjJpPqQsStTuUvVwWyYzZ心他自天生物稳]", "");
       }
 
       @Override
-      public String[] get(boolean flag, boolean flag2) {
-         return (String[])(flag ? this.compLore : this.lore).clone();
+      public String[] get(boolean preferFastLore, boolean forcePlainLore) {
+         return (String[])(preferFastLore ? this.compLore : this.lore).clone();
       }
    }
 }

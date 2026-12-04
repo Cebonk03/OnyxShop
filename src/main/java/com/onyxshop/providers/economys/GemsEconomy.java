@@ -15,6 +15,13 @@ import me.xanium.gemseconomy.api.GemsEconomyAPI;
 import me.xanium.gemseconomy.currency.Currency;
 import org.bukkit.OfflinePlayer;
 
+/**
+ * Economy provider bridging the GemsEconomy plugin API.
+ *
+ * The optional currency identifier comes from the constructor; when omitted the
+ * plugin's default currency is used. Currency strings are read from
+ * {@code currency-formats.gems-economy[:currency]}.
+ */
 public class GemsEconomy implements EconomyProvider {
    private GemsEconomyAPI gems;
    private String currency;
@@ -26,8 +33,8 @@ public class GemsEconomy implements EconomyProvider {
    private boolean wait = false;
    private PriceFormatter.Format priceFormat;
 
-   public GemsEconomy(String text) {
-      this.currency = text;
+   public GemsEconomy(String currencyId) {
+      this.currency = currencyId;
    }
 
    @Override
@@ -45,14 +52,14 @@ public class GemsEconomy implements EconomyProvider {
    }
 
    private void registerCurrency() throws EconomyLoadException {
-      String text;
+      String currencyKey;
       if (this.currency != null && !this.currency.isEmpty()) {
          this.cur = this.gems.getCurrency(this.currency);
          if (this.cur == null) {
             throw new EconomyLoadException("Failed to register a GemsEconomy currency named as '" + this.currency + "'");
          }
 
-         text = this.currency;
+         currencyKey = this.currency;
          SendMessage.infoMessage("Successfully registered currency '" + this.currency + "' from GemsEconomy");
       } else {
          this.cur = this.gems.plugin.getCurrencyManager().getDefaultCurrency();
@@ -60,11 +67,11 @@ public class GemsEconomy implements EconomyProvider {
             throw new EconomyLoadException("Failed to find default currency from GemsEconomy");
          }
 
-         text = this.cur.getSingular();
-         SendMessage.infoMessage("Successfully hooked into GemsEconomy and using default currency: " + text + "(" + this.cur.getPlural() + ")");
+         currencyKey = this.cur.getSingular();
+         SendMessage.infoMessage("Successfully hooked into GemsEconomy and using default currency: " + currencyKey + "(" + this.cur.getPlural() + ")");
       }
 
-      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.gems-economy:" + text);
+      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.gems-economy:" + currencyKey);
       if (!ConfigManager.getConfig().contains(pathIgnoreCase)) {
          pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.gems-economy");
       }
@@ -139,29 +146,29 @@ public class GemsEconomy implements EconomyProvider {
       this.friendly = PlaceholderAPIHook.translate(null, this.friendly);
    }
 
-   private void formatSingular(String text) {
-      String text2 = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".singular", this.cur.getSingular()));
-      if (this.isSymbol(text2)) {
-         this.singular = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", text2).getLegacy();
+   private void formatSingular(String configPath) {
+      String currencyName = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".singular", this.cur.getSingular()));
+      if (this.isSymbol(currencyName)) {
+         this.singular = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", currencyName).getLegacy();
       } else {
-         this.singular = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", text2).getLegacy();
+         this.singular = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", currencyName).getLegacy();
       }
    }
 
-   private void formatPlural(String text) {
-      String text2 = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".plural", this.cur.getPlural()));
-      if (this.isSymbol(text2)) {
-         this.plural = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", text2).getLegacy();
+   private void formatPlural(String configPath) {
+      String currencyName = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".plural", this.cur.getPlural()));
+      if (this.isSymbol(currencyName)) {
+         this.plural = Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", currencyName).getLegacy();
       } else {
-         this.plural = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", text2).getLegacy();
+         this.plural = Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", currencyName).getLegacy();
       }
    }
 
-   private void formatFriendly(String text) {
-      this.friendly = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".friendly", this.cur.getPlural()));
+   private void formatFriendly(String configPath) {
+      this.friendly = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".friendly", this.cur.getPlural()));
    }
 
-   private boolean isSymbol(String text) {
-      return text.chars().count() == 1L;
+   private boolean isSymbol(String currencyName) {
+      return currencyName.chars().count() == 1L;
    }
 }

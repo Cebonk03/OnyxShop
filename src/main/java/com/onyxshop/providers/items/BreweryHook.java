@@ -15,15 +15,21 @@ import com.onyxshop.util.exceptions.ItemLoadException;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * Item provider bridging Brewery/BreweryX brews.
+ *
+ * Looks up recipes by {@code <recipeName>.<quality>} and seals generated brew
+ * items; the {@code breweryX} flag switches the reflection path used to seal.
+ */
 public class BreweryHook implements ItemProvider {
    private static final ItemType TYPE = new ItemType(ItemProviderType.BREWERY);
    private final OnyxShop plugin;
    private final boolean breweryX;
    private boolean isReady = false;
 
-   public BreweryHook(OnyxShop plugin, boolean flag) {
+   public BreweryHook(OnyxShop plugin, boolean breweryX) {
       this.plugin = plugin;
-      this.breweryX = flag;
+      this.breweryX = breweryX;
       if (plugin.getServer().getPluginManager().isPluginEnabled(this.getRealName())) {
          this.enable();
       } else {
@@ -58,37 +64,37 @@ public class BreweryHook implements ItemProvider {
       if (!this.isReady) {
          return null;
       } else {
-         String[] values = itemId.split("\\.");
+         String[] itemParts = itemId.split("\\.");
 
          try {
-            BRecipe bRecipe = BreweryApi.getRecipe(values[0]);
+            BRecipe bRecipe = BreweryApi.getRecipe(itemParts[0]);
             if (bRecipe == null) {
-               throw new ItemLoadException("Cannot find brewery recipe for '" + values[0] + "." + values[1] + "'");
+               throw new ItemLoadException("Cannot find brewery recipe for '" + itemParts[0] + "." + itemParts[1] + "'");
             } else {
-               int value;
+               int quality;
                try {
-                  value = Integer.parseInt(values[1]);
+                  quality = Integer.parseInt(itemParts[1]);
                } catch (NumberFormatException exception) {
-                  throw new ItemLoadException("Invalid brew quality for " + values[1] + ", should be a number!");
+                  throw new ItemLoadException("Invalid brew quality for " + itemParts[1] + ", should be a number!");
                }
 
-               ItemStack itemStack = BreweryApi.createBrewItem(values[0], value);
+               ItemStack itemStack = BreweryApi.createBrewItem(itemParts[0], quality);
                Brew brew = BreweryApi.getBrew(itemStack);
                this.seal(brew, itemStack);
                return itemStack;
             }
          } catch (Exception exception) {
-            String text;
+            String errorMessage;
             if (exception instanceof ArrayIndexOutOfBoundsException) {
-               text = "Invalid syntax for Brewery item, should be '<recipeName>.<quality>'. But got '" + itemId + "'";
+               errorMessage = "Invalid syntax for Brewery item, should be '<recipeName>.<quality>'. But got '" + itemId + "'";
             } else if (!(exception instanceof ItemLoadException)) {
-               text = "Error while creating Brew item from Brewery";
+               errorMessage = "Error while creating Brew item from Brewery";
                exception.printStackTrace();
             } else {
-               text = exception.getMessage();
+               errorMessage = exception.getMessage();
             }
 
-            throw new ItemLoadException("Failed to load Brew with reason: " + text);
+            throw new ItemLoadException("Failed to load Brew with reason: " + errorMessage);
          }
       }
    }
@@ -110,8 +116,8 @@ public class BreweryHook implements ItemProvider {
    }
 
    @Override
-   public String getID(String text) {
-      return text.split(":")[0];
+   public String getID(String itemId) {
+      return itemId.split(":")[0];
    }
 
    private String getRealName() {

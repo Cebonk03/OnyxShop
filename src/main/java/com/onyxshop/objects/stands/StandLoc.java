@@ -8,33 +8,36 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
 
+/**
+* Immutable block position of a shop stand, parsed from the {@code world:x:y:z} form.
+*/
 public class StandLoc {
    public final String world;
    public final int x;
    public final double y;
    public final int z;
 
-   public StandLoc(String text, int value) throws StandLoadException {
-      String[] values = text.split(":");
-      if (Bukkit.getWorld(values[0]) != null) {
-         this.world = values[0];
+   public StandLoc(String serializedLocation, int standId) throws StandLoadException {
+      String[] parts = serializedLocation.split(":");
+      if (Bukkit.getWorld(parts[0]) != null) {
+         this.world = parts[0];
 
          try {
-            this.x = Integer.parseInt(values[1]);
-            this.y = Double.parseDouble(values[2]);
-            this.z = Integer.parseInt(values[3]);
+            this.x = Integer.parseInt(parts[1]);
+            this.y = Double.parseDouble(parts[2]);
+            this.z = Integer.parseInt(parts[3]);
          } catch (ArrayIndexOutOfBoundsException | NumberFormatException exception) {
             throw new StandLoadException(
                Lang.INVALID_SHOP_STAND_FORMAT
                   .get()
-                  .replace("%pos_x%", String.valueOf(values[1]))
-                  .replace("%pos_y%", String.valueOf(values[2]))
-                  .replace("%pos_z%", String.valueOf(values[3]))
-                  .replace("%id%", String.valueOf(value))
+                  .replace("%pos_x%", String.valueOf(parts[1]))
+                  .replace("%pos_y%", String.valueOf(parts[2]))
+                  .replace("%pos_z%", String.valueOf(parts[3]))
+                  .replace("%id%", String.valueOf(standId))
             );
          }
       } else {
-         throw new StandLoadException(Lang.INVALID_SHOP_STAND_WORLD.get().replace("%world%", values[0]).replace("%id%", String.valueOf(value)));
+         throw new StandLoadException(Lang.INVALID_SHOP_STAND_WORLD.get().replace("%world%", parts[0]).replace("%id%", String.valueOf(standId)));
       }
    }
 
@@ -72,13 +75,13 @@ public class StandLoc {
    }
 
    @Override
-   public boolean equals(Object value) {
-      if (this == value) {
+   public boolean equals(Object other) {
+      if (this == other) {
          return true;
-      } else if (!(value instanceof StandLoc)) {
+      } else if (!(other instanceof StandLoc)) {
          return false;
       } else {
-         StandLoc standLoc = (StandLoc)value;
+         StandLoc standLoc = (StandLoc)other;
          return this.world.equals(standLoc.world) && this.x == standLoc.x && this.y == standLoc.y && this.z == standLoc.z;
       }
    }

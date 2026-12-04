@@ -3,6 +3,11 @@ package com.onyxshop.util;
 import java.util.Objects;
 import org.bukkit.plugin.Plugin;
 
+/**
+ * Item type supplied by an external plugin (the {@code EXTERNAL:provider} space).
+ * The prefix part carries the external item id; equality only compares that
+ * prefix, so provider name changes do not break it.
+ */
 public class ExternalItemType extends ItemType {
    private final String provider;
    private final String providerPrefix;
@@ -30,11 +35,11 @@ public class ExternalItemType extends ItemType {
    }
 
    @Override
-   public boolean equals(Object value) {
-      if (this == value) {
+   public boolean equals(Object other) {
+      if (this == other) {
          return true;
-      } else if (value instanceof ExternalItemType) {
-         ExternalItemType externalItemType = (ExternalItemType)value;
+      } else if (other instanceof ExternalItemType) {
+         ExternalItemType externalItemType = (ExternalItemType)other;
          return externalItemType.providerPrefix.equals(this.providerPrefix);
       } else {
          return false;

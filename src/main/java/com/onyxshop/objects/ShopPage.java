@@ -14,6 +14,10 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+/**
+* One page of a category shop: a rendered inventory plus the ordering of the items on it.
+* The page can refresh itself on the configured update interval while viewers are present.
+*/
 public class ShopPage extends ShopInventory {
    private final int allPages;
    private final boolean disabledBackButton;
@@ -39,35 +43,35 @@ public class ShopPage extends ShopInventory {
       return this.section;
    }
 
-   public String getItem(int value) {
-      return this.itemOrder.get(value);
+   public String getItem(int index) {
+      return this.itemOrder.get(index);
    }
 
    public ShopPage(
       OnyxShop plugin,
-      Map<Integer, ItemStack> map,
-      List<String> values,
-      ItemStack itemStack,
+      Map<Integer, ItemStack> pageContents,
+      List<String> itemOrder,
+      ItemStack fillItem,
       Player player,
-      Translatable text,
-      String text2,
-      int value,
-      int value2,
-      boolean flag,
-      boolean flag2,
-      int value3,
-      @Nullable String text3
+      Translatable title,
+      String shopSection,
+      int page,
+      int allPages,
+      boolean backButtonDisabled,
+      boolean navBarEnabled,
+      int size,
+      @Nullable String rootSectionId
    ) {
-      this.page = value;
-      this.itemOrder = values;
-      this.allPages = value2;
-      this.section = text2;
-      this.disabledBackButton = flag;
-      this.size = value3;
-      this.rootSection = text3;
+      this.page = page;
+      this.itemOrder = itemOrder;
+      this.allPages = allPages;
+      this.section = shopSection;
+      this.disabledBackButton = backButtonDisabled;
+      this.size = size;
+      this.rootSection = rootSectionId;
       this.player = player;
-      this.inventory = plugin.getMetaUtils().createInventory(this, value3, text);
-      this.init(plugin, player, map, itemStack, flag2);
+      this.inventory = plugin.getMetaUtils().createInventory(this, size, title);
+      this.init(plugin, player, pageContents, fillItem, navBarEnabled);
       this.startUpdateTask(plugin);
    }
 
@@ -105,12 +109,12 @@ public class ShopPage extends ShopInventory {
       }
    }
 
-   private void init(OnyxShop plugin, Player player, Map<Integer, ItemStack> map, ItemStack itemStack, boolean flag) {
-      for (int size = 0; size < (flag ? this.size - 9 : this.size); size++) {
-         if (map.containsKey(size)) {
-            this.inventory.setItem(size, (ItemStack)map.get(size));
-         } else if (itemStack != null) {
-            this.inventory.setItem(size, itemStack);
+   private void init(OnyxShop plugin, Player player, Map<Integer, ItemStack> pageContents, ItemStack fillItem, boolean navBarEnabled) {
+      for (int size = 0; size < (navBarEnabled ? this.size - 9 : this.size); size++) {
+         if (pageContents.containsKey(size)) {
+            this.inventory.setItem(size, (ItemStack)pageContents.get(size));
+         } else if (fillItem != null) {
+            this.inventory.setItem(size, fillItem);
             this.fillItems.add(size);
          } else {
             this.inventory.setItem(size, new ItemStack(Material.AIR));
@@ -120,23 +124,23 @@ public class ShopPage extends ShopInventory {
       plugin.navBar.addShopsNavBar(this.inventory, player, this.section, this.page, this.allPages);
    }
 
-   public void updateContents(OnyxShop plugin, Player player, Map<Integer, ItemStack> map, List<String> shopIds, ItemStack itemStack, int value, boolean flag) {
-      this.page = value;
+   public void updateContents(OnyxShop plugin, Player player, Map<Integer, ItemStack> pageContents, List<String> shopIds, ItemStack fillItem, int page, boolean navBarEnabled) {
+      this.page = page;
       this.itemOrder = shopIds;
 
-      for (int size = 0; size < (flag ? this.size - 9 : this.size); size++) {
-         if (map.containsKey(size)) {
-            this.inventory.setItem(size, (ItemStack)map.get(size));
-         } else if (itemStack != null) {
+      for (int size = 0; size < (navBarEnabled ? this.size - 9 : this.size); size++) {
+         if (pageContents.containsKey(size)) {
+            this.inventory.setItem(size, (ItemStack)pageContents.get(size));
+         } else if (fillItem != null) {
             if (!this.fillItems.contains(size)) {
-               this.inventory.setItem(size, itemStack);
+               this.inventory.setItem(size, fillItem);
             }
          } else {
             this.inventory.setItem(size, new ItemStack(Material.AIR));
          }
       }
 
-      plugin.navBar.updateShopsNavBar(this.inventory, player, this.section, value, this.allPages);
+      plugin.navBar.updateShopsNavBar(this.inventory, player, this.section, page, this.allPages);
    }
 
    public int getPage() {

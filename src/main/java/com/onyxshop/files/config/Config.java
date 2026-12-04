@@ -15,6 +15,11 @@ import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.NotNull;
 
+/**
+ * YAML-backed configuration file that knows its own path and packaged defaults, so callers can
+ * reload from disk and save atomically (write temp file, then move). Saves are synchronous and
+ * used from the server thread only.
+ */
 public class Config extends YamlConfiguration {
    private final Path path;
    public Configuration defaults;
@@ -64,6 +69,7 @@ public class Config extends YamlConfiguration {
       }
    }
 
+   /** Saves and reloads the file; on failure logs the error and marks it in {@link ConfigManager#badYaml}. */
    public void saveConfig() {
       try {
          this.save();

@@ -9,6 +9,11 @@ import com.onyxshop.util.Placeholder;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
+/**
+* Common contract for anything a shop page can render: shop items and click actions. It exposes
+* the configuration path, the display stack, lore, and the requirement/permission gate used
+* before a player may interact with the entry.
+*/
 public interface DisplayItem {
    String section();
 
@@ -26,7 +31,7 @@ public interface DisplayItem {
 
    Requirements getRequirements();
 
-   boolean meetsRequirements(Player player, boolean flag);
+   boolean meetsRequirements(Player player, boolean silent);
 
    boolean hasItemRequirement(RequirementType requirementType);
 
@@ -34,9 +39,9 @@ public interface DisplayItem {
 
    void removeItemRequirement(ItemRequirement itemRequirement);
 
-   void addItemRequirements(Collection<? extends ItemRequirement> values);
+   void addItemRequirements(Collection<? extends ItemRequirement> itemRequirements);
 
-   void removeItemRequirements(Collection<? extends ItemRequirement> values);
+   void removeItemRequirements(Collection<? extends ItemRequirement> itemRequirements);
 
    boolean hasItemError();
 
@@ -48,13 +53,17 @@ public interface DisplayItem {
 
    boolean isClickCommand();
 
-   boolean canPurchase(Player player, String playerName, boolean flag);
+   boolean canPurchase(Player player, String playerName, boolean silent);
 
-   void updateSkullTexture(Object value, boolean flag);
+   void updateSkullTexture(Object skullProfile, boolean applyToItemToGive);
 
    DisplayItem.DynamicLore getLore();
 
+   /**
+   * Produces the item lore on demand, allowing callers to choose an encoded fast path and a
+   * plain fallback.
+   */
    public interface DynamicLore {
-      String[] get(boolean flag, boolean flag2);
+      String[] get(boolean preferFastLore, boolean forcePlainLore);
    }
 }

@@ -2,15 +2,19 @@ package com.onyxshop.util.sound;
 
 import org.bukkit.entity.Player;
 
+/**
+ * {@link Sound} backed by a namespaced sound key ({@code namespace:path}),
+ * allowing resource-pack and datapack sounds.
+ */
 public class KeyedSound implements Sound {
    private final String sound;
 
-   public KeyedSound(String text) {
-      this.sound = text;
+   public KeyedSound(String soundKey) {
+      this.sound = soundKey;
    }
 
    @Override
-   public void play(Player player, float amount, float amount2) {
-      player.playSound(player.getLocation(), this.sound, amount, amount2);
+   public void play(Player player, float volume, float pitch) {
+      player.playSound(player.getLocation(), this.sound, volume, pitch);
    }
 }

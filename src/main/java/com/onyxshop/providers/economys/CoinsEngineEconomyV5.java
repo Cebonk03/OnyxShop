@@ -18,6 +18,13 @@ import org.bukkit.plugin.RegisteredServiceProvider;
 import su.nightexpress.excellenteconomy.api.ExcellentEconomyAPI;
 import su.nightexpress.excellenteconomy.api.currency.ExcellentCurrency;
 
+/**
+ * Economy provider bridging the ExcellentEconomy plugin API.
+ *
+ * Supports multi-currency: the optional currency id selects one, otherwise the
+ * first available currency is used. Currency strings come from
+ * {@code currency-formats.excellent-economy[:currency]}.
+ */
 public class CoinsEngineEconomyV5 implements EconomyProvider {
    private ExcellentEconomyAPI api;
    private String currency;
@@ -29,8 +36,8 @@ public class CoinsEngineEconomyV5 implements EconomyProvider {
    private boolean wait = false;
    private PriceFormatter.Format priceFormat;
 
-   public CoinsEngineEconomyV5(String text) throws EconomyLoadException {
-      this.currency = text;
+   public CoinsEngineEconomyV5(String currencyId) throws EconomyLoadException {
+      this.currency = currencyId;
    }
 
    @Override
@@ -48,14 +55,14 @@ public class CoinsEngineEconomyV5 implements EconomyProvider {
    }
 
    private void registerCurrency() throws EconomyLoadException {
-      String text;
+      String currencyKey;
       if (this.currency != null && !this.currency.isEmpty()) {
          this.cur = this.api.getCurrency(this.currency);
          if (this.cur == null) {
             throw new EconomyLoadException("Failed to register a ExcellentEconomy currency named as '" + this.currency + "'");
          }
 
-         text = this.currency;
+         currencyKey = this.currency;
          SendMessage.infoMessage("Successfully registered currency '" + this.currency + "' from ExcellentEconomy");
       } else {
          this.cur = (ExcellentCurrency)this.api.getCurrencies().stream().findFirst().orElse(null);
@@ -63,11 +70,11 @@ public class CoinsEngineEconomyV5 implements EconomyProvider {
             throw new EconomyLoadException("Failed to find default currency from ExcellentEconomy");
          }
 
-         text = this.cur.getName();
+         currencyKey = this.cur.getName();
          SendMessage.infoMessage("Successfully hooked into ExcellentEconomy and using default currency: " + this.cur.getName());
       }
 
-      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.excellent-economy:" + text);
+      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.excellent-economy:" + currencyKey);
       if (!ConfigManager.getConfig().contains(pathIgnoreCase)) {
          pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.excellent-economy");
       }
@@ -142,43 +149,43 @@ public class CoinsEngineEconomyV5 implements EconomyProvider {
       this.friendly = PlaceholderAPIHook.translate(null, this.friendly);
    }
 
-   private void formatSingular(String text) {
-      String text2 = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".singular", this.cur.getSymbol()));
-      String text3 = ChatUtil.formatColors(
-         this.cur.getFormat().replace("%amount%", !text2.contains("%price%") ? "%price%" : "").replace("%currency_symbol%", text2)
+   private void formatSingular(String configPath) {
+      String currencyName = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".singular", this.cur.getSymbol()));
+      String price = ChatUtil.formatColors(
+         this.cur.getFormat().replace("%amount%", !currencyName.contains("%price%") ? "%price%" : "").replace("%currency_symbol%", currencyName)
       );
-      if (!text2.isEmpty()) {
-         if (this.isSymbol(text2)) {
-            this.singular = text3.isEmpty() ? Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", text2).getLegacy() : text3;
+      if (!currencyName.isEmpty()) {
+         if (this.isSymbol(currencyName)) {
+            this.singular = price.isEmpty() ? Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", currencyName).getLegacy() : price;
          } else {
-            this.singular = text3.isEmpty() ? Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", text2).getLegacy() : text3;
+            this.singular = price.isEmpty() ? Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", currencyName).getLegacy() : price;
          }
       } else {
-         this.singular = text3.isEmpty() ? Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", Lang.CURRENCYSYMBOL.get()).getLegacy() : text3;
+         this.singular = price.isEmpty() ? Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", Lang.CURRENCYSYMBOL.get()).getLegacy() : price;
       }
    }
 
-   private void formatPlural(String text) {
-      String text2 = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".plural", this.cur.getSymbol()));
-      String text3 = ChatUtil.formatColors(
-         this.cur.getFormat().replace("%amount%", !text2.contains("%price%") ? "%price%" : "").replace("%currency_symbol%", text2)
+   private void formatPlural(String configPath) {
+      String currencyName = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".plural", this.cur.getSymbol()));
+      String price = ChatUtil.formatColors(
+         this.cur.getFormat().replace("%amount%", !currencyName.contains("%price%") ? "%price%" : "").replace("%currency_symbol%", currencyName)
       );
-      if (!text2.isEmpty()) {
-         if (this.isSymbol(text2)) {
-            this.plural = text3.isEmpty() ? Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", text2).getLegacy() : text3;
+      if (!currencyName.isEmpty()) {
+         if (this.isSymbol(currencyName)) {
+            this.plural = price.isEmpty() ? Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", currencyName).getLegacy() : price;
          } else {
-            this.plural = text3.isEmpty() ? Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", text2).getLegacy() : text3;
+            this.plural = price.isEmpty() ? Lang.NAMED_PRICING_FORMAT.get().replace("%currency-format%", currencyName).getLegacy() : price;
          }
       } else {
-         this.plural = text3.isEmpty() ? Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", Lang.CURRENCYSYMBOL.get()).getLegacy() : text3;
+         this.plural = price.isEmpty() ? Lang.SYMBOL_PRICING_FORMAT.get().replace("%symbol%", Lang.CURRENCYSYMBOL.get()).getLegacy() : price;
       }
    }
 
-   private void formatFriendly(String text) {
-      this.friendly = ChatUtil.formatColors(ConfigManager.getConfig().getString(text + ".friendly", this.cur.getName()));
+   private void formatFriendly(String configPath) {
+      this.friendly = ChatUtil.formatColors(ConfigManager.getConfig().getString(configPath + ".friendly", this.cur.getName()));
    }
 
-   private boolean isSymbol(String text) {
-      return text.chars().count() == 1L;
+   private boolean isSymbol(String currencyName) {
+      return currencyName.chars().count() == 1L;
    }
 }

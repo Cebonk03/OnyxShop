@@ -19,6 +19,12 @@ import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 import su.nightexpress.excellentenchants.api.enchantment.EnchantmentData;
 
+/**
+ * Enchantment provider for the legacy ExcellentEnchants {@code EnchantmentData} API.
+ *
+ * Reflectively reads the {@code BY_KEY} registry map and delegates item mutation
+ * to {@link BukkitEnch}. Must run on the server thread.
+ */
 public class ExcellentEnchantsHookV2 extends BukkitEnch implements EnchantProvider {
    private Field field;
    private Class<?> clazz;
@@ -43,11 +49,11 @@ public class ExcellentEnchantsHookV2 extends BukkitEnch implements EnchantProvid
    }
 
    @Override
-   public SimpleEnchantment getEnchant(String itemId, int value) throws ItemLoadException {
+   public SimpleEnchantment getEnchant(String itemId, int level) throws ItemLoadException {
       Enchantment enchantment = Enchantment.getByKey(NamespacedKey.minecraft(itemId));
       if (enchantment != null) {
-         value = OnyxShop.getInstance().allowUnsafeEnchants ? value : (value > enchantment.getMaxLevel() ? enchantment.getMaxLevel() : value);
-         return new SimpleEnchantment(EnchantsProvider.Provider.EXCELLENT_ENCHANTS, enchantment, itemId, value);
+         level = OnyxShop.getInstance().allowUnsafeEnchants ? level : (level > enchantment.getMaxLevel() ? enchantment.getMaxLevel() : level);
+         return new SimpleEnchantment(EnchantsProvider.Provider.EXCELLENT_ENCHANTS, enchantment, itemId, level);
       } else {
          throw new ItemLoadException("ExcelentEnchants could not find a enchantment with name '" + itemId + "'");
       }

@@ -44,6 +44,12 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.potion.PotionEffect;
 
+/**
+ * GUI state and persistence for the in-game shop item editor: renders the option/action menus
+ * and writes the player's choices back to the shop configuration. Holds only the plugin
+ * reference and a stateless converter factory, so it is safe to share; all inventory work runs
+ * on the server thread.
+ */
 public class ItemEditor {
    private final ConvFactory convFactory = new ConvFactory();
    private final OnyxShop plugin;
@@ -58,11 +64,11 @@ public class ItemEditor {
    public ItemStack getSelectedItem(ShopItem shopItem) {
       ItemStack itemStack = new ItemStack(shopItem.getShopItem());
       if (!shopItem.hasItemError() && !shopItem.isDisplayItem()) {
-         ArrayList itemIds = new ArrayList();
-         itemIds.add(Lang.BUY_PRICE.get().getLegacy().replace("%amounttopay%", this.plugin.formatPrice(shopItem.getEcoType(), shopItem.getBuyPrice())));
-         itemIds.add(Lang.SELL_PRICE.get().getLegacy().replace("%amounttopay%", this.plugin.formatPrice(shopItem.getEcoType(), shopItem.getSellPrice())));
+         ArrayList priceLore = new ArrayList();
+         priceLore.add(Lang.BUY_PRICE.get().getLegacy().replace("%amounttopay%", this.plugin.formatPrice(shopItem.getEcoType(), shopItem.getBuyPrice())));
+         priceLore.add(Lang.SELL_PRICE.get().getLegacy().replace("%amounttopay%", this.plugin.formatPrice(shopItem.getEcoType(), shopItem.getSellPrice())));
          ItemMeta itemMeta = itemStack.getItemMeta();
-         itemMeta.setLore(itemIds);
+         itemMeta.setLore(priceLore);
          itemStack.setItemMeta(itemMeta);
       }
 
@@ -70,78 +76,78 @@ public class ItemEditor {
    }
 
    public void saveFireworkOptions(Inventory inventory) {
-      boolean flag = false;
-      String item = ((FireworkOptions)inventory.getHolder()).getItem().section;
-      String item2 = ((FireworkOptions)inventory.getHolder()).getItem().itemLoc;
-      int value = Integer.parseInt(this.plugin.versionHandler.getOnyxNbtString(inventory.getItem(0), "value"));
-      if (value != ConfigManager.getShop(item).getInt("pages." + item2 + ".duration", 1)) {
-         ConfigManager.getShop(item).set("pages." + item2 + ".duration", value);
-         flag = true;
+      boolean changed = false;
+      String shopSection = ((FireworkOptions)inventory.getHolder()).getItem().section;
+      String itemLoc = ((FireworkOptions)inventory.getHolder()).getItem().itemLoc;
+      int duration = Integer.parseInt(this.plugin.versionHandler.getOnyxNbtString(inventory.getItem(0), "value"));
+      if (duration != ConfigManager.getShop(shopSection).getInt("pages." + itemLoc + ".duration", 1)) {
+         ConfigManager.getShop(shopSection).set("pages." + itemLoc + ".duration", duration);
+         changed = true;
       }
 
-      boolean flag2 = Boolean.parseBoolean(this.plugin.versionHandler.getOnyxNbtString(inventory.getItem(3), "value"));
-      if (flag2 != ConfigManager.getShop(item).getBoolean("pages." + item2 + ".flicker")) {
-         ConfigManager.getShop(item).set("pages." + item2 + ".flicker", flag2);
-         flag = true;
+      boolean flicker = Boolean.parseBoolean(this.plugin.versionHandler.getOnyxNbtString(inventory.getItem(3), "value"));
+      if (flicker != ConfigManager.getShop(shopSection).getBoolean("pages." + itemLoc + ".flicker")) {
+         ConfigManager.getShop(shopSection).set("pages." + itemLoc + ".flicker", flicker);
+         changed = true;
       }
 
-      boolean flag3 = Boolean.parseBoolean(this.plugin.versionHandler.getOnyxNbtString(inventory.getItem(4), "value"));
-      if (flag3 != ConfigManager.getShop(item).getBoolean("pages." + item2 + ".trail")) {
-         ConfigManager.getShop(item).set("pages." + item2 + ".trail", flag3);
-         flag = true;
+      boolean trail = Boolean.parseBoolean(this.plugin.versionHandler.getOnyxNbtString(inventory.getItem(4), "value"));
+      if (trail != ConfigManager.getShop(shopSection).getBoolean("pages." + itemLoc + ".trail")) {
+         ConfigManager.getShop(shopSection).set("pages." + itemLoc + ".trail", trail);
+         changed = true;
       }
 
-      String onyxNbtString = this.plugin.versionHandler.getOnyxNbtString(inventory.getItem(5), "value");
-      if (!onyxNbtString.equals(ConfigManager.getShop(item).getString("pages." + item2 + ".shape", "BALL"))) {
-         ConfigManager.getShop(item).set("pages." + item2 + ".shape", onyxNbtString);
-         flag = true;
+      String shape = this.plugin.versionHandler.getOnyxNbtString(inventory.getItem(5), "value");
+      if (!shape.equals(ConfigManager.getShop(shopSection).getString("pages." + itemLoc + ".shape", "BALL"))) {
+         ConfigManager.getShop(shopSection).set("pages." + itemLoc + ".shape", shape);
+         changed = true;
       }
 
-      if (flag) {
-         ConfigManager.saveShop(item);
-         this.plugin.getSection(item).reloadItem(item + "." + item2);
+      if (changed) {
+         ConfigManager.saveShop(shopSection);
+         this.plugin.getSection(shopSection).reloadItem(shopSection + "." + itemLoc);
       }
    }
 
    public void saveDynamicPricingOptions(Inventory inventory) {
-      boolean flag = false;
-      String item = ((DynamicPricingOptions)inventory.getHolder()).getItem().section;
-      String item2 = ((DynamicPricingOptions)inventory.getHolder()).getItem().itemLoc;
-      boolean flag2 = Boolean.parseBoolean(this.plugin.versionHandler.getOnyxNbtString(inventory.getItem(0), "value"));
-      if (flag2 != ConfigManager.getShop(item).getBoolean("pages." + item2 + "." + ItemEditor.Option.DYNAMIC_PRICING_ENABLE.getKey(), this.plugin.dynamicPricing)
+      boolean changed = false;
+      String shopSection = ((DynamicPricingOptions)inventory.getHolder()).getItem().section;
+      String itemLoc = ((DynamicPricingOptions)inventory.getHolder()).getItem().itemLoc;
+      boolean dynamicPricingEnabled = Boolean.parseBoolean(this.plugin.versionHandler.getOnyxNbtString(inventory.getItem(0), "value"));
+      if (dynamicPricingEnabled != ConfigManager.getShop(shopSection).getBoolean("pages." + itemLoc + "." + ItemEditor.Option.DYNAMIC_PRICING_ENABLE.getKey(), this.plugin.dynamicPricing)
          )
        {
-         ConfigManager.getShop(item).set("pages." + item2 + "." + ItemEditor.Option.DYNAMIC_PRICING_ENABLE.getKey(), flag2);
-         flag = true;
+         ConfigManager.getShop(shopSection).set("pages." + itemLoc + "." + ItemEditor.Option.DYNAMIC_PRICING_ENABLE.getKey(), dynamicPricingEnabled);
+         changed = true;
       }
 
-      if (flag) {
-         ConfigManager.saveShop(item);
-         this.plugin.getSection(item).reloadItem(item + "." + item2);
+      if (changed) {
+         ConfigManager.saveShop(shopSection);
+         this.plugin.getSection(shopSection).reloadItem(shopSection + "." + itemLoc);
       }
    }
 
    public void saveUnsavedOptions(Inventory inventory) {
-      boolean flag = false;
+      boolean changed = false;
       ShopItem shopItem = ((AvailableOptions)inventory.getHolder()).getItem();
-      boolean flag2 = Boolean.parseBoolean(this.plugin.versionHandler.getOnyxNbtString(inventory.getItem(10), "value"));
-      if (flag2 != ConfigManager.getShop(shopItem.section).getBoolean("pages." + shopItem.itemLoc + ".enchantment-glint")) {
-         ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + ".enchantment-glint", flag2);
-         flag = true;
+      boolean enchantmentGlintEnabled = Boolean.parseBoolean(this.plugin.versionHandler.getOnyxNbtString(inventory.getItem(10), "value"));
+      if (enchantmentGlintEnabled != ConfigManager.getShop(shopItem.section).getBoolean("pages." + shopItem.itemLoc + ".enchantment-glint")) {
+         ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + ".enchantment-glint", enchantmentGlintEnabled);
+         changed = true;
       }
 
-      if (flag) {
+      if (changed) {
          ConfigManager.saveShop(shopItem.section);
          this.plugin.getSection(shopItem.section).reloadItem(shopItem.getItemPath());
       }
    }
 
-   public ItemStack toggleOption(String itemId, ItemEditor.Option option) {
+   public ItemStack toggleOption(String currentValue, ItemEditor.Option option) {
       ItemStack itemStack = null;
       switch (option) {
          case ENCHANTMENT_GLINT:
-            itemId = itemId.equals("true") ? "false" : "true";
-            ItemBuilder itemBuilder = new ItemBuilder(itemId.equals("true") ? XMaterial.ENCHANTED_BOOK.parseItem() : XMaterial.BOOK.parseItem())
+            currentValue = currentValue.equals("true") ? "false" : "true";
+            ItemBuilder itemBuilder = new ItemBuilder(currentValue.equals("true") ? XMaterial.ENCHANTED_BOOK.parseItem() : XMaterial.BOOK.parseItem())
                .withDisplayName(Lang.TOGGLE_OPTION_OF_ITEM.get().replace("%option%", option.getName()))
                .withCLore(
                   Collections.singletonList(
@@ -149,23 +155,23 @@ public class ItemEditor {
                         .get()
                         .replace("%option%", option.getName())
                         .builder()
-                        .append(itemId.equals("true") ? ChatColor.GREEN + itemId : ChatColor.RED + itemId)
+                        .append(currentValue.equals("true") ? ChatColor.GREEN + currentValue : ChatColor.RED + currentValue)
                         .build()
                   )
                );
             itemStack = itemBuilder.build();
             break;
          case FIREWORK_DURATION:
-            itemId = String.valueOf(itemId.equals("1") ? 2 : (itemId.equals("2") ? 3 : 1));
-            ItemBuilder itemBuilder2 = new ItemBuilder(XMaterial.GUNPOWDER.parseItem())
+            currentValue = String.valueOf(currentValue.equals("1") ? 2 : (currentValue.equals("2") ? 3 : 1));
+            ItemBuilder durationBuilder = new ItemBuilder(XMaterial.GUNPOWDER.parseItem())
                .withDisplayName(Lang.TOGGLE_OPTION_OF_ITEM.get().replace("%option%", option.getName()))
-               .withLore(Lang.CURRENT_VALUE.get().getLegacy().replace("%option%", option.getName()) + ChatColor.GREEN + itemId)
-               .setAmount(Integer.parseInt((String)itemId));
-            itemStack = itemBuilder2.build();
+               .withLore(Lang.CURRENT_VALUE.get().getLegacy().replace("%option%", option.getName()) + ChatColor.GREEN + currentValue)
+               .setAmount(Integer.parseInt((String)currentValue));
+            itemStack = durationBuilder.build();
             break;
          case FIREWORK_FLICKER:
-            itemId = itemId.equals("true") ? "false" : "true";
-            ItemBuilder itemBuilder3 = new ItemBuilder(itemId.equals("true") ? XMaterial.GLOWSTONE_DUST.parseItem() : XMaterial.GUNPOWDER.parseItem())
+            currentValue = currentValue.equals("true") ? "false" : "true";
+            ItemBuilder flickerBuilder = new ItemBuilder(currentValue.equals("true") ? XMaterial.GLOWSTONE_DUST.parseItem() : XMaterial.GUNPOWDER.parseItem())
                .withDisplayName(Lang.TOGGLE_OPTION_OF_ITEM.get().replace("%option%", option.getName()))
                .withCLore(
                   Collections.singletonList(
@@ -173,15 +179,15 @@ public class ItemEditor {
                         .get()
                         .replace("%option%", option.getName())
                         .builder()
-                        .append(itemId.equals("true") ? ChatColor.GREEN + itemId : ChatColor.RED + itemId)
+                        .append(currentValue.equals("true") ? ChatColor.GREEN + currentValue : ChatColor.RED + currentValue)
                         .build()
                   )
                );
-            itemStack = itemBuilder3.build();
+            itemStack = flickerBuilder.build();
             break;
          case FIREWORK_TRAIL:
-            itemId = itemId.equals("true") ? "false" : "true";
-            ItemBuilder itemBuilder4 = new ItemBuilder(itemId.equals("true") ? XMaterial.DIAMOND_BLOCK.parseItem() : XMaterial.DIAMOND.parseItem())
+            currentValue = currentValue.equals("true") ? "false" : "true";
+            ItemBuilder trailBuilder = new ItemBuilder(currentValue.equals("true") ? XMaterial.DIAMOND_BLOCK.parseItem() : XMaterial.DIAMOND.parseItem())
                .withDisplayName(Lang.TOGGLE_OPTION_OF_ITEM.get().replace("%option%", option.getName()))
                .withCLore(
                   Collections.singletonList(
@@ -189,40 +195,40 @@ public class ItemEditor {
                         .get()
                         .replace("%option%", option.getName())
                         .builder()
-                        .append(itemId.equals("true") ? ChatColor.GREEN + itemId : ChatColor.RED + itemId)
+                        .append(currentValue.equals("true") ? ChatColor.GREEN + currentValue : ChatColor.RED + currentValue)
                         .build()
                   )
                );
-            itemStack = itemBuilder4.build();
+            itemStack = trailBuilder.build();
             break;
          case FIREWORK_SHAPE:
-            itemId = itemId.equalsIgnoreCase("BALL_LARGE")
+            currentValue = currentValue.equalsIgnoreCase("BALL_LARGE")
                ? "STAR"
                : (
-                  itemId.equalsIgnoreCase("STAR")
+                  currentValue.equalsIgnoreCase("STAR")
                      ? "BURST"
-                     : (itemId.equalsIgnoreCase("BURST") ? "CREEPER" : (itemId.equalsIgnoreCase("CREEPER") ? "BALL" : "BALL_LARGE"))
+                     : (currentValue.equalsIgnoreCase("BURST") ? "CREEPER" : (currentValue.equalsIgnoreCase("CREEPER") ? "BALL" : "BALL_LARGE"))
                );
-            ItemBuilder itemBuilder5 = new ItemBuilder(
-                  itemId.equalsIgnoreCase("BALL_LARGE")
+            ItemBuilder shapeBuilder = new ItemBuilder(
+                  currentValue.equalsIgnoreCase("BALL_LARGE")
                      ? XMaterial.FIRE_CHARGE.parseItem()
                      : (
-                        itemId.equalsIgnoreCase("STAR")
+                        currentValue.equalsIgnoreCase("STAR")
                            ? XMaterial.GOLD_NUGGET.parseItem()
                            : (
-                              itemId.equalsIgnoreCase("BURST")
+                              currentValue.equalsIgnoreCase("BURST")
                                  ? XMaterial.FEATHER.parseItem()
-                                 : (itemId.equalsIgnoreCase("CREEPER") ? XMaterial.CREEPER_HEAD.parseItem() : XMaterial.FIREWORK_STAR.parseItem())
+                                 : (currentValue.equalsIgnoreCase("CREEPER") ? XMaterial.CREEPER_HEAD.parseItem() : XMaterial.FIREWORK_STAR.parseItem())
                            )
                      )
                )
                .withDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", option.getName()))
-               .withLore(Lang.CURRENT_VALUE.get().getLegacy().replace("%option%", option.getName()) + ChatColor.GREEN + itemId);
-            itemStack = itemBuilder5.build();
+               .withLore(Lang.CURRENT_VALUE.get().getLegacy().replace("%option%", option.getName()) + ChatColor.GREEN + currentValue);
+            itemStack = shapeBuilder.build();
             break;
          case DYNAMIC_PRICING_ENABLE:
-            itemId = itemId.equals("true") ? "false" : "true";
-            ItemBuilder itemBuilder6 = new ItemBuilder(XMaterial.LEVER.parseItem())
+            currentValue = currentValue.equals("true") ? "false" : "true";
+            ItemBuilder pricingToggleBuilder = new ItemBuilder(XMaterial.LEVER.parseItem())
                .withDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_DYNAMIC_PRICING_ENABLE.get()))
                .withCLore(
                   Collections.singletonList(
@@ -230,141 +236,145 @@ public class ItemEditor {
                         .get()
                         .replace("%option%", Lang.OPTION_DYNAMIC_PRICING.get())
                         .builder()
-                        .append(itemId.equals("true") ? ChatColor.GREEN + itemId : ChatColor.RED + itemId)
+                        .append(currentValue.equals("true") ? ChatColor.GREEN + currentValue : ChatColor.RED + currentValue)
                         .build()
                   )
                );
-            if (itemId.equals("true")) {
-               itemBuilder6.withEnchantGlint();
+            if (currentValue.equals("true")) {
+               pricingToggleBuilder.withEnchantGlint();
             }
 
-            itemStack = itemBuilder6.build();
+            itemStack = pricingToggleBuilder.build();
       }
 
-      return this.setEditOption(this.plugin.versionHandler.setOnyxNbtString(itemStack, "value", (String)itemId), option);
+      return this.setEditOption(this.plugin.versionHandler.setOnyxNbtString(itemStack, "value", (String)currentValue), option);
    }
 
-   public List<ItemStack> getAllKeys(String itemId, String text) {
-      ShopItem shopItem = this.plugin.getShopItem(itemId, text);
-      Config config = ConfigManager.getShop(itemId);
-      String text2 = "pages." + text;
-      ArrayList values = new ArrayList();
+/**
+    * Builds the option list shown in the item editor for one shop entry: material, name, lore,
+    * prices, stock, NBT, commands and type-specific extras.
+    */
+   public List<ItemStack> getAllKeys(String shopSection, String pageId) {
+      ShopItem shopItem = this.plugin.getShopItem(shopSection, pageId);
+      Config config = ConfigManager.getShop(shopSection);
+      String pagesPath = "pages." + pageId;
+      ArrayList optionItems = new ArrayList();
       ItemBuilder itemBuilder = new ItemBuilder(XMaterial.GRASS_BLOCK.parseItem())
          .withDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_MATERIAL.get()));
-      if (config.getString(text2 + ".material") != null && !config.getString(text2 + ".material").isEmpty()) {
+      if (config.getString(pagesPath + ".material") != null && !config.getString(pagesPath + ".material").isEmpty()) {
          itemBuilder.setCLore(
             Arrays.asList(
-               Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_MATERIAL.get()).builder().color('a').append(config.getString(text2 + ".material")).build()
+               Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_MATERIAL.get()).builder().color('a').append(config.getString(pagesPath + ".material")).build()
             )
          );
       }
 
-      values.add(this.setEditOption(itemBuilder.build(), ItemEditor.Option.MATERIAL));
-      ItemBuilder itemBuilder2 = new ItemBuilder(XMaterial.NAME_TAG.parseItem())
+      optionItems.add(this.setEditOption(itemBuilder.build(), ItemEditor.Option.MATERIAL));
+      ItemBuilder displayNameBuilder = new ItemBuilder(XMaterial.NAME_TAG.parseItem())
          .withDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_DISPLAYNAME.get()));
-      if (config.getString(text2 + ".displayname") != null && !config.getString(text2 + ".displayname").isEmpty()) {
-         itemBuilder2.setCLore(
+      if (config.getString(pagesPath + ".displayname") != null && !config.getString(pagesPath + ".displayname").isEmpty()) {
+         displayNameBuilder.setCLore(
             Arrays.asList(
                Lang.CURRENT_VALUE
                   .get()
                   .replace("%option%", Lang.OPTION_DISPLAYNAME.get())
                   .builder()
-                  .append(SendMessage.fromConfig(config.getString(text2 + ".displayname")))
+                  .append(SendMessage.fromConfig(config.getString(pagesPath + ".displayname")))
                   .build()
             )
          );
       }
 
-      values.add(this.setEditOption(itemBuilder2.build(), ItemEditor.Option.DISPLAYNAME));
-      ItemBuilder itemBuilder3 = new ItemBuilder(XMaterial.NAME_TAG.parseItem())
+      optionItems.add(this.setEditOption(displayNameBuilder.build(), ItemEditor.Option.DISPLAYNAME));
+      ItemBuilder nameBuilder = new ItemBuilder(XMaterial.NAME_TAG.parseItem())
          .withDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_NAME.get()));
-      if (config.getString(text2 + ".name") != null && !config.getString(text2 + ".name").isEmpty()) {
-         itemBuilder3.setCLore(
+      if (config.getString(pagesPath + ".name") != null && !config.getString(pagesPath + ".name").isEmpty()) {
+         nameBuilder.setCLore(
             Arrays.asList(
                Lang.CURRENT_VALUE
                   .get()
                   .replace("%option%", Lang.OPTION_NAME.get())
                   .builder()
-                  .append(SendMessage.fromConfig(config.getString(text2 + ".name")))
+                  .append(SendMessage.fromConfig(config.getString(pagesPath + ".name")))
                   .build()
             )
          );
       }
 
-      values.add(this.setEditOption(itemBuilder3.build(), ItemEditor.Option.NAME));
-      ItemBuilder itemBuilder4 = new ItemBuilder(XMaterial.GOLD_NUGGET.parseItem())
+      optionItems.add(this.setEditOption(nameBuilder.build(), ItemEditor.Option.NAME));
+      ItemBuilder buyPriceBuilder = new ItemBuilder(XMaterial.GOLD_NUGGET.parseItem())
          .withDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_BUY_PRICE.get()));
-      if (config.getString(text2 + ".buy") != null && !config.getString(text2 + ".buy").isEmpty()) {
-         itemBuilder4.setCLore(
-            Arrays.asList(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_BUY_PRICE.get()).builder().append(config.getString(text2 + ".buy")).build())
+      if (config.getString(pagesPath + ".buy") != null && !config.getString(pagesPath + ".buy").isEmpty()) {
+         buyPriceBuilder.setCLore(
+            Arrays.asList(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_BUY_PRICE.get()).builder().append(config.getString(pagesPath + ".buy")).build())
          );
       }
 
-      values.add(this.setEditOption(itemBuilder4.build(), ItemEditor.Option.BUY_PRICE));
-      ItemBuilder itemBuilder5 = new ItemBuilder(XMaterial.GOLD_NUGGET.parseItem())
+      optionItems.add(this.setEditOption(buyPriceBuilder.build(), ItemEditor.Option.BUY_PRICE));
+      ItemBuilder sellPriceBuilder = new ItemBuilder(XMaterial.GOLD_NUGGET.parseItem())
          .withDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_SELL_PRICE.get()));
-      if (config.getString(text2 + ".sell") != null && !config.getString(text2 + ".sell").isEmpty()) {
-         itemBuilder5.setCLore(
-            Arrays.asList(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_SELL_PRICE.get()).builder().append(config.getString(text2 + ".sell")).build())
+      if (config.getString(pagesPath + ".sell") != null && !config.getString(pagesPath + ".sell").isEmpty()) {
+         sellPriceBuilder.setCLore(
+            Arrays.asList(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_SELL_PRICE.get()).builder().append(config.getString(pagesPath + ".sell")).build())
          );
       }
 
-      values.add(this.setEditOption(itemBuilder5.build(), ItemEditor.Option.SELL_PRICE));
-      ItemBuilder itemBuilder6 = new ItemBuilder(XMaterial.MOJANG_BANNER_PATTERN.parseItem())
+      optionItems.add(this.setEditOption(sellPriceBuilder.build(), ItemEditor.Option.SELL_PRICE));
+      ItemBuilder loreBuilder = new ItemBuilder(XMaterial.MOJANG_BANNER_PATTERN.parseItem())
          .withDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_LORE.get()))
          .hideFlags();
-      if (!config.getStringList(text2 + ".lore").isEmpty()) {
-         ArrayList values2 = new ArrayList();
-         values2.add(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_LORE.get()));
-         config.getStringList(text2 + ".lore").forEach(entry -> values2.add(SendMessage.fromConfig("- " + entry)));
-         itemBuilder6.setCLore(values2);
+      if (!config.getStringList(pagesPath + ".lore").isEmpty()) {
+         ArrayList loreLines = new ArrayList();
+         loreLines.add(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_LORE.get()));
+         config.getStringList(pagesPath + ".lore").forEach(loreLine -> loreLines.add(SendMessage.fromConfig("- " + loreLine)));
+         loreBuilder.setCLore(loreLines);
       }
 
-      values.add(this.setEditOption(itemBuilder6.build(), ItemEditor.Option.LORE));
-      ItemBuilder itemBuilder7 = new ItemBuilder(XMaterial.MOJANG_BANNER_PATTERN.parseItem())
+      optionItems.add(this.setEditOption(loreBuilder.build(), ItemEditor.Option.LORE));
+      ItemBuilder displayLoreBuilder = new ItemBuilder(XMaterial.MOJANG_BANNER_PATTERN.parseItem())
          .withDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_DISPLAYLORE.get()))
          .hideFlags();
-      if (!config.getStringList(text2 + ".displaylore").isEmpty()) {
-         ArrayList values2 = new ArrayList();
-         values2.add(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_DISPLAYLORE.get()));
-         config.getStringList(text2 + ".displaylore").forEach(entry -> values2.add(SendMessage.fromConfig("- " + entry)));
-         itemBuilder7.setCLore(values2);
+      if (!config.getStringList(pagesPath + ".displaylore").isEmpty()) {
+         ArrayList loreLines = new ArrayList();
+         loreLines.add(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_DISPLAYLORE.get()));
+         config.getStringList(pagesPath + ".displaylore").forEach(loreLine -> loreLines.add(SendMessage.fromConfig("- " + loreLine)));
+         displayLoreBuilder.setCLore(loreLines);
       }
 
-      values.add(this.setEditOption(itemBuilder7.build(), ItemEditor.Option.DISPLAYLORE));
-      ItemBuilder itemBuilder8 = new ItemBuilder(XMaterial.TRIPWIRE_HOOK.parseItem())
+      optionItems.add(this.setEditOption(displayLoreBuilder.build(), ItemEditor.Option.DISPLAYLORE));
+      ItemBuilder slotBuilder = new ItemBuilder(XMaterial.TRIPWIRE_HOOK.parseItem())
          .withDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_SLOT.get()));
-      if (config.getString(text2 + ".slot") != null && !config.getString(text2 + ".slot").isEmpty()) {
-         itemBuilder8.setCLore(
-            Arrays.asList(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_SLOT.get()).builder().append(config.getString(text2 + ".slot")).build())
+      if (config.getString(pagesPath + ".slot") != null && !config.getString(pagesPath + ".slot").isEmpty()) {
+         slotBuilder.setCLore(
+            Arrays.asList(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_SLOT.get()).builder().append(config.getString(pagesPath + ".slot")).build())
          );
       }
 
-      values.add(this.setEditOption(itemBuilder8.build(), ItemEditor.Option.SLOT));
-      ItemBuilder itemBuilder9 = new ItemBuilder(XMaterial.FEATHER.parseItem())
+      optionItems.add(this.setEditOption(slotBuilder.build(), ItemEditor.Option.SLOT));
+      ItemBuilder stackSizeBuilder = new ItemBuilder(XMaterial.FEATHER.parseItem())
          .withDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_STACK_SIZE.get()));
-      if (config.getString(text2 + ".stack-size") != null && !config.getString(text2 + ".stack-size").isEmpty()) {
-         itemBuilder9.setCLore(
+      if (config.getString(pagesPath + ".stack-size") != null && !config.getString(pagesPath + ".stack-size").isEmpty()) {
+         stackSizeBuilder.setCLore(
             Arrays.asList(
-               Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_STACK_SIZE.get()).builder().append(config.getString(text2 + ".stack-size")).build()
+               Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_STACK_SIZE.get()).builder().append(config.getString(pagesPath + ".stack-size")).build()
             )
          );
-         itemBuilder9.setAmount(config.getInt(text2 + ".stack-size", 16));
+         stackSizeBuilder.setAmount(config.getInt(pagesPath + ".stack-size", 16));
       }
 
-      values.add(this.setEditOption(itemBuilder9.build(), ItemEditor.Option.STACK_SIZE));
-      ItemBuilder itemBuilder10 = new ItemBuilder(XMaterial.ENCHANTED_BOOK.parseItem())
+      optionItems.add(this.setEditOption(stackSizeBuilder.build(), ItemEditor.Option.STACK_SIZE));
+      ItemBuilder enchantmentsBuilder = new ItemBuilder(XMaterial.ENCHANTED_BOOK.parseItem())
          .withDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_ENCHANTMENT.get()));
-      if (!config.getStringList(text2 + ".enchantments").isEmpty()) {
-         ArrayList values2 = new ArrayList();
-         values2.add(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_ENCHANTMENT.get()));
-         config.getStringList(text2 + ".enchantments").forEach(entry -> values2.add(SendMessage.fromConfig("- " + entry)));
-         itemBuilder10.setCLore(values2);
+      if (!config.getStringList(pagesPath + ".enchantments").isEmpty()) {
+         ArrayList loreLines = new ArrayList();
+         loreLines.add(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_ENCHANTMENT.get()));
+         config.getStringList(pagesPath + ".enchantments").forEach(loreLine -> loreLines.add(SendMessage.fromConfig("- " + loreLine)));
+         enchantmentsBuilder.setCLore(loreLines);
       }
 
-      values.add(this.setEditOption(itemBuilder10.build(), ItemEditor.Option.ENCHANTMENTS));
-      boolean flag = config.getBoolean(text2 + ".enchantment-glint");
-      ItemBuilder itemBuilder11 = new ItemBuilder(flag ? XMaterial.ENCHANTED_BOOK.parseItem() : XMaterial.BOOK.parseItem())
+      optionItems.add(this.setEditOption(enchantmentsBuilder.build(), ItemEditor.Option.ENCHANTMENTS));
+      boolean enchantmentGlint = config.getBoolean(pagesPath + ".enchantment-glint");
+      ItemBuilder glintBuilder = new ItemBuilder(enchantmentGlint ? XMaterial.ENCHANTED_BOOK.parseItem() : XMaterial.BOOK.parseItem())
          .withDisplayName(Lang.TOGGLE_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_ENCHANTMENT_GLINT.get()))
          .withCLore(
             Arrays.asList(
@@ -372,289 +382,289 @@ public class ItemEditor {
                   .get()
                   .replace("%option%", Lang.OPTION_ENCHANTMENT_GLINT.get())
                   .builder()
-                  .append(flag ? ChatColor.GREEN + "true" : ChatColor.RED + "false")
+                  .append(enchantmentGlint ? ChatColor.GREEN + "true" : ChatColor.RED + "false")
                   .build()
             )
          );
-      values.add(
-         this.setEditOption(this.plugin.versionHandler.setOnyxNbtString(itemBuilder11.build(), "value", String.valueOf(flag)), ItemEditor.Option.ENCHANTMENT_GLINT)
+      optionItems.add(
+         this.setEditOption(this.plugin.versionHandler.setOnyxNbtString(glintBuilder.build(), "value", String.valueOf(enchantmentGlint)), ItemEditor.Option.ENCHANTMENT_GLINT)
       );
-      if (this.isFirework(itemId, text2)) {
-         ItemBuilder itemBuilder12 = new ItemBuilder(XMaterial.FIREWORK_ROCKET.parseItem())
+      if (this.isFirework(shopSection, pagesPath)) {
+         ItemBuilder fireworkBuilder = new ItemBuilder(XMaterial.FIREWORK_ROCKET.parseItem())
             .withDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.FIREWORK_OPTIONS.get()));
-         values.add(this.setEditOption(itemBuilder12.build(), ItemEditor.Option.FIREWORK));
+         optionItems.add(this.setEditOption(fireworkBuilder.build(), ItemEditor.Option.FIREWORK));
       } else {
-         ItemBuilder itemBuilder12 = new ItemBuilder(XMaterial.FIREWORK_ROCKET.parseItem());
+         ItemBuilder fireworkBuilder = new ItemBuilder(XMaterial.FIREWORK_ROCKET.parseItem());
          List multiple = Lang.DISABLED_FIREWORK_OPTIONS.getMultiple();
-         itemBuilder12.setCDisplayName((Translatable)multiple.get(0));
-         itemBuilder12.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
-         values.add(itemBuilder12.build());
+         fireworkBuilder.setCDisplayName((Translatable)multiple.get(0));
+         fireworkBuilder.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
+         optionItems.add(fireworkBuilder.build());
       }
 
-      if (this.isPotion(itemId, text2)) {
-         ItemBuilder itemBuilder12 = new ItemBuilder(XMaterial.POTION.parseItem())
+      if (this.isPotion(shopSection, pagesPath)) {
+         ItemBuilder potionBuilder = new ItemBuilder(XMaterial.POTION.parseItem())
             .withDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_POTIONTYPES.get()))
             .hideFlags();
-         if (!config.getStringList(text2 + ".potiontypes").isEmpty()) {
-            ArrayList values2 = new ArrayList();
-            values2.add(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_POTIONTYPES.get()));
-            config.getStringList(text2 + ".potiontypes").forEach(entry -> values2.add(SendMessage.fromConfig("- " + entry)));
-            itemBuilder12.setCLore(values2);
+         if (!config.getStringList(pagesPath + ".potiontypes").isEmpty()) {
+            ArrayList loreLines = new ArrayList();
+            loreLines.add(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_POTIONTYPES.get()));
+            config.getStringList(pagesPath + ".potiontypes").forEach(loreLine -> loreLines.add(SendMessage.fromConfig("- " + loreLine)));
+            potionBuilder.setCLore(loreLines);
          }
 
-         values.add(this.setEditOption(this.plugin.versionHandler.setPotionType(itemBuilder12.build(), PotionTypes.HEALING), ItemEditor.Option.POTIONTYPES));
+         optionItems.add(this.setEditOption(this.plugin.versionHandler.setPotionType(potionBuilder.build(), PotionTypes.HEALING), ItemEditor.Option.POTIONTYPES));
       } else {
-         ItemBuilder itemBuilder12 = new ItemBuilder(XMaterial.POTION.parseItem());
+         ItemBuilder potionBuilder = new ItemBuilder(XMaterial.POTION.parseItem());
          List multiple = Lang.DISABLED_POTIONTYPES_OPTION.getMultiple();
-         itemBuilder12.setCDisplayName((Translatable)multiple.get(0));
-         itemBuilder12.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
-         itemBuilder12.hideFlags();
-         values.add(itemBuilder12.build());
+         potionBuilder.setCDisplayName((Translatable)multiple.get(0));
+         potionBuilder.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
+         potionBuilder.hideFlags();
+         optionItems.add(potionBuilder.build());
       }
 
-      if (this.isSpawner(itemId, text2)) {
-         ItemBuilder itemBuilder12 = new ItemBuilder(XMaterial.BLAZE_SPAWN_EGG.parseItem());
-         itemBuilder12.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_SPAWNER_TYPE.get()));
-         if (config.getString(text2 + ".spawnertype") != null && !config.getString(text2 + ".spawnertype").isEmpty()) {
-            itemBuilder12.setCLore(
+      if (this.isSpawner(shopSection, pagesPath)) {
+         ItemBuilder spawnerBuilder = new ItemBuilder(XMaterial.BLAZE_SPAWN_EGG.parseItem());
+         spawnerBuilder.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_SPAWNER_TYPE.get()));
+         if (config.getString(pagesPath + ".spawnertype") != null && !config.getString(pagesPath + ".spawnertype").isEmpty()) {
+            spawnerBuilder.setCLore(
                Arrays.asList(
-                  Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_SPAWNER_TYPE.get()).builder().append(config.getString(text2 + ".spawnertype")).build()
+                  Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_SPAWNER_TYPE.get()).builder().append(config.getString(pagesPath + ".spawnertype")).build()
                )
             );
          }
 
-         values.add(this.setEditOption(itemBuilder12.build(), ItemEditor.Option.SPAWNERTYPE));
+         optionItems.add(this.setEditOption(spawnerBuilder.build(), ItemEditor.Option.SPAWNERTYPE));
       } else {
-         ItemBuilder itemBuilder12 = new ItemBuilder(XMaterial.BLAZE_SPAWN_EGG.parseItem());
+         ItemBuilder spawnerBuilder = new ItemBuilder(XMaterial.BLAZE_SPAWN_EGG.parseItem());
          List multiple = Lang.DISABLED_SPAWNER_TYPE_OPTION.getMultiple();
-         itemBuilder12.setCDisplayName((Translatable)multiple.get(0));
-         itemBuilder12.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
-         values.add(itemBuilder12.build());
+         spawnerBuilder.setCDisplayName((Translatable)multiple.get(0));
+         spawnerBuilder.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
+         optionItems.add(spawnerBuilder.build());
       }
 
-      if (this.isKnowledgeBook(itemId, text2)) {
-         ItemBuilder itemBuilder12 = new ItemBuilder(XMaterial.KNOWLEDGE_BOOK.parseItem());
-         itemBuilder12.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_RECIPE.get()));
-         if (!config.getStringList(text2 + ".recipes").isEmpty()) {
-            ArrayList values2 = new ArrayList();
-            values2.add(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_RECIPE.get()));
-            config.getStringList(text2 + ".recipes").forEach(entry -> values2.add(SendMessage.fromConfig("- " + entry)));
-            itemBuilder12.setCLore(values2);
+      if (this.isKnowledgeBook(shopSection, pagesPath)) {
+         ItemBuilder recipeBuilder = new ItemBuilder(XMaterial.KNOWLEDGE_BOOK.parseItem());
+         recipeBuilder.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_RECIPE.get()));
+         if (!config.getStringList(pagesPath + ".recipes").isEmpty()) {
+            ArrayList loreLines = new ArrayList();
+            loreLines.add(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_RECIPE.get()));
+            config.getStringList(pagesPath + ".recipes").forEach(loreLine -> loreLines.add(SendMessage.fromConfig("- " + loreLine)));
+            recipeBuilder.setCLore(loreLines);
          }
 
-         values.add(this.setEditOption(itemBuilder12.build(), ItemEditor.Option.RECIPES));
+         optionItems.add(this.setEditOption(recipeBuilder.build(), ItemEditor.Option.RECIPES));
       } else {
-         ItemBuilder itemBuilder12 = new ItemBuilder(XMaterial.KNOWLEDGE_BOOK.parseItem());
+         ItemBuilder recipeBuilder = new ItemBuilder(XMaterial.KNOWLEDGE_BOOK.parseItem());
          List multiple = Lang.DISABLED_RECIPE_OPTION.getMultiple();
-         itemBuilder12.setCDisplayName((Translatable)multiple.get(0));
-         itemBuilder12.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
-         values.add(itemBuilder12.build());
+         recipeBuilder.setCDisplayName((Translatable)multiple.get(0));
+         recipeBuilder.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
+         optionItems.add(recipeBuilder.build());
       }
 
-      if (this.isPlayerHead(itemId, text2)) {
-         ItemBuilder itemBuilder12 = new ItemBuilder(XMaterial.PLAYER_HEAD.parseItem());
-         itemBuilder12.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_SKULLOWNER.get()));
-         if (config.getString(text2 + ".skullowner") != null && !config.getString(text2 + ".skullowner").isEmpty()) {
-            itemBuilder12.setCLore(
+      if (this.isPlayerHead(shopSection, pagesPath)) {
+         ItemBuilder skullOwnerBuilder = new ItemBuilder(XMaterial.PLAYER_HEAD.parseItem());
+         skullOwnerBuilder.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_SKULLOWNER.get()));
+         if (config.getString(pagesPath + ".skullowner") != null && !config.getString(pagesPath + ".skullowner").isEmpty()) {
+            skullOwnerBuilder.setCLore(
                Arrays.asList(
                   Lang.CURRENT_VALUE
                      .get()
                      .replace("%option%", Lang.OPTION_SKULLOWNER.get())
                      .builder()
-                     .append(SendMessage.fromConfig(config.getString(text2 + ".skullowner")))
+                     .append(SendMessage.fromConfig(config.getString(pagesPath + ".skullowner")))
                      .build()
                )
             );
          }
 
-         values.add(this.setEditOption(itemBuilder12.build(), ItemEditor.Option.SKULLOWNER));
+         optionItems.add(this.setEditOption(skullOwnerBuilder.build(), ItemEditor.Option.SKULLOWNER));
       } else {
-         ItemBuilder itemBuilder12 = new ItemBuilder(XMaterial.PLAYER_HEAD.parseItem());
+         ItemBuilder skullOwnerBuilder = new ItemBuilder(XMaterial.PLAYER_HEAD.parseItem());
          List multiple = Lang.DISABLED_SKULLOWNER_OPTION.getMultiple();
-         itemBuilder12.setCDisplayName((Translatable)multiple.get(0));
-         itemBuilder12.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
-         values.add(itemBuilder12.build());
+         skullOwnerBuilder.setCDisplayName((Translatable)multiple.get(0));
+         skullOwnerBuilder.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
+         optionItems.add(skullOwnerBuilder.build());
       }
 
-      if (this.isLeatherArmor(itemId, text2)) {
-         ItemBuilder itemBuilder12 = new ItemBuilder(XMaterial.LEATHER_CHESTPLATE.parseItem());
-         itemBuilder12.setArmorColor(Color.fromRGB(39680));
-         itemBuilder12.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_ARMORCOLOR.get()));
-         if (config.getString(text2 + ".armorcolor") != null && !config.getString(text2 + ".armorcolor").isEmpty()) {
-            itemBuilder12.setCLore(
+      if (this.isLeatherArmor(shopSection, pagesPath)) {
+         ItemBuilder armorColorBuilder = new ItemBuilder(XMaterial.LEATHER_CHESTPLATE.parseItem());
+         armorColorBuilder.setArmorColor(Color.fromRGB(39680));
+         armorColorBuilder.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_ARMORCOLOR.get()));
+         if (config.getString(pagesPath + ".armorcolor") != null && !config.getString(pagesPath + ".armorcolor").isEmpty()) {
+            armorColorBuilder.setCLore(
                Arrays.asList(
-                  Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_ARMORCOLOR.get()).builder().append(config.getString(text2 + ".armorcolor")).build()
+                  Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_ARMORCOLOR.get()).builder().append(config.getString(pagesPath + ".armorcolor")).build()
                )
             );
          }
 
          if (this.plugin.version >= 117) {
-            itemBuilder12.hideFlags();
+            armorColorBuilder.hideFlags();
          }
 
-         values.add(this.setEditOption(itemBuilder12.build(), ItemEditor.Option.ARMORCOLOR));
+         optionItems.add(this.setEditOption(armorColorBuilder.build(), ItemEditor.Option.ARMORCOLOR));
       } else {
-         ItemBuilder itemBuilder12 = new ItemBuilder(XMaterial.LEATHER_CHESTPLATE.parseItem());
-         itemBuilder12.setArmorColor(Color.RED);
+         ItemBuilder armorColorBuilder = new ItemBuilder(XMaterial.LEATHER_CHESTPLATE.parseItem());
+         armorColorBuilder.setArmorColor(Color.RED);
          List multiple = Lang.DISABLED_ARMORCOLOR_OPTION.getMultiple();
-         itemBuilder12.setCDisplayName((Translatable)multiple.get(0));
-         itemBuilder12.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
+         armorColorBuilder.setCDisplayName((Translatable)multiple.get(0));
+         armorColorBuilder.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
          if (this.plugin.version >= 117) {
-            itemBuilder12.hideFlags();
+            armorColorBuilder.hideFlags();
          }
 
-         values.add(itemBuilder12.build());
+         optionItems.add(armorColorBuilder.build());
       }
 
-      ItemBuilder itemBuilder12 = new ItemBuilder(XMaterial.WRITABLE_BOOK.parseItem());
-      itemBuilder12.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_NBTDATA.get()));
-      if (config.getString(text2 + ".NBTData") != null && !config.getString(text2 + ".NBTData").isEmpty()) {
-         itemBuilder12.setCLore(
-            Arrays.asList(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_NBTDATA.get()).builder().append(config.getString(text2 + ".NBTData")).build())
+      ItemBuilder nbtDataBuilder = new ItemBuilder(XMaterial.WRITABLE_BOOK.parseItem());
+      nbtDataBuilder.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_NBTDATA.get()));
+      if (config.getString(pagesPath + ".NBTData") != null && !config.getString(pagesPath + ".NBTData").isEmpty()) {
+         nbtDataBuilder.setCLore(
+            Arrays.asList(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_NBTDATA.get()).builder().append(config.getString(pagesPath + ".NBTData")).build())
          );
       }
 
-      values.add(this.setEditOption(itemBuilder12.build(), ItemEditor.Option.NBTDATA));
-      ItemBuilder itemBuilder13 = new ItemBuilder(XMaterial.CHAIN_COMMAND_BLOCK.parseItem());
-      itemBuilder13.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_BUY_COMMANDS.get()));
-      if (!config.getStringList(text2 + ".buy-commands").isEmpty()) {
-         ArrayList values2 = new ArrayList();
-         values2.add(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_BUY_COMMANDS.get()));
-         config.getStringList(text2 + ".buy-commands").forEach(entry -> values2.add(SendMessage.fromConfig("&f- " + entry)));
-         itemBuilder13.setCLore(values2);
+      optionItems.add(this.setEditOption(nbtDataBuilder.build(), ItemEditor.Option.NBTDATA));
+      ItemBuilder buyCommandsBuilder = new ItemBuilder(XMaterial.CHAIN_COMMAND_BLOCK.parseItem());
+      buyCommandsBuilder.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_BUY_COMMANDS.get()));
+      if (!config.getStringList(pagesPath + ".buy-commands").isEmpty()) {
+         ArrayList loreLines = new ArrayList();
+         loreLines.add(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_BUY_COMMANDS.get()));
+         config.getStringList(pagesPath + ".buy-commands").forEach(loreLine -> loreLines.add(SendMessage.fromConfig("&f- " + loreLine)));
+         buyCommandsBuilder.setCLore(loreLines);
       }
 
-      values.add(this.setEditOption(itemBuilder13.build(), ItemEditor.Option.BUY_COMMANDS));
-      ItemBuilder itemBuilder14 = new ItemBuilder(XMaterial.CHAIN_COMMAND_BLOCK.parseItem());
-      itemBuilder14.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_SELL_COMMANDS.get()));
-      if (!config.getStringList(text2 + ".sell-commands").isEmpty()) {
-         ArrayList values2 = new ArrayList();
-         values2.add(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_SELL_COMMANDS.get()));
-         config.getStringList(text2 + ".sell-commands").forEach(entry -> values2.add(SendMessage.fromConfig("&f- " + entry)));
-         itemBuilder14.setCLore(values2);
+      optionItems.add(this.setEditOption(buyCommandsBuilder.build(), ItemEditor.Option.BUY_COMMANDS));
+      ItemBuilder sellCommandsBuilder = new ItemBuilder(XMaterial.CHAIN_COMMAND_BLOCK.parseItem());
+      sellCommandsBuilder.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_SELL_COMMANDS.get()));
+      if (!config.getStringList(pagesPath + ".sell-commands").isEmpty()) {
+         ArrayList loreLines = new ArrayList();
+         loreLines.add(Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_SELL_COMMANDS.get()));
+         config.getStringList(pagesPath + ".sell-commands").forEach(loreLine -> loreLines.add(SendMessage.fromConfig("&f- " + loreLine)));
+         sellCommandsBuilder.setCLore(loreLines);
       }
 
-      values.add(this.setEditOption(itemBuilder14.build(), ItemEditor.Option.SELL_COMMANDS));
-      ItemBuilder itemBuilder15 = new ItemBuilder(XMaterial.ENDER_CHEST.parseItem());
-      if (config.contains(text2 + ".stock-limit-player")) {
+      optionItems.add(this.setEditOption(sellCommandsBuilder.build(), ItemEditor.Option.SELL_COMMANDS));
+      ItemBuilder globalStockBuilder = new ItemBuilder(XMaterial.ENDER_CHEST.parseItem());
+      if (config.contains(pagesPath + ".stock-limit-player")) {
          List<Translatable> multiple = Lang.DISABLED_OPTION_CONFLICT.getMultiple();
-         multiple.forEach(entry -> entry.replace("%option%", Lang.GLOBAL_STOCK_OPTIONS.get()).replace("%option2%", Lang.OPTION_PLAYER_STOCK.get()));
-         itemBuilder15.setCDisplayName((Translatable)multiple.get(0));
-         itemBuilder15.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
-         values.add(itemBuilder15.build());
+         multiple.forEach(loreLine -> loreLine.replace("%option%", Lang.GLOBAL_STOCK_OPTIONS.get()).replace("%option2%", Lang.OPTION_PLAYER_STOCK.get()));
+         globalStockBuilder.setCDisplayName((Translatable)multiple.get(0));
+         globalStockBuilder.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
+         optionItems.add(globalStockBuilder.build());
       } else {
-         itemBuilder15.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.GLOBAL_STOCK_OPTIONS.get()));
-         values.add(this.setEditOption(itemBuilder15.build(), ItemEditor.Option.GLOBAL_STOCK));
+         globalStockBuilder.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.GLOBAL_STOCK_OPTIONS.get()));
+         optionItems.add(this.setEditOption(globalStockBuilder.build(), ItemEditor.Option.GLOBAL_STOCK));
       }
 
-      ItemBuilder itemBuilder16 = new ItemBuilder(XMaterial.CHEST.parseItem());
-      if (config.contains(text2 + ".stock-limit-global")) {
+      ItemBuilder playerStockBuilder = new ItemBuilder(XMaterial.CHEST.parseItem());
+      if (config.contains(pagesPath + ".stock-limit-global")) {
          List<Translatable> multiple = Lang.DISABLED_OPTION_CONFLICT.getMultiple();
-         multiple.forEach(entry -> entry.replace("%option%", Lang.PLAYER_STOCK_OPTIONS.get()).replace("%option2%", Lang.OPTION_GLOBAL_STOCK.get()));
-         itemBuilder16.setCDisplayName((Translatable)multiple.get(0));
-         itemBuilder16.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
-         values.add(itemBuilder16.build());
+         multiple.forEach(loreLine -> loreLine.replace("%option%", Lang.PLAYER_STOCK_OPTIONS.get()).replace("%option2%", Lang.OPTION_GLOBAL_STOCK.get()));
+         playerStockBuilder.setCDisplayName((Translatable)multiple.get(0));
+         playerStockBuilder.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
+         optionItems.add(playerStockBuilder.build());
       } else {
-         itemBuilder16.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.PLAYER_STOCK_OPTIONS.get()));
-         values.add(this.setEditOption(itemBuilder16.build(), ItemEditor.Option.PLAYER_STOCK));
+         playerStockBuilder.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.PLAYER_STOCK_OPTIONS.get()));
+         optionItems.add(this.setEditOption(playerStockBuilder.build(), ItemEditor.Option.PLAYER_STOCK));
       }
 
       if (this.plugin.dynamicPricing) {
-         ItemBuilder itemBuilder17 = new ItemBuilder(shopItem.isDynamicPricing() ? XMaterial.COMPARATOR.parseItem() : XMaterial.REPEATER.parseItem());
-         itemBuilder17.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.DYNAMIC_PRICING_OPTIONS.get()));
+         ItemBuilder dynamicPricingBuilder = new ItemBuilder(shopItem.isDynamicPricing() ? XMaterial.COMPARATOR.parseItem() : XMaterial.REPEATER.parseItem());
+         dynamicPricingBuilder.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.DYNAMIC_PRICING_OPTIONS.get()));
          if (shopItem.isDynamicPricing()) {
-            itemBuilder17.withEnchantGlint();
+            dynamicPricingBuilder.withEnchantGlint();
          }
 
-         values.add(this.setEditOption(itemBuilder17.build(), ItemEditor.Option.DYNAMIC_PRICING));
+         optionItems.add(this.setEditOption(dynamicPricingBuilder.build(), ItemEditor.Option.DYNAMIC_PRICING));
       } else {
-         ItemBuilder itemBuilder17 = new ItemBuilder(shopItem.isDynamicPricing() ? XMaterial.COMPARATOR.parseItem() : XMaterial.REPEATER.parseItem());
-         itemBuilder17.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.DYNAMIC_PRICING_OPTIONS.get()));
-         itemBuilder17.setCLore(Lang.DISABLED_DYNAMIC_PRICING_OPTION.getMultiple());
-         values.add(itemBuilder17.build());
+         ItemBuilder dynamicPricingBuilder = new ItemBuilder(shopItem.isDynamicPricing() ? XMaterial.COMPARATOR.parseItem() : XMaterial.REPEATER.parseItem());
+         dynamicPricingBuilder.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.DYNAMIC_PRICING_OPTIONS.get()));
+         dynamicPricingBuilder.setCLore(Lang.DISABLED_DYNAMIC_PRICING_OPTION.getMultiple());
+         optionItems.add(dynamicPricingBuilder.build());
       }
 
-      ItemBuilder itemBuilder17 = new ItemBuilder(shopItem.isLinked() ? XMaterial.ENDER_EYE.parseItem() : XMaterial.ENDER_PEARL.parseItem());
-      itemBuilder17.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_SUBSECTION.get()));
+      ItemBuilder subSectionBuilder = new ItemBuilder(shopItem.isLinked() ? XMaterial.ENDER_EYE.parseItem() : XMaterial.ENDER_PEARL.parseItem());
+      subSectionBuilder.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_SUBSECTION.get()));
       if (shopItem.isLinked()) {
-         itemBuilder17.setCLore(
+         subSectionBuilder.setCLore(
             Arrays.asList(
                Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_SUBSECTION.get()).builder().append(ChatColor.WHITE + shopItem.getSubSection()).build()
             )
          );
       }
 
-      values.add(this.setEditOption(itemBuilder17.build(), ItemEditor.Option.SUB_SECTION));
-      return values;
+      optionItems.add(this.setEditOption(subSectionBuilder.build(), ItemEditor.Option.SUB_SECTION));
+      return optionItems;
    }
 
    private ItemStack setEditOption(ItemStack itemStack, ItemEditor.Option option) {
       return this.plugin.versionHandler.setEditOption(itemStack, option.getKey());
    }
 
-   public List<ItemStack> getAvailableActions(String itemId, String text, String text2) {
-      ArrayList values = new ArrayList();
+   public List<ItemStack> getAvailableActions(String shopSection, String pageId, String optionKey) {
+      ArrayList actionItems = new ArrayList();
       ItemBuilder itemBuilder = new ItemBuilder(XMaterial.BARRIER.parseItem());
       itemBuilder.setDisplayName(Lang.DISABLED_ACTION.get());
-      ItemBuilder itemBuilder2 = new ItemBuilder(XMaterial.EMERALD_BLOCK.parseItem());
-      itemBuilder2.setDisplayName(Lang.ADD_ACTION.get().replace("%key%", text2));
-      ItemBuilder itemBuilder3 = new ItemBuilder(XMaterial.NAME_TAG.parseItem());
-      itemBuilder3.setDisplayName(Lang.EDIT_ACTION.get().replace("%key%", text2));
-      ItemBuilder itemBuilder4 = new ItemBuilder(XMaterial.REDSTONE_BLOCK.parseItem());
-      itemBuilder4.setDisplayName(Lang.REMOVE_ACTION.get().replace("%key%", text2));
-      text2 = text2.equals("global stock")
+      ItemBuilder addBuilder = new ItemBuilder(XMaterial.EMERALD_BLOCK.parseItem());
+      addBuilder.setDisplayName(Lang.ADD_ACTION.get().replace("%key%", optionKey));
+      ItemBuilder editBuilder = new ItemBuilder(XMaterial.NAME_TAG.parseItem());
+      editBuilder.setDisplayName(Lang.EDIT_ACTION.get().replace("%key%", optionKey));
+      ItemBuilder removeBuilder = new ItemBuilder(XMaterial.REDSTONE_BLOCK.parseItem());
+      removeBuilder.setDisplayName(Lang.REMOVE_ACTION.get().replace("%key%", optionKey));
+      optionKey = optionKey.equals("global stock")
          ? "stock-limit-global"
          : (
-            text2.equals("player stock")
+            optionKey.equals("player stock")
                ? "stock-limit-player"
-               : (text2.equals("global stock timer") ? "auto-restock-global" : (text2.equals("player stock timer") ? "auto-restock-player" : text2))
+               : (optionKey.equals("global stock timer") ? "auto-restock-global" : (optionKey.equals("player stock timer") ? "auto-restock-player" : optionKey))
          );
-      if (ConfigManager.getShop(itemId).get("pages." + text + "." + text2) == null) {
-         values.add(0, this.plugin.versionHandler.setAction(itemBuilder2.build(), "ADD"));
-         values.add(1, itemBuilder.build());
-         values.add(2, itemBuilder.build());
-      } else if (this.allListKeys.contains(text2)) {
-         values.add(0, this.plugin.versionHandler.setAction(itemBuilder2.build(), "ADD"));
-         if (ConfigManager.getShop(itemId).getConfigurationSection("pages." + text).getStringList(text2).isEmpty()) {
-            values.add(1, itemBuilder.build());
-            values.add(2, itemBuilder.build());
+      if (ConfigManager.getShop(shopSection).get("pages." + pageId + "." + optionKey) == null) {
+         actionItems.add(0, this.plugin.versionHandler.setAction(addBuilder.build(), "ADD"));
+         actionItems.add(1, itemBuilder.build());
+         actionItems.add(2, itemBuilder.build());
+      } else if (this.allListKeys.contains(optionKey)) {
+         actionItems.add(0, this.plugin.versionHandler.setAction(addBuilder.build(), "ADD"));
+         if (ConfigManager.getShop(shopSection).getConfigurationSection("pages." + pageId).getStringList(optionKey).isEmpty()) {
+            actionItems.add(1, itemBuilder.build());
+            actionItems.add(2, itemBuilder.build());
          } else {
-            values.add(1, this.plugin.versionHandler.setAction(itemBuilder3.build(), "EDIT"));
-            values.add(2, this.plugin.versionHandler.setAction(itemBuilder4.build(), "REMOVE"));
+            actionItems.add(1, this.plugin.versionHandler.setAction(editBuilder.build(), "EDIT"));
+            actionItems.add(2, this.plugin.versionHandler.setAction(removeBuilder.build(), "REMOVE"));
          }
       } else {
-         values.add(0, itemBuilder.build());
-         values.add(1, this.plugin.versionHandler.setAction(itemBuilder3.build(), "EDIT"));
-         if (text2.equalsIgnoreCase("material")) {
-            values.add(2, itemBuilder.build());
+         actionItems.add(0, itemBuilder.build());
+         actionItems.add(1, this.plugin.versionHandler.setAction(editBuilder.build(), "EDIT"));
+         if (optionKey.equalsIgnoreCase("material")) {
+            actionItems.add(2, itemBuilder.build());
          } else {
-            values.add(2, this.plugin.versionHandler.setAction(itemBuilder4.build(), "REMOVE"));
+            actionItems.add(2, this.plugin.versionHandler.setAction(removeBuilder.build(), "REMOVE"));
          }
       }
 
-      return values;
+      return actionItems;
    }
 
-   public List<String> getMultipleItemLore(String... itemIds) {
-      ArrayList lores = new ArrayList();
+   public List<String> getMultipleItemLore(String... loreLines) {
+      ArrayList expandedLore = new ArrayList();
 
-      for (String text : itemIds) {
-         if (text.contains("\n")) {
-            lores.addAll(Arrays.asList(text.split("\n")));
+      for (String loreLine : loreLines) {
+         if (loreLine.contains("\n")) {
+            expandedLore.addAll(Arrays.asList(loreLine.split("\n")));
          } else {
-            lores.add(text);
+            expandedLore.add(loreLine);
          }
       }
 
-      return lores;
+      return expandedLore;
    }
 
-   private Material getMaterial(String materialName, String text) {
-      String text2 = ConfigManager.getShop(materialName).getString(text + ".material");
-      if (text2 == null || text2.isEmpty()) {
+   private Material getMaterial(String shopSection, String itemPath) {
+      String configuredMaterial = ConfigManager.getShop(shopSection).getString(itemPath + ".material");
+      if (configuredMaterial == null || configuredMaterial.isEmpty()) {
          return null;
-      } else if (!text2.contains(":")) {
-         Optional optional = XMaterial.matchXMaterial(text2);
+      } else if (!configuredMaterial.contains(":")) {
+         Optional optional = XMaterial.matchXMaterial(configuredMaterial);
          if (!optional.isPresent()) {
             return null;
          } else {
@@ -663,21 +673,21 @@ public class ItemEditor {
          }
       } else {
          try {
-            return OnyxShop.getInstance().getItemManager().getSPM(null, text2).getType();
+            return OnyxShop.getInstance().getItemManager().getSPM(null, configuredMaterial).getType();
          } catch (ItemLoadException exception) {
-            SendMessage.warnMessage("Could not get material value of item: '" + text2 + "'");
+            SendMessage.warnMessage("Could not get material value of item: '" + configuredMaterial + "'");
             return null;
          }
       }
    }
 
-   private boolean isFirework(String text, String text2) {
-      Material material = this.getMaterial(text, text2);
+   private boolean isFirework(String shopSection, String itemPath) {
+      Material material = this.getMaterial(shopSection, itemPath);
       return material == null ? false : material.equals(XMaterial.FIREWORK_ROCKET.parseMaterial());
    }
 
-   private boolean isLeatherArmor(String text, String text2) {
-      Material material = this.getMaterial(text, text2);
+   private boolean isLeatherArmor(String shopSection, String itemPath) {
+      Material material = this.getMaterial(shopSection, itemPath);
       if (material == null) {
          return false;
       } else {
@@ -686,37 +696,37 @@ public class ItemEditor {
       }
    }
 
-   private boolean isPlayerHead(String playerName, String text) {
-      Material material = this.getMaterial(playerName, text);
+   private boolean isPlayerHead(String shopSection, String itemPath) {
+      Material material = this.getMaterial(shopSection, itemPath);
       return material == null ? false : XMaterial.matchXMaterial(material).equals(XMaterial.PLAYER_HEAD);
    }
 
-   private boolean isKnowledgeBook(String text, String text2) {
-      Material material = this.getMaterial(text, text2);
+   private boolean isKnowledgeBook(String shopSection, String itemPath) {
+      Material material = this.getMaterial(shopSection, itemPath);
       return material == null ? false : XMaterial.matchXMaterial(material).equals(XMaterial.KNOWLEDGE_BOOK);
    }
 
-   private boolean isSpawner(String text, String text2) {
-      Material material = this.getMaterial(text, text2);
+   private boolean isSpawner(String shopSection, String itemPath) {
+      Material material = this.getMaterial(shopSection, itemPath);
       return material == null ? false : XMaterial.matchXMaterial(material).equals(XMaterial.SPAWNER);
    }
 
-   private boolean isPotion(String text, String text2) {
-      Material material = this.getMaterial(text, text2);
+   private boolean isPotion(String shopSection, String itemPath) {
+      Material material = this.getMaterial(shopSection, itemPath);
       return material == null ? false : PotionTypes.canHaveEffects(material);
    }
 
-   public ItemStack getPotion(String itemId, String text, String text2) {
+   public ItemStack getPotion(String potionName, String shopSection, String itemPath) {
       ItemBuilder itemBuilder = new ItemBuilder(Material.BARRIER);
-      itemBuilder.setDisplayName(itemId);
-      Material material = this.getMaterial(text, text2);
+      itemBuilder.setDisplayName(potionName);
+      Material material = this.getMaterial(shopSection, itemPath);
       if (material == null) {
          return itemBuilder.build();
       } else {
-         Optional optional = PotionTypes.matchPotionType(itemId);
+         Optional optional = PotionTypes.matchPotionType(potionName);
          if (optional.isPresent() && ((PotionTypes)optional.get()).isSupported()) {
-            boolean flag = XMaterial.matchXMaterial(ConfigManager.getShop(text).getString(text2 + ".material")).get() == XMaterial.SPLASH_POTION;
-            return ((PotionTypes)optional.get()).addEffect(new ItemStack(material), flag);
+            boolean isSplashPotion = XMaterial.matchXMaterial(ConfigManager.getShop(shopSection).getString(itemPath + ".material")).get() == XMaterial.SPLASH_POTION;
+            return ((PotionTypes)optional.get()).addEffect(new ItemStack(material), isSplashPotion);
          } else {
             return itemBuilder.build();
          }
@@ -733,22 +743,22 @@ public class ItemEditor {
       }
    }
 
-   public SimpleEnchantment getChosenEnchantment(String text, String text2, Integer value) {
-      List enchantsOfItem = this.plugin.enchantsProvider.getEnchantsOfItem(this.plugin.getShopItem(text, text2).getItemToGive());
+   public SimpleEnchantment getChosenEnchantment(String shopSection, String itemPath, Integer enchantIndex) {
+      List enchantsOfItem = this.plugin.enchantsProvider.getEnchantsOfItem(this.plugin.getShopItem(shopSection, itemPath).getItemToGive());
       if (enchantsOfItem.size() == 1) {
-         value = 0;
+         enchantIndex = 0;
       }
 
-      return value >= 0 && value < enchantsOfItem.size() ? (SimpleEnchantment)enchantsOfItem.get(value) : null;
+      return enchantIndex >= 0 && enchantIndex < enchantsOfItem.size() ? (SimpleEnchantment)enchantsOfItem.get(enchantIndex) : null;
    }
 
-   public PotionEffect getChosenPotionEffectType(String type, String text, int value) {
-      if (ConfigManager.getShop(type).getStringList("pages." + text + ".potiontypes").size() == 1) {
-         value = 0;
+   public PotionEffect getChosenPotionEffectType(String shopSection, String pageId, int potionIndex) {
+      if (ConfigManager.getShop(shopSection).getStringList("pages." + pageId + ".potiontypes").size() == 1) {
+         potionIndex = 0;
       }
 
-      if (value >= 0 && value < ConfigManager.getShop(type).getStringList("pages." + text + ".potiontypes").size()) {
-         Optional optional = PotionTypes.matchPotionType((String)ConfigManager.getShop(type).getStringList("pages." + text + ".potiontypes").get(value));
+      if (potionIndex >= 0 && potionIndex < ConfigManager.getShop(shopSection).getStringList("pages." + pageId + ".potiontypes").size()) {
+         Optional optional = PotionTypes.matchPotionType((String)ConfigManager.getShop(shopSection).getStringList("pages." + pageId + ".potiontypes").get(potionIndex));
          if (optional.isPresent() && ((PotionTypes)optional.get()).isSupported()) {
             return ((PotionTypes)optional.get()).parsePotionEffect();
          }
@@ -758,7 +768,7 @@ public class ItemEditor {
    }
 
    public void loadItemChanges(ItemEditor.Action action, ItemEditor.Option option, String itemId) {
-      label26:
+      optionReload:
       switch (action) {
          case EDIT:
          case ADD:
@@ -778,7 +788,7 @@ public class ItemEditor {
                      if (this.plugin.getShopItem(itemId).isDynamicPricing()) {
                         this.plugin.getDynamicPricingProvider().reload();
                      }
-                     break label26;
+                     break optionReload;
                   case PLAYER_STOCK_LIMIT:
                   case PLAYER_STOCK_TIMER:
                   case PLAYER_STOCK_FREQUENCY:
@@ -803,8 +813,8 @@ public class ItemEditor {
       this.plugin.startupReload.getShopItemsByMaterialName();
    }
 
-   private String getNextAvailablePosition(String text) {
-      Config config = ConfigManager.getShop(text);
+   private String getNextAvailablePosition(String shopSection) {
+      Config config = ConfigManager.getShop(shopSection);
       ConfigurationSection pages = config.getConfigurationSection("pages");
       if (pages == null || pages.getKeys(false).isEmpty()) {
          return "page1.items.1";
@@ -812,60 +822,60 @@ public class ItemEditor {
 
       LinkedList sectionIds = new LinkedList(pages.getKeys(false));
       String lastPage = (String)sectionIds.get(sectionIds.size() - 1);
-      int value = CalculateAmount.getPageContentSlots(
-         config.getInt("pages." + lastPage + ".gui-rows", 6), this.plugin.navBar.isEnabled(text)
+      int contentSlots = CalculateAmount.getPageContentSlots(
+         config.getInt("pages." + lastPage + ".gui-rows", 6), this.plugin.navBar.isEnabled(shopSection)
       );
       ConfigurationSection pageItems = config.getConfigurationSection("pages." + lastPage + ".items");
       if (pageItems == null) {
          return lastPage + ".items.1";
       }
 
-      if (pageItems.getKeys(false).size() >= value) {
+      if (pageItems.getKeys(false).size() >= contentSlots) {
          return "page" + Methods.getNextPageNumber(pages) + ".items.1";
       }
 
       Set keys = pageItems.getKeys(false);
-      int value2 = keys.size() + 1;
+      int nextSlot = keys.size() + 1;
 
-      while (keys.contains(String.valueOf(value2))) {
-         value2++;
+      while (keys.contains(String.valueOf(nextSlot))) {
+         nextSlot++;
       }
 
-      return lastPage + ".items." + value2;
+      return lastPage + ".items." + nextSlot;
    }
 
-   public void openItemEditorCreateItem(Player player, ShopItem shopItem, String itemId, Double amount, Double amount2) {
-      if (itemId == null) {
+   public void openItemEditorCreateItem(Player player, ShopItem shopItem, String materialName, Double buyPrice, Double sellPrice) {
+      if (materialName == null) {
          new ChooseValue(player, shopItem, ItemEditor.Option.MATERIAL, ItemEditor.Action.ADD, -1, 1);
-      } else if (amount == null) {
+      } else if (buyPrice == null) {
          new AnvilGUI.Builder()
-            .onComplete((player2, input) -> {
+            .onComplete((viewer, input) -> {
                try {
-                  Double amount3 = Double.parseDouble(input);
-                  this.plugin.runTaskLaterFor(() -> this.openItemEditorCreateItem(player, shopItem, itemId, amount3, null), player, 1L);
+                  Double parsedPrice = Double.parseDouble(input);
+                  this.plugin.runTaskLaterFor(() -> this.openItemEditorCreateItem(player, shopItem, materialName, parsedPrice, null), player, 1L);
                   return AnvilGUI.Response.close();
                } catch (NumberFormatException exception) {
                   return AnvilGUI.Response.text(Lang.NO_VALID_AMOUNT.get().getLegacy());
                }
             })
-            .onClose(player2 -> this.plugin.runTaskLaterFor(() -> this.openItemEditorCreateItem(player2, shopItem, null, null, null), player2, 1L))
+            .onClose(viewer -> this.plugin.runTaskLaterFor(() -> this.openItemEditorCreateItem(viewer, shopItem, null, null, null), viewer, 1L))
             .text(Lang.OPTION_BUY_PRICE.get().getLegacy())
             .itemLeft(new ItemStack(Material.PAPER))
             .title(Lang.ANVILGUI_ENTER_VALUE.get().replace("%option%", Lang.OPTION_BUY_PRICE.get()).getLegacy())
             .plugin(this.plugin)
             .open(player);
-      } else if (amount2 == null) {
+      } else if (sellPrice == null) {
          new AnvilGUI.Builder()
-            .onComplete((player2, input) -> {
+            .onComplete((viewer, input) -> {
                try {
-                  Double amount3 = Double.parseDouble(input);
-                  this.plugin.runTaskLaterFor(() -> this.openItemEditorCreateItem(player, shopItem, itemId, amount, amount3), player, 1L);
+                  Double parsedPrice = Double.parseDouble(input);
+                  this.plugin.runTaskLaterFor(() -> this.openItemEditorCreateItem(player, shopItem, materialName, buyPrice, parsedPrice), player, 1L);
                   return AnvilGUI.Response.close();
                } catch (NumberFormatException exception) {
                   return AnvilGUI.Response.text(Lang.NO_VALID_AMOUNT.get().getLegacy());
                }
             })
-            .onClose(player2 -> this.plugin.runTaskLaterFor(() -> this.openItemEditorCreateItem(player2, shopItem, itemId, null, null), player2, 1L))
+            .onClose(viewer -> this.plugin.runTaskLaterFor(() -> this.openItemEditorCreateItem(viewer, shopItem, materialName, null, null), viewer, 1L))
             .text(Lang.OPTION_SELL_PRICE.get().getLegacy())
             .itemLeft(new ItemStack(Material.PAPER))
             .title(Lang.ANVILGUI_ENTER_VALUE.get().replace("%option%", Lang.OPTION_SELL_PRICE.get()).getLegacy())
@@ -873,19 +883,19 @@ public class ItemEditor {
             .open(player);
       } else {
          String nextAvailablePosition = this.getNextAvailablePosition(shopItem.section);
-         ConfigManager.getShop(shopItem.section).set("pages." + nextAvailablePosition + ".material", itemId);
-         ConfigManager.getShop(shopItem.section).set("pages." + nextAvailablePosition + ".buy", amount);
-         ConfigManager.getShop(shopItem.section).set("pages." + nextAvailablePosition + ".sell", amount2);
+         ConfigManager.getShop(shopItem.section).set("pages." + nextAvailablePosition + ".material", materialName);
+         ConfigManager.getShop(shopItem.section).set("pages." + nextAvailablePosition + ".buy", buyPrice);
+         ConfigManager.getShop(shopItem.section).set("pages." + nextAvailablePosition + ".sell", sellPrice);
          ConfigManager.saveShop(shopItem.section);
          new ConclusionScreen(player, shopItem, null, ItemEditor.Action.ADD_ITEM, shopItem.section + "." + nextAvailablePosition);
       }
    }
 
-   public void openAvailableResultsForOption(Player player, ItemEditor.Option option, ItemEditor.Action action, ShopItem shopItem, int value) {
-      boolean flag = false;
+   public void openAvailableResultsForOption(Player player, ItemEditor.Option option, ItemEditor.Action action, ShopItem shopItem, int index) {
+      boolean changed = false;
       switch (option) {
          case MATERIAL:
-            new ChooseValue(player, shopItem, option, action, value, 1);
+            new ChooseValue(player, shopItem, option, action, index, 1);
             return;
          case BUY_PRICE:
          case SELL_PRICE:
@@ -894,23 +904,23 @@ public class ItemEditor {
          case DYNAMIC_PRICING_MAX_STOCK:
             if (action != ItemEditor.Action.REMOVE) {
                new AnvilGUI.Builder()
-                  .onComplete((player2, input) -> {
+                  .onComplete((viewer, input) -> {
                      try {
-                        Object value2;
+                        Object newValue;
                         if (option != ItemEditor.Option.BUY_PRICE && option != ItemEditor.Option.SELL_PRICE) {
                            int max = option == ItemEditor.Option.SLOT
                               ? this.plugin.maxShopSize * 45
                               : (option == ItemEditor.Option.STACK_SIZE ? 64 : Integer.MAX_VALUE);
-                           value2 = ItemEditorInput.parseInt(input, 1, max);
+                           newValue = ItemEditorInput.parseInt(input, 1, max);
                         } else {
-                           value2 = ItemEditorInput.parsePrice(input);
+                           newValue = ItemEditorInput.parsePrice(input);
                         }
 
-                        if (value2 == null) {
+                        if (newValue == null) {
                            return AnvilGUI.Response.text(Lang.NO_VALID_AMOUNT.get().getLegacy());
                         }
 
-                        ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), value2);
+                        ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), newValue);
                         ConfigManager.saveShop(shopItem.section);
                         this.plugin.runTaskLaterFor(() -> new ConclusionScreen(player, shopItem, option, action, null), player, 1L);
                         return AnvilGUI.Response.close();
@@ -918,7 +928,7 @@ public class ItemEditor {
                         return AnvilGUI.Response.text(Lang.NO_VALID_AMOUNT.get().getLegacy());
                      }
                   })
-                  .onClose(player2 -> this.plugin.runTaskLaterFor(() -> new AvailableActions(player, shopItem, option), player, 1L))
+                  .onClose(viewer -> this.plugin.runTaskLaterFor(() -> new AvailableActions(player, shopItem, option), player, 1L))
                   .text(
                      action != ItemEditor.Action.ADD
                         ? (
@@ -944,7 +954,7 @@ public class ItemEditor {
             }
 
             ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), null);
-            flag = true;
+            changed = true;
             break;
          case NAME:
          case DISPLAYNAME:
@@ -953,12 +963,12 @@ public class ItemEditor {
          case GLOBAL_STOCK_FREQUENCY:
             if (action != ItemEditor.Action.REMOVE) {
                player.closeInventory();
-               this.convFactory.startConversation(player, option, action, shopItem.getItemPath(), value);
+               this.convFactory.startConversation(player, option, action, shopItem.getItemPath(), index);
                return;
             }
 
             ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), null);
-            flag = true;
+            changed = true;
             break;
          case LORE:
          case DISPLAYLORE:
@@ -966,19 +976,19 @@ public class ItemEditor {
          case SELL_COMMANDS:
             if (action == ItemEditor.Action.ADD) {
                player.closeInventory();
-               this.convFactory.startConversation(player, option, action, shopItem.getItemPath(), value);
+               this.convFactory.startConversation(player, option, action, shopItem.getItemPath(), index);
                return;
             }
 
             if (action == ItemEditor.Action.EDIT) {
                if (ConfigManager.getShop(shopItem.section).getStringList("pages." + shopItem.itemLoc + "." + option.getKey()).size() == 1) {
                   player.closeInventory();
-                  this.convFactory.startConversation(player, option, action, shopItem.getItemPath(), value);
-               } else if (value == -1) {
+                  this.convFactory.startConversation(player, option, action, shopItem.getItemPath(), index);
+               } else if (index == -1) {
                   new IndexChooser(player, shopItem, option, action);
                } else {
                   player.closeInventory();
-                  this.convFactory.startConversation(player, option, action, shopItem.getItemPath(), value);
+                  this.convFactory.startConversation(player, option, action, shopItem.getItemPath(), index);
                }
 
                return;
@@ -987,17 +997,17 @@ public class ItemEditor {
             if (action == ItemEditor.Action.REMOVE) {
                if (ConfigManager.getShop(shopItem.section).getStringList("pages." + shopItem.itemLoc + "." + option.getKey()).size() == 1) {
                   ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), null);
-                  flag = true;
+                  changed = true;
                } else {
-                  if (value == -1) {
+                  if (index == -1) {
                      new IndexChooser(player, shopItem, option, action);
                      return;
                   }
 
-                  List stringList = ConfigManager.getShop(shopItem.section).getStringList("pages." + shopItem.itemLoc + "." + option.getKey());
-                  stringList.remove(value);
-                  ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), stringList);
-                  flag = true;
+                  List optionValues = ConfigManager.getShop(shopItem.section).getStringList("pages." + shopItem.itemLoc + "." + option.getKey());
+                  optionValues.remove(index);
+                  ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), optionValues);
+                  changed = true;
                }
             }
          case HIDE_PRICING_LORE:
@@ -1023,17 +1033,17 @@ public class ItemEditor {
          case FIREWORK_FADE_COLORS:
          case SUB_SECTION:
             if (action == ItemEditor.Action.ADD) {
-               new ChooseValue(player, shopItem, option, action, value, 1);
+               new ChooseValue(player, shopItem, option, action, index, 1);
                return;
             }
 
             if (action == ItemEditor.Action.EDIT) {
                if (ConfigManager.getShop(shopItem.section).getStringList("pages." + shopItem.itemLoc + "." + option.getKey()).size() == 1) {
-                  new ChooseValue(player, shopItem, option, action, value, 1);
-               } else if (value == -1) {
+                  new ChooseValue(player, shopItem, option, action, index, 1);
+               } else if (index == -1) {
                   new IndexChooser(player, shopItem, option, action);
                } else {
-                  new ChooseValue(player, shopItem, option, action, value, 1);
+                  new ChooseValue(player, shopItem, option, action, index, 1);
                }
 
                return;
@@ -1042,39 +1052,39 @@ public class ItemEditor {
             if (action == ItemEditor.Action.REMOVE) {
                if (ConfigManager.getShop(shopItem.section).getStringList("pages." + shopItem.itemLoc + "." + option.getKey()).size() == 1) {
                   ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), null);
-                  flag = true;
+                  changed = true;
                } else {
-                  if (value == -1) {
+                  if (index == -1) {
                      new IndexChooser(player, shopItem, option, action);
                      return;
                   }
 
-                  List stringList = ConfigManager.getShop(shopItem.section).getStringList("pages." + shopItem.itemLoc + "." + option.getKey());
-                  stringList.remove(value);
-                  ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), stringList);
-                  flag = true;
+                  List optionValues = ConfigManager.getShop(shopItem.section).getStringList("pages." + shopItem.itemLoc + "." + option.getKey());
+                  optionValues.remove(index);
+                  ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), optionValues);
+                  changed = true;
                }
             }
             break;
          case SPAWNERTYPE:
             if (action != ItemEditor.Action.REMOVE) {
-               new ChooseValue(player, shopItem, option, action, value, 1);
+               new ChooseValue(player, shopItem, option, action, index, 1);
                return;
             }
 
             ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), null);
-            flag = true;
+            changed = true;
             break;
          case SKULLOWNER:
             if (action != ItemEditor.Action.REMOVE) {
                new AnvilGUI.Builder()
-                  .onComplete((player2, input) -> {
+                  .onComplete((viewer, input) -> {
                      ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), input);
                      ConfigManager.saveShop(shopItem.section);
                      this.plugin.runTaskLaterFor(() -> new ConclusionScreen(player, shopItem, option, action, null), player, 1L);
                      return AnvilGUI.Response.close();
                   })
-                  .onClose(player2 -> this.plugin.runTaskLaterFor(() -> new AvailableActions(player, shopItem, option), player, 1L))
+                  .onClose(viewer -> this.plugin.runTaskLaterFor(() -> new AvailableActions(player, shopItem, option), player, 1L))
                   .text(option.getName())
                   .itemLeft(new ItemStack(Material.PAPER))
                   .title(Lang.ANVILGUI_ENTER_VALUE.get().replace("%option%", option.getName()).getLegacy())
@@ -1084,12 +1094,12 @@ public class ItemEditor {
             }
 
             ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), null);
-            flag = true;
+            changed = true;
             break;
          case ARMORCOLOR:
             if (action != ItemEditor.Action.REMOVE) {
                new AnvilGUI.Builder()
-                  .onComplete((player2, input) -> {
+                  .onComplete((viewer, input) -> {
                      input = input.replace("#", "");
                      if (input.startsWith("0x")) {
                         input = input.substring(2);
@@ -1104,7 +1114,7 @@ public class ItemEditor {
                         return AnvilGUI.Response.text("0x00FF00");
                      }
                   })
-                  .onClose(player2 -> this.plugin.runTaskLaterFor(() -> new AvailableActions(player, shopItem, option), player, 1L))
+                  .onClose(viewer -> this.plugin.runTaskLaterFor(() -> new AvailableActions(player, shopItem, option), player, 1L))
                   .text("0x00FF00")
                   .itemLeft(new ItemStack(Material.PAPER))
                   .title(Lang.ANVILGUI_ENTER_VALUE.get().replace("%option%", option.getName()).getLegacy())
@@ -1114,20 +1124,20 @@ public class ItemEditor {
             }
 
             ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), null);
-            flag = true;
+            changed = true;
             break;
          case PLAYER_STOCK_LIMIT:
          case GLOBAL_STOCK_LIMIT:
             if (action != ItemEditor.Action.REMOVE) {
                new AnvilGUI.Builder()
-                  .onComplete((player2, input) -> {
+                  .onComplete((viewer, input) -> {
                      try {
-                        Integer value2 = ItemEditorInput.parseInt(input, -1, Integer.MAX_VALUE);
-                        if (value2 == null) {
+                        Integer newValue = ItemEditorInput.parseInt(input, -1, Integer.MAX_VALUE);
+                        if (newValue == null) {
                            return AnvilGUI.Response.text(Lang.NO_VALID_AMOUNT.get().getLegacy());
                         }
 
-                        ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), value2);
+                        ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), newValue);
                         ConfigManager.saveShop(shopItem.section);
                         this.plugin.runTaskLaterFor(() -> new ConclusionScreen(player, shopItem, option, action, null), player, 1L);
                         return AnvilGUI.Response.close();
@@ -1135,7 +1145,7 @@ public class ItemEditor {
                         return AnvilGUI.Response.text(Lang.NO_VALID_AMOUNT.get().getLegacy());
                      }
                   })
-                  .onClose(player2 -> this.plugin.runTaskLaterFor(() -> new AvailableActions(player, shopItem, option), player, 1L))
+                  .onClose(viewer -> this.plugin.runTaskLaterFor(() -> new AvailableActions(player, shopItem, option), player, 1L))
                   .text(option.getName())
                   .itemLeft(new ItemStack(Material.PAPER))
                   .title(Lang.ANVILGUI_ENTER_VALUE.get().replace("%option%", option.getName()).getLegacy())
@@ -1145,13 +1155,13 @@ public class ItemEditor {
             }
 
             ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), null);
-            flag = true;
+            changed = true;
             break;
          case PLAYER_STOCK_TIMER:
          case GLOBAL_STOCK_TIMER:
             if (action != ItemEditor.Action.REMOVE) {
                new AnvilGUI.Builder()
-                  .onComplete((player2, input) -> {
+                  .onComplete((viewer, input) -> {
                      try {
                         TimeUtils.getTime(input);
                         ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), input);
@@ -1162,7 +1172,7 @@ public class ItemEditor {
                         return AnvilGUI.Response.text(Lang.NO_VALID_AMOUNT.get().getLegacy());
                      }
                   })
-                  .onClose(player2 -> this.plugin.runTaskLaterFor(() -> new AvailableActions(player, shopItem, option), player, 1L))
+                  .onClose(viewer -> this.plugin.runTaskLaterFor(() -> new AvailableActions(player, shopItem, option), player, 1L))
                   .text("5d 12h 30m 10s")
                   .itemLeft(new ItemStack(Material.PAPER))
                   .title(Lang.ANVILGUI_ENTER_VALUE.get().replace("%option%", option.getName()).getLegacy())
@@ -1172,15 +1182,18 @@ public class ItemEditor {
             }
 
             ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), null);
-            flag = true;
+            changed = true;
       }
 
-      if (flag) {
+      if (changed) {
          ConfigManager.saveShop(shopItem.section);
          new ConclusionScreen(player, shopItem, option, action, null);
       }
    }
 
+   /**
+    * Actions offered by the editor action menu.
+    */
    public static enum Action {
       EDIT,
       ADD,
@@ -1192,6 +1205,9 @@ public class ItemEditor {
       }
    }
 
+   /**
+    * Editable shop-item options, each tied to its configuration key and display name.
+    */
    public static enum Option {
       MATERIAL("material", Lang.OPTION_MATERIAL.get()),
       BUY_PRICE("buy", Lang.OPTION_BUY_PRICE.get()),
@@ -1239,9 +1255,9 @@ public class ItemEditor {
       private final String key;
       private final String name;
 
-      private Option(String text, Translatable text2) {
-         this.key = text;
-         this.name = text2 != null ? text2.getLegacy() : null;
+      private Option(String key, Translatable displayName) {
+         this.key = key;
+         this.name = displayName != null ? displayName.getLegacy() : null;
       }
 
       public static ItemEditor.Option getFromKey(String key) {

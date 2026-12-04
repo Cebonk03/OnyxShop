@@ -7,6 +7,11 @@ import com.onyxshop.events.MenuHandler;
 import com.onyxshop.providers.UserManager;
 import org.bukkit.entity.Player;
 
+/**
+* Per-player session state: UUID, locale, Bedrock/PR flags, and the flag guarding against
+* re-opening the GUI from a close event. Mutable fields are only touched from the server
+* thread, which is where inventory events are handled.
+*/
 public class User {
    private final UUID uuid;
    private final boolean bedrock;
@@ -41,9 +46,9 @@ public class User {
       return this.pr;
    }
 
-   public void setOpenNewGUI(boolean flag) {
-      this.openNewGUI = flag;
-      if (MenuHandler.backOnClose && flag) {
+   public void setOpenNewGUI(boolean open) {
+      this.openNewGUI = open;
+      if (MenuHandler.backOnClose && open) {
          OnyxShop.getInstance().runTaskLater(() -> this.setOpenNewGUI(false), 1L);
       }
    }

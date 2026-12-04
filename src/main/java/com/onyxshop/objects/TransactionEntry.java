@@ -1,5 +1,9 @@
 package com.onyxshop.objects;
 
+/**
+* One persisted transaction log record. Fields are plain values so entries can be written to
+* and read from the database without extra mapping.
+*/
 public final class TransactionEntry {
    public final long date;
    public final String playerUUID;

@@ -7,6 +7,10 @@ import com.onyxshop.files.Translatable;
 import com.onyxshop.objects.titles.GUITitle;
 import org.bukkit.entity.Player;
 
+/**
+ * Holds the localized GUI titles for every menu, created once per reload in {@link #load()}.
+ * Lookup is by menu enum; the value is a platform-specific title (legacy or Adventure).
+ */
 public class TitleManager {
    private static final Map<TitleManager.Menu, GUITitle> menuTitles = new HashMap<>();
 
@@ -23,6 +27,9 @@ public class TitleManager {
       return menuTitles.get(menu).getTitle(player);
    }
 
+   /**
+    * Every GUI that has a configurable title.
+    */
    public static enum Menu {
       MAIN_MENU(Lang.INVENTORY_MAIN_SHOP_TITLE),
       SELL_GUI(Lang.INVENTORY_SELLGUI_TITLE),

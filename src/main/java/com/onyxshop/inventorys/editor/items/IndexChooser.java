@@ -18,6 +18,10 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
+/**
+ * Paged chooser for the index of a list option (enchantments, potion types, recipes, lore
+ * lines, commands, firework colors or sub-sections).
+ */
 public class IndexChooser extends ItemEditor {
    private final ShopItem item;
    private final com.onyxshop.methodes.ItemEditor.Option option;
@@ -83,10 +87,10 @@ public class IndexChooser extends ItemEditor {
             break;
          case FIREWORK_COLORS:
          case FIREWORK_FADE_COLORS:
-            List values = FireworkUtil.FireworkColor.matchColorsNames(stringList);
+            List colors = FireworkUtil.FireworkColor.matchColorsNames(stringList);
 
-            for (int index = 0; index < values.size(); index++) {
-               FireworkUtil.FireworkColor fireworkColor = (FireworkUtil.FireworkColor)values.get(index);
+            for (int index = 0; index < colors.size(); index++) {
+               FireworkUtil.FireworkColor fireworkColor = (FireworkUtil.FireworkColor)colors.get(index);
                ItemBuilder itemBuilder = new ItemBuilder(XMaterial.matchXMaterial("WOOL:" + fireworkColor.getId()).get().parseItem())
                   .withDisplayName(
                      OnyxShop.getInstance().version >= 116

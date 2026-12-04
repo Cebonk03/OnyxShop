@@ -28,6 +28,11 @@ import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
+/**
+ * Bridges PlaceholderAPI expansion parsing into shop lore. Integration is deferred until the
+ * expansions listed in {@link #requiredExpansions} are registered; until then {@link #enabled}
+ * stays false and placeholder checks short-circuit.
+ */
 public class PlaceholderAPIHook implements Listener {
    private static final OnyxShop plugin = OnyxShop.getInstance();
    private static final Pattern placeholderPattern = Pattern.compile("%([^% ]+)%");
@@ -83,10 +88,10 @@ public class PlaceholderAPIHook implements Listener {
       }
    }
 
-   private void enable(boolean flag, boolean flag2) {
-      if (flag2 || requiredExpansions.isEmpty()) {
-         enabled = flag;
-         if (flag) {
+   private void enable(boolean newState, boolean force) {
+      if (force || requiredExpansions.isEmpty()) {
+         enabled = newState;
+         if (newState) {
             SendMessage.infoMessage(Lang.ENABLED_PLUGIN_HOOK.get().replace("%plugin%", "PlaceholderAPI"));
          } else {
             SendMessage.warnMessage(Lang.FAILED_PLUGIN_INTEGRATION.get().replace("%plugin%", "PlaceholderAPI"));
@@ -96,23 +101,23 @@ public class PlaceholderAPIHook implements Listener {
       }
    }
 
-   public static boolean hasPlaceholders(String text) {
+   public static boolean hasPlaceholders(String input) {
       if (!enabled) {
          return false;
       } else {
-         Matcher matcher = placeholderPattern.matcher(text);
+         Matcher matcher = placeholderPattern.matcher(input);
          return matcher.find();
       }
    }
 
-   public static boolean hasPlaceholders(List<String> values) {
+   public static boolean hasPlaceholders(List<String> lines) {
       if (!enabled) {
          return false;
       } else {
          new ArrayList();
 
-         for (String text : values) {
-            Matcher matcher = placeholderPattern.matcher(text);
+         for (String line : lines) {
+            Matcher matcher = placeholderPattern.matcher(line);
             if (matcher.find()) {
                return true;
             }
@@ -125,24 +130,24 @@ public class PlaceholderAPIHook implements Listener {
    public static Map<Integer, String> getPlaceholders(ItemStack itemStack) {
       if (enabled && itemStack.hasItemMeta() && (itemStack.getItemMeta().hasDisplayName() || itemStack.getItemMeta().hasLore())) {
          ItemMeta itemMeta = itemStack.getItemMeta();
-         HashMap map = new HashMap();
+         HashMap placeholdersByLine = new HashMap();
          if (itemMeta.hasDisplayName() && hasPlaceholders(itemMeta.getDisplayName())) {
-            map.put(-1, itemMeta.getDisplayName());
+            placeholdersByLine.put(-1, itemMeta.getDisplayName());
          }
 
          if (itemMeta.hasLore()) {
-            int value = 0;
+            int lineIndex = 0;
 
             for (String lore : itemMeta.getLore()) {
                if (hasPlaceholders(lore)) {
-                  map.put(value, lore);
+                  placeholdersByLine.put(lineIndex, lore);
                }
 
-               value++;
+               lineIndex++;
             }
          }
 
-         return map;
+         return placeholdersByLine;
       } else {
          return Collections.EMPTY_MAP;
       }
@@ -152,51 +157,51 @@ public class PlaceholderAPIHook implements Listener {
       if (!enabled) {
          return Collections.EMPTY_MAP;
       } else {
-         HashMap map = new HashMap();
+         HashMap placeholdersByLine = new HashMap();
          if (itemMeta.hasDisplayName() && hasPlaceholders(itemMeta.getDisplayName())) {
-            map.put(-1, itemMeta.getDisplayName());
+            placeholdersByLine.put(-1, itemMeta.getDisplayName());
          }
 
          if (itemMeta.hasLore()) {
-            int value = 0;
+            int lineIndex = 0;
 
             for (String lore : itemMeta.getLore()) {
                if (hasPlaceholders(lore)) {
-                  map.put(value, lore);
+                  placeholdersByLine.put(lineIndex, lore);
                }
 
-               value++;
+               lineIndex++;
             }
          }
 
-         return map;
+         return placeholdersByLine;
       }
    }
 
    public static Map<Integer, Placeholder> getPlaceholders(ItemStack itemStack, String[] itemIds) {
       if (itemStack.hasItemMeta() && (itemStack.getItemMeta().hasDisplayName() || itemStack.getItemMeta().hasLore())) {
          ItemMeta itemMeta = itemStack.getItemMeta();
-         HashMap map = new HashMap();
+         HashMap placeholdersByLine = new HashMap();
          if (itemMeta.hasDisplayName()) {
             String rawDisplayName = plugin.getMetaUtils().getRawDisplayName(itemMeta);
             if (Placeholder.isPlaceholder(rawDisplayName, itemIds)) {
-               map.put(-1, new Placeholder(rawDisplayName, itemIds));
+               placeholdersByLine.put(-1, new Placeholder(rawDisplayName, itemIds));
             }
          }
 
          if (itemMeta.hasLore()) {
-            int value = 0;
+            int lineIndex = 0;
 
             for (String lore : plugin.getMetaUtils().getRawLore(itemMeta)) {
                if (Placeholder.isPlaceholder(lore, itemIds)) {
-                  map.put(value, new Placeholder(lore, itemIds));
+                  placeholdersByLine.put(lineIndex, new Placeholder(lore, itemIds));
                }
 
-               value++;
+               lineIndex++;
             }
          }
 
-         return map;
+         return placeholdersByLine;
       } else {
          return Collections.EMPTY_MAP;
       }
@@ -244,9 +249,9 @@ public class PlaceholderAPIHook implements Listener {
             List lore = itemMeta.getLore();
 
             for (int size = 0; size < lore.size(); size++) {
-               String text = (String)lore.get(size);
-               if (hasPlaceholders(text)) {
-                  lore.set(size, translate(player, text));
+               String loreLine = (String)lore.get(size);
+               if (hasPlaceholders(loreLine)) {
+                  lore.set(size, translate(player, loreLine));
                }
             }
 
@@ -257,14 +262,14 @@ public class PlaceholderAPIHook implements Listener {
       }
    }
 
-   public static String translate(OfflinePlayer offlinePlayer, String text) {
-      return enabled && plugin.placeholders ? PlaceholderAPI.setPlaceholders(offlinePlayer, text) : text;
+   public static String translate(OfflinePlayer offlinePlayer, String input) {
+      return enabled && plugin.placeholders ? PlaceholderAPI.setPlaceholders(offlinePlayer, input) : input;
    }
 
-   public static List<String> translate(Player player, List<String> texts, int[] values) {
+   public static List<String> translate(Player player, List<String> texts, int[] indices) {
       if (enabled && plugin.placeholders) {
-         for (int value : values) {
-            texts.set(value, PlaceholderAPI.setPlaceholders(player, (String)texts.get(value)));
+         for (int index : indices) {
+            texts.set(index, PlaceholderAPI.setPlaceholders(player, (String)texts.get(index)));
          }
 
          return texts;

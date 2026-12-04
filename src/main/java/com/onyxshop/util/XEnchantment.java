@@ -26,6 +26,15 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Version-agnostic enchantment table. Each constant carries the aliases used in
+ * item configs and the modern key/name so lookups survive the 1.13 flattening and
+ * the 1.20.5 registry rename.
+ *
+ * <p>Lookups are static and thread-safe; the alias arrays are immutable. The
+ * buy/sell domain only needs name matching and book construction, so the enum
+ * intentionally stores no server objects.</p>
+ */
 public enum XEnchantment {
    ARROW_DAMAGE("POWER", "ARROW_DAMAGE", "ARROW_POWER", "AD"),
    ARROW_FIRE("FLAME", "FLAME_ARROW", "FIRE_ARROW", "AF"),
@@ -77,18 +86,18 @@ public enum XEnchantment {
    private final boolean self;
    private final String[] aliases;
 
-   private XEnchantment(String... values) {
-      this(false, values);
+   private XEnchantment(String... aliases) {
+      this(false, aliases);
    }
 
-   private XEnchantment(boolean flag, String... values) {
-      this.self = flag;
-      this.aliases = values;
+   private XEnchantment(boolean self, String... aliases) {
+      this.self = self;
+      this.aliases = aliases;
    }
 
-   private XEnchantment(boolean flag, boolean flag2, String... values) {
+   private XEnchantment(boolean unusedSelf, boolean unusedFlag, String... aliases) {
       this.self = ServerInfo.supportsComponents();
-      this.aliases = values;
+      this.aliases = aliases;
    }
 
    public static boolean isSmiteEffectiveAgainst(EntityType entityType) {
@@ -115,17 +124,22 @@ public enum XEnchantment {
    }
 
    @Nonnull
-   private static String format(@Nonnull String text) {
-      return FORMAT_PATTERN.matcher(text.trim().replace('-', '_').replace(' ', '_')).replaceAll("").toUpperCase(Locale.ENGLISH);
+   private static String format(@Nonnull String name) {
+      return FORMAT_PATTERN.matcher(name.trim().replace('-', '_').replace(' ', '_')).replaceAll("").toUpperCase(Locale.ENGLISH);
    }
 
+   /**
+    * Resolves an enchantment name (or one of its aliases) to a constant.
+    *
+    * @return the matching constant, or empty when the name is unknown
+    */
    @Nonnull
-   public static Optional<XEnchantment> matchXEnchantment(@Nonnull String text) {
-      Validate.notEmpty(text, "Enchantment name cannot be null or empty");
-      text = format(text);
+   public static Optional<XEnchantment> matchXEnchantment(@Nonnull String name) {
+      Validate.notEmpty(name, "Enchantment name cannot be null or empty");
+      name = format(name);
 
       for (XEnchantment xEnchantment : VALUES) {
-         if (xEnchantment.name().equals(text) || xEnchantment.anyMatchAliases(text)) {
+         if (xEnchantment.name().equals(name) || xEnchantment.anyMatchAliases(name)) {
             return Optional.of(xEnchantment);
          }
       }
@@ -133,6 +147,7 @@ public enum XEnchantment {
       return Optional.empty();
    }
 
+   /** Resolves a Bukkit enchantment through the key on flattened servers. */
    public static XEnchantment matchXEnchantment(@Nonnull Enchantment enchantment) {
       Objects.requireNonNull(enchantment, "Cannot parse XEnchantment of a null enchantment");
 
@@ -157,15 +172,15 @@ public enum XEnchantment {
    }
 
    @Nonnull
-   public static ItemStack addEnchantFromString(ItemStack itemStack, String itemId) {
+   public static ItemStack addEnchantFromString(ItemStack itemStack, String enchantmentSpec) {
       Objects.requireNonNull(itemStack, "Cannot add enchantment to null ItemStack");
-      if (!Strings.isNullOrEmpty(itemId) && !itemId.equalsIgnoreCase("none")) {
-         String[] values = StringUtils.split(StringUtils.deleteWhitespace(itemId), ',');
-         if (values.length == 0) {
-            values = StringUtils.split(itemId, ' ');
+      if (!Strings.isNullOrEmpty(enchantmentSpec) && !enchantmentSpec.equalsIgnoreCase("none")) {
+         String[] parts = StringUtils.split(StringUtils.deleteWhitespace(enchantmentSpec), ',');
+         if (parts.length == 0) {
+            parts = StringUtils.split(enchantmentSpec, ' ');
          }
 
-         Optional optional = matchXEnchantment(values[0]);
+         Optional optional = matchXEnchantment(parts[0]);
          if (optional.isPresent()) {
             return itemStack;
          } else {
@@ -173,16 +188,16 @@ public enum XEnchantment {
             if (enchantment == null) {
                return null;
             } else {
-               int value = 1;
+               int level = 1;
 
                try {
-                  if (values.length > 1) {
-                     value = Integer.parseInt(values[1]);
+                  if (parts.length > 1) {
+                     level = Integer.parseInt(parts[1]);
                   }
                } catch (NumberFormatException exception) {
                }
 
-               itemStack.addUnsafeEnchantment(enchantment, value);
+               itemStack.addUnsafeEnchantment(enchantment, level);
                return itemStack;
             }
          }
@@ -191,31 +206,32 @@ public enum XEnchantment {
       }
    }
 
+   /** Builds an enchanted book for this enchantment at the given level. */
    @Nonnull
-   public ItemStack getBook(int value) {
+   public ItemStack getBook(int level) {
       ItemStack itemStack = new ItemStack(Material.ENCHANTED_BOOK);
       EnchantmentStorageMeta enchantmentStorageMeta = (EnchantmentStorageMeta)itemStack.getItemMeta();
-      enchantmentStorageMeta.addStoredEnchant(this.parseEnchantment(), value, true);
+      enchantmentStorageMeta.addStoredEnchant(this.parseEnchantment(), level, true);
       itemStack.setItemMeta(enchantmentStorageMeta);
       return itemStack;
    }
 
    public List<String> getNames(ItemStack itemStack) {
-      HashSet<String> values = new HashSet<>();
-      values.add(Material.ENCHANTED_BOOK.name() + " of " + this.name());
+      HashSet<String> names = new HashSet<>();
+      names.add(Material.ENCHANTED_BOOK.name() + " of " + this.name());
 
-      for (String text : this.aliases) {
-         if (!this.name().contains(text) && !values.stream().anyMatch(element -> element.contains(text)) && text.length() >= 4) {
-            values.add(Material.ENCHANTED_BOOK.name() + " of " + text);
+      for (String alias : this.aliases) {
+         if (!this.name().contains(alias) && !names.stream().anyMatch(candidateName -> candidateName.contains(alias)) && alias.length() >= 4) {
+            names.add(Material.ENCHANTED_BOOK.name() + " of " + alias);
          }
       }
 
-      return values.stream().map(element -> OnyxShop.getInstance().getMaterialName(element)).collect(Collectors.toList());
+      return names.stream().map(element -> OnyxShop.getInstance().getMaterialName(element)).collect(Collectors.toList());
    }
 
-   private boolean anyMatchAliases(String text) {
-      for (String text2 : this.aliases) {
-         if (text.equals(text2) || text.equals(StringUtils.remove(text2, '_'))) {
+   private boolean anyMatchAliases(String name) {
+      for (String alias : this.aliases) {
+         if (name.equals(alias) || name.equals(StringUtils.remove(alias, '_'))) {
             return true;
          }
       }
@@ -223,6 +239,7 @@ public enum XEnchantment {
       return false;
    }
 
+   /** Returns the canonical key/name used by the running server version. */
    @Nonnull
    public String getVanillaName() {
       return this.self ? this.name() : this.aliases[0];
@@ -248,28 +265,28 @@ public enum XEnchantment {
    }
 
    public static List<String> getNames() {
-      ArrayList values = new ArrayList();
+      ArrayList supportedNames = new ArrayList();
 
       for (XEnchantment xEnchantment : values()) {
          if (xEnchantment.isSupported()) {
-            values.add(xEnchantment.getVanillaName() + ":1");
+            supportedNames.add(xEnchantment.getVanillaName() + ":1");
          }
       }
 
-      return values;
+      return supportedNames;
    }
 
    static {
-      boolean flag;
+      boolean flatSupported;
       try {
-         Class type = Class.forName("org.bukkit.NamespacedKey");
-         Class type2 = Class.forName("org.bukkit.enchantments.Enchantment");
-         type2.getDeclaredMethod("getByKey", type);
-         flag = true;
+         Class namespacedKeyClass = Class.forName("org.bukkit.NamespacedKey");
+         Class enchantmentClass = Class.forName("org.bukkit.enchantments.Enchantment");
+         enchantmentClass.getDeclaredMethod("getByKey", namespacedKeyClass);
+         flatSupported = true;
       } catch (NoSuchMethodException | ClassNotFoundException exception) {
-         flag = false;
+         flatSupported = false;
       }
 
-      ISFLAT = flag;
+      ISFLAT = flatSupported;
    }
 }

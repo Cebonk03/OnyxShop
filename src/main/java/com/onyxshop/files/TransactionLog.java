@@ -59,6 +59,11 @@ import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.ParseException;
 
+/**
+ * Transaction audit log. Recent entries are kept in a volatile in-memory cache and written through
+ * a {@link com.onyxshop.database.SQLBatchQueue}; reads may snapshot the cache from async report/export tasks while the
+ * server thread appends. JSON export is produced by {@link #exportLogs()}.
+ */
 public class TransactionLog {
    private File file;
    private TransactionLog.Database db;
@@ -75,6 +80,7 @@ public class TransactionLog {
       this.plugin = plugin;
    }
 
+   /** Initialises the log file and database binding; callers may re-run it during reload. */
    public boolean setup() {
       if (this.db != null) {
          this.saveUnsaved();
@@ -122,27 +128,28 @@ public class TransactionLog {
       }, 20L * 60L * 60L * 24L, 20L * 60L * 60L * 24L);
    }
 
-   public void log(String text) {
+   /** Appends a free-form debug line to the pending text cache flushed by {@link #saveUnsaved()}. */
+   public void log(String message) {
       synchronized (this.cacheLock) {
-         this.cache.add("[" + LocalDateTime.now().format(DATE_FORMAT) + "] - " + text);
+         this.cache.add("[" + LocalDateTime.now().format(DATE_FORMAT) + "] - " + message);
       }
    }
 
-   public void log(UUID uniqueId, ShopItem shopItem, Map<EcoType, Double> map, int value, Transaction.Mode mode, Transaction.Type type) {
-      this.db.cacheSingle(uniqueId.toString(), shopItem.getItemPath(), GSON.toJson(map), value, type, mode);
-      this.cacheTransaction(new TransactionLog.SimpleTransaction(Instant.now().toEpochMilli(), uniqueId.toString(), shopItem.getItemPath(), value, mode.name()));
+   public void log(UUID uniqueId, ShopItem shopItem, Map<EcoType, Double> priceTotals, int amount, Transaction.Mode mode, Transaction.Type type) {
+      this.db.cacheSingle(uniqueId.toString(), shopItem.getItemPath(), GSON.toJson(priceTotals), amount, type, mode);
+      this.cacheTransaction(new TransactionLog.SimpleTransaction(Instant.now().toEpochMilli(), uniqueId.toString(), shopItem.getItemPath(), amount, mode.name()));
    }
 
-   public void log(UUID uniqueId, Map<ShopItem, Integer> map, Map<EcoType, Double> map2, int value, Transaction.Mode mode, Transaction.Type type) {
-      String text = GSON
-         .toJson(map.entrySet().stream().map(element -> new TransactionLog.Item((Entry<ShopItem, Integer>)element)).collect(Collectors.toList()));
-      String text2 = GSON.toJson(map2);
-      this.db.cacheMultiple(uniqueId.toString(), text, text2, value, type, mode);
-      long value2 = Instant.now().toEpochMilli();
+   public void log(UUID uniqueId, Map<ShopItem, Integer> items, Map<EcoType, Double> totalPrices, int amount, Transaction.Mode mode, Transaction.Type type) {
+      String itemsJson = GSON
+         .toJson(items.entrySet().stream().map(element -> new TransactionLog.Item((Entry<ShopItem, Integer>)element)).collect(Collectors.toList()));
+      String pricesJson = GSON.toJson(totalPrices);
+      this.db.cacheMultiple(uniqueId.toString(), itemsJson, pricesJson, amount, type, mode);
+      long timestamp = Instant.now().toEpochMilli();
 
-      for (Entry entry : map.entrySet()) {
+      for (Entry entry : items.entrySet()) {
          this.cacheTransaction(
-            new TransactionLog.SimpleTransaction(value2, uniqueId.toString(), ((ShopItem)entry.getKey()).getItemPath(), (Integer)entry.getValue(), mode.name())
+            new TransactionLog.SimpleTransaction(timestamp, uniqueId.toString(), ((ShopItem)entry.getKey()).getItemPath(), (Integer)entry.getValue(), mode.name())
          );
       }
    }
@@ -155,6 +162,7 @@ public class TransactionLog {
       }
    }
 
+   /** Returns a snapshot of cached transactions matching the time frame and buy/sell action. */
    public Collection<TransactionLog.SimpleTransaction> getTransactions(TransactionLog.TimeFrame timeFrame, Transaction.Mode mode) {
       long[] timeFrameRange = this.getTimeFrameRange(timeFrame);
       List<TransactionLog.SimpleTransaction> snapshot;
@@ -179,16 +187,16 @@ public class TransactionLog {
       } else if (timeFrame == TransactionLog.TimeFrame.WEEK) {
          return new long[]{time - TimeUnit.DAYS.toMillis(7L), time};
       } else {
-         long time2 = TimeUnit.DAYS.toMillis(1L);
+         long dayMillis = TimeUnit.DAYS.toMillis(1L);
          long startOfDay = this.getStartOfDay();
-         return new long[]{startOfDay, startOfDay + time2};
+         return new long[]{startOfDay, startOfDay + dayMillis};
       }
    }
 
    private long getStartOfDay() {
       LocalDateTime localDateTime = LocalDateTime.now();
-      LocalDateTime localDateTime2 = localDateTime.toLocalDate().atTime(LocalTime.MIN);
-      Instant instant = localDateTime2.atZone(ZoneId.systemDefault()).toInstant();
+      LocalDateTime startOfDayDateTime = localDateTime.toLocalDate().atTime(LocalTime.MIN);
+      Instant instant = startOfDayDateTime.atZone(ZoneId.systemDefault()).toInstant();
       return instant.toEpochMilli();
    }
 
@@ -205,6 +213,7 @@ public class TransactionLog {
       }
    }
 
+   /** Flushes both the batch queue and the free-form text cache. */
    public void saveUnsaved() {
       if (this.db != null) {
          this.db.saveUnsaved();
@@ -213,6 +222,7 @@ public class TransactionLog {
       this.save();
    }
 
+   /** Lazily warms {@code TRANSACTION_CACHE} from the database; concurrent callers see one load. */
    public void loadCache() {
       synchronized (this.transactionLock) {
          if (this.TRANSACTION_CACHE != null) {
@@ -234,35 +244,36 @@ public class TransactionLog {
       }
    }
 
+   /** Builds the JSON payload consumed by the transaction web exporter. */
    public String exportLogs() {
       this.loadCache();
-      ArrayList values = this.plugin.getTransactionLog().retrieveAllTransactions();
+      ArrayList transactions = this.plugin.getTransactionLog().retrieveAllTransactions();
       Gson gson = GSON;
       StringBuilder builder = new StringBuilder();
-      builder.append("{\"generalStats\":" + gson.toJson(new TransactionLog.GeneralStats(values)) + "},");
-      StringBuilder builder2 = new StringBuilder();
-      builder2.append("{\"topPlayers\":[{\"PBM\":" + gson.toJson(this.getTopThreePlayers(TransactionLog.TimeFrame.MONTH, Transaction.Mode.BUY)) + "},");
-      builder2.append("{\"PBW\":" + gson.toJson(this.getTopThreePlayers(TransactionLog.TimeFrame.WEEK, Transaction.Mode.BUY)) + "},");
-      builder2.append("{\"PBD\":" + gson.toJson(this.getTopThreePlayers(TransactionLog.TimeFrame.DAY, Transaction.Mode.BUY)) + "},");
-      builder2.append("{\"PSM\":" + gson.toJson(this.getTopThreePlayers(TransactionLog.TimeFrame.MONTH, Transaction.Mode.SELL)) + "},");
-      builder2.append("{\"PSW\":" + gson.toJson(this.getTopThreePlayers(TransactionLog.TimeFrame.WEEK, Transaction.Mode.SELL)) + "},");
-      builder2.append("{\"PSD\":" + gson.toJson(this.getTopThreePlayers(TransactionLog.TimeFrame.DAY, Transaction.Mode.SELL)) + "}]},");
-      StringBuilder builder3 = new StringBuilder();
-      builder3.append("{\"topItems\":[{\"IBM\":" + gson.toJson(this.getTopThreeItems(TransactionLog.TimeFrame.MONTH, Transaction.Mode.BUY, true)) + "},");
-      builder3.append("{\"IBW\":" + gson.toJson(this.getTopThreeItems(TransactionLog.TimeFrame.WEEK, Transaction.Mode.BUY, true)) + "},");
-      builder3.append("{\"IBD\":" + gson.toJson(this.getTopThreeItems(TransactionLog.TimeFrame.DAY, Transaction.Mode.BUY, true)) + "},");
-      builder3.append("{\"ISM\":" + gson.toJson(this.getTopThreeItems(TransactionLog.TimeFrame.MONTH, Transaction.Mode.SELL, true)) + "},");
-      builder3.append("{\"ISW\":" + gson.toJson(this.getTopThreeItems(TransactionLog.TimeFrame.WEEK, Transaction.Mode.SELL, true)) + "},");
-      builder3.append("{\"ISD\":" + gson.toJson(this.getTopThreeItems(TransactionLog.TimeFrame.DAY, Transaction.Mode.SELL, true)) + "}]}");
-      String text = gson.toJson(values, ArrayList.class);
+      builder.append("{\"generalStats\":" + gson.toJson(new TransactionLog.GeneralStats(transactions)) + "},");
+      StringBuilder topPlayersBuilder = new StringBuilder();
+      topPlayersBuilder.append("{\"topPlayers\":[{\"PBM\":" + gson.toJson(this.getTopThreePlayers(TransactionLog.TimeFrame.MONTH, Transaction.Mode.BUY)) + "},");
+      topPlayersBuilder.append("{\"PBW\":" + gson.toJson(this.getTopThreePlayers(TransactionLog.TimeFrame.WEEK, Transaction.Mode.BUY)) + "},");
+      topPlayersBuilder.append("{\"PBD\":" + gson.toJson(this.getTopThreePlayers(TransactionLog.TimeFrame.DAY, Transaction.Mode.BUY)) + "},");
+      topPlayersBuilder.append("{\"PSM\":" + gson.toJson(this.getTopThreePlayers(TransactionLog.TimeFrame.MONTH, Transaction.Mode.SELL)) + "},");
+      topPlayersBuilder.append("{\"PSW\":" + gson.toJson(this.getTopThreePlayers(TransactionLog.TimeFrame.WEEK, Transaction.Mode.SELL)) + "},");
+      topPlayersBuilder.append("{\"PSD\":" + gson.toJson(this.getTopThreePlayers(TransactionLog.TimeFrame.DAY, Transaction.Mode.SELL)) + "}]},");
+      StringBuilder topItemsBuilder = new StringBuilder();
+      topItemsBuilder.append("{\"topItems\":[{\"IBM\":" + gson.toJson(this.getTopThreeItems(TransactionLog.TimeFrame.MONTH, Transaction.Mode.BUY, true)) + "},");
+      topItemsBuilder.append("{\"IBW\":" + gson.toJson(this.getTopThreeItems(TransactionLog.TimeFrame.WEEK, Transaction.Mode.BUY, true)) + "},");
+      topItemsBuilder.append("{\"IBD\":" + gson.toJson(this.getTopThreeItems(TransactionLog.TimeFrame.DAY, Transaction.Mode.BUY, true)) + "},");
+      topItemsBuilder.append("{\"ISM\":" + gson.toJson(this.getTopThreeItems(TransactionLog.TimeFrame.MONTH, Transaction.Mode.SELL, true)) + "},");
+      topItemsBuilder.append("{\"ISW\":" + gson.toJson(this.getTopThreeItems(TransactionLog.TimeFrame.WEEK, Transaction.Mode.SELL, true)) + "},");
+      topItemsBuilder.append("{\"ISD\":" + gson.toJson(this.getTopThreeItems(TransactionLog.TimeFrame.DAY, Transaction.Mode.SELL, true)) + "}]}");
+      String serializedTransactions = gson.toJson(transactions, ArrayList.class);
       return "{\"stats\":["
          + builder
-         + builder2
-         + builder3
+         + topPlayersBuilder
+         + topItemsBuilder
          + "],\"dates\":"
          + Arrays.toString(this.db.getAllLoaded().stream().map(element -> "\"" + element.toString() + "\"").toArray())
          + ",\"logs\":"
-         + text
+         + serializedTransactions
          + "}";
    }
 
@@ -271,18 +282,19 @@ public class TransactionLog {
          .filter(element -> element.action == mode)
          .flatMap(element -> element.prices.stream())
          .collect(Collectors.groupingBy(TransactionLog.Price::getEcoType, Collectors.summingDouble(TransactionLog.Price::getAmount)));
-      ArrayList values = new ArrayList();
+      ArrayList cashFlow = new ArrayList();
 
       for (String key : map.keySet()) {
          String price = this.plugin.formatNullablePrice(key, (Double)map.get(key));
          if (price != null) {
-            values.add(new TransactionLog.SimplePrice(this.formatHTMLColors(price)));
+            cashFlow.add(new TransactionLog.SimplePrice(this.formatHTMLColors(price)));
          }
       }
 
-      return values;
+      return cashFlow;
    }
 
+   /** Returns up to ten players with the highest transaction amounts in the time frame. */
    public ArrayList<TransactionLog.TopPlayer> getTopThreePlayers(TransactionLog.TimeFrame timeFrame, Transaction.Mode mode) {
       HashMap<UUID, Integer> map = new HashMap<>();
 
@@ -292,27 +304,27 @@ public class TransactionLog {
          map.put(uniqueId, map.getOrDefault(uniqueId, 0) + amount);
       }
 
-      ArrayList values = new ArrayList(map.entrySet());
-      values.sort(Entry.comparingByValue().reversed());
-      ArrayList values2 = new ArrayList();
+      ArrayList sortedPlayers = new ArrayList(map.entrySet());
+      sortedPlayers.sort(Entry.comparingByValue().reversed());
+      ArrayList topPlayers = new ArrayList();
 
       for (int index = 0; index < 10; index++) {
          try {
-            Entry entry = (Entry)values.get(index);
-            values2.add(new TransactionLog.TopPlayer((UUID)entry.getKey(), (Integer)entry.getValue()));
+            Entry entry = (Entry)sortedPlayers.get(index);
+            topPlayers.add(new TransactionLog.TopPlayer((UUID)entry.getKey(), (Integer)entry.getValue()));
          } catch (IndexOutOfBoundsException exception) {
             break;
          }
       }
 
-      return values2;
+      return topPlayers;
    }
 
    public ArrayList<TransactionLog.TopItem> getTopThreeItems(TransactionLog.TimeFrame timeFrame, Transaction.Mode mode) {
       return this.getTopThreeItems(timeFrame, mode, false);
    }
 
-   private ArrayList<TransactionLog.TopItem> getTopThreeItems(TransactionLog.TimeFrame timeFrame, Transaction.Mode mode, boolean flag) {
+   private ArrayList<TransactionLog.TopItem> getTopThreeItems(TransactionLog.TimeFrame timeFrame, Transaction.Mode mode, boolean formatDisplayName) {
       HashMap<String, Integer> map = new HashMap<>();
 
       for (TransactionLog.SimpleTransaction simpleTransaction : this.getTransactions(timeFrame, mode)) {
@@ -321,23 +333,24 @@ public class TransactionLog {
          map.put(itemId, map.getOrDefault(itemId, 0) + amount);
       }
 
-      ArrayList values = new ArrayList(map.entrySet());
-      values.sort(Entry.comparingByValue().reversed());
-      ArrayList values2 = new ArrayList();
+      ArrayList sortedItems = new ArrayList(map.entrySet());
+      sortedItems.sort(Entry.comparingByValue().reversed());
+      ArrayList topItems = new ArrayList();
 
       for (int index = 0; index < 10; index++) {
          try {
-            Entry entry = (Entry)values.get(index);
-            values2.add(new TransactionLog.TopItem((String)entry.getKey(), (Integer)entry.getValue(), flag));
+            Entry entry = (Entry)sortedItems.get(index);
+            topItems.add(new TransactionLog.TopItem((String)entry.getKey(), (Integer)entry.getValue(), formatDisplayName));
          } catch (IndexOutOfBoundsException exception) {
             break;
          }
       }
 
-      return values2;
+      return topItems;
    }
 
-   public int getItemTransactions(Transaction.Mode mode, TransactionLog.TimeFrame timeFrame, String itemId, String text, UUID uniqueId) {
+   /** Sums sold/bought amounts for an item (optionally one sub-path) and an optional player. */
+   public int getItemTransactions(Transaction.Mode mode, TransactionLog.TimeFrame timeFrame, String itemId, String subItemPath, UUID uniqueId) {
       long[] timeFrameRange = this.getTimeFrameRange(timeFrame);
       List<TransactionLog.SimpleTransaction> snapshot;
       synchronized (this.transactionLock) {
@@ -348,39 +361,40 @@ public class TransactionLog {
          snapshot = new ArrayList<>(this.TRANSACTION_CACHE);
       }
 
-      int value = 0;
+      int totalSold = 0;
 
       for (TransactionLog.SimpleTransaction simpleTransaction : snapshot) {
          if (simpleTransaction.action == mode
             && simpleTransaction.date >= timeFrameRange[0]
             && simpleTransaction.date <= timeFrameRange[1]
             && (uniqueId == null || simpleTransaction.uuid.equals(uniqueId))
-            && (itemId == null || (text == null ? simpleTransaction.itemPath.startsWith(itemId + ".") : simpleTransaction.itemPath.equals(itemId + "." + text)))) {
-            value += simpleTransaction.amount;
+            && (itemId == null || (subItemPath == null ? simpleTransaction.itemPath.startsWith(itemId + ".") : simpleTransaction.itemPath.equals(itemId + "." + subItemPath)))) {
+            totalSold += simpleTransaction.amount;
          }
       }
 
-      return value;
+      return totalSold;
    }
 
+   /** Loads every stored transaction, newest first. */
    public ArrayList<TransactionLog.AdvancedTransaction> retrieveAllTransactions() {
-      ArrayList values = new ArrayList();
+      ArrayList transactions = new ArrayList();
 
       for (TransactionLog.SimpleMonth simpleMonth : this.db.getAllLoaded()) {
          try {
-            values.addAll(this.db.getAllAdvanced(simpleMonth));
+            transactions.addAll(this.db.getAllAdvanced(simpleMonth));
          } catch (Exception exception) {
             SendMessage.warnMessage("Failed to retrieve logged transactions from " + simpleMonth.month + "/" + simpleMonth.year);
             exception.printStackTrace();
          }
       }
 
-      Collections.sort(values, new Comparator<TransactionLog.AdvancedTransaction>() {
-         public int compare(TransactionLog.AdvancedTransaction advancedTransaction, TransactionLog.AdvancedTransaction advancedTransaction2) {
-            return Long.compare(advancedTransaction2.date, advancedTransaction.date);
+      Collections.sort(transactions, new Comparator<TransactionLog.AdvancedTransaction>() {
+         public int compare(TransactionLog.AdvancedTransaction advancedTransaction, TransactionLog.AdvancedTransaction otherTransaction) {
+            return Long.compare(otherTransaction.date, advancedTransaction.date);
          }
       });
-      return values;
+      return transactions;
    }
 
    private String stackTraceToString(Exception exception) {
@@ -390,19 +404,19 @@ public class TransactionLog {
       return stringWriter.toString();
    }
 
-   private String formatHTMLColors(String text) {
+   private String formatHTMLColors(String legacyText) {
       StringBuilder builder = new StringBuilder();
       TransactionLog.Line line = new TransactionLog.Line();
       TransactionLog.Color color = new TransactionLog.Color();
       TransactionLog.Format format = new TransactionLog.Format();
-      boolean flag = false;
+      boolean hasFormatting = false;
 
       try {
-         for (int index = 0; index < text.length(); index++) {
-            char character = text.charAt(index);
+         for (int index = 0; index < legacyText.length(); index++) {
+            char character = legacyText.charAt(index);
             if (character == 167) {
-               char character2 = text.charAt(index + 1);
-               if (character2 == 'x' && text.charAt(index + 8) == 167) {
+               char colorChar = legacyText.charAt(index + 1);
+               if (colorChar == 'x' && legacyText.charAt(index + 8) == 167) {
                   if (!color.c.isEmpty()) {
                      if (!format.start.isEmpty()) {
                         builder.append(format.complete(line.get()));
@@ -413,11 +427,11 @@ public class TransactionLog {
                      builder.append(color.get());
                   }
 
-                  builder.append("<a style=\"color:" + this.getRGB(text, index) + "\">");
+                  builder.append("<a style=\"color:" + this.getRGB(legacyText, index) + "\">");
                   color.c = "</a>";
                   index += 13;
                } else {
-                  ChatColor chatColor = ChatColor.getByChar(character2);
+                  ChatColor chatColor = ChatColor.getByChar(colorChar);
                   if (chatColor != null) {
                      if (chatColor.isColor()) {
                         if (!color.c.isEmpty()) {
@@ -434,16 +448,16 @@ public class TransactionLog {
                         color.c = "</a>";
                         index++;
                      } else if (chatColor.isFormat()) {
-                        String text2 = this.getFormat(chatColor);
-                        if (text2 != null) {
+                        String formatTag = this.getFormat(chatColor);
+                        if (formatTag != null) {
                            if (!format.start.isEmpty()) {
                               builder.append(format.complete(line.get()));
                            } else {
                               builder.append(line.get());
                            }
 
-                           format.start = format.start + "<" + text2 + ">";
-                           format.ending = "</" + text2 + ">" + format.ending;
+                           format.start = format.start + "<" + formatTag + ">";
+                           format.ending = "</" + formatTag + ">" + format.ending;
                            index++;
                         } else {
                            line.text = line.text + character;
@@ -509,8 +523,8 @@ public class TransactionLog {
       }
    }
 
-   private String getRGB(String text, int value) {
-      return text.substring(value, value + 14).replace("§", "").replace("x", "#");
+   private String getRGB(String coloredText, int startIndex) {
+      return coloredText.substring(startIndex, startIndex + 14).replace("§", "").replace("x", "#");
    }
 
    private ArrayList<TransactionLog.Price> deserializePrices(String price) {
@@ -541,6 +555,7 @@ public class TransactionLog {
       }
    }
 
+   /** Full transaction record including the item/price JSON payload. */
    public final class AdvancedTransaction {
       public final long date;
       public final TransactionLog.Player player;
@@ -551,18 +566,19 @@ public class TransactionLog {
       public final String type;
 
       public AdvancedTransaction(
-         long price, String text, Object value, ArrayList<TransactionLog.Price> prices, int value2, String text2, String text3
+         long timestamp, String playerUuid, Object items, ArrayList<TransactionLog.Price> prices, int amount, String actionName, String baseType
       ) {
-         this.date = price;
-         this.player = TransactionLog.this.new Player(UUID.fromString(text));
-         this.items = value;
+         this.date = timestamp;
+         this.player = TransactionLog.this.new Player(UUID.fromString(playerUuid));
+         this.items = items;
          this.prices = prices;
-         this.amount = value2;
-         this.action = Transaction.Mode.valueOf(text2);
-         this.type = text3;
+         this.amount = amount;
+         this.action = Transaction.Mode.valueOf(actionName);
+         this.type = baseType;
       }
    }
 
+   /** Small stateful accumulator used while converting legacy color codes to HTML tags. */
    private final class Color {
       String c = "";
 
@@ -575,11 +591,12 @@ public class TransactionLog {
          return c;
       }
 
-      public void addColor(String text) {
-         this.c = text + this.c;
+      public void addColor(String prefix) {
+         this.c = prefix + this.c;
       }
    }
 
+   /** SQL-batch-backed storage for the current month's transactions (legacy monthly table layout). */
    private class Database {
       private final TransactionLog.SimpleMonth month = new TransactionLog.SimpleMonth(
          Calendar.getInstance().get(2) + 1, Calendar.getInstance().get(1)
@@ -603,60 +620,60 @@ public class TransactionLog {
          return true;
       }
 
-      private void cacheSingle(String playerId, String itemPath, String pricesJson, int value, Transaction.Type type, Transaction.Mode mode) {
+      private void cacheSingle(String playerId, String itemPath, String pricesJson, int amount, Transaction.Type type, Transaction.Mode mode) {
          JsonObject data = new JsonObject();
          data.addProperty("item", itemPath);
          data.addProperty("prices", pricesJson);
-         this.save(playerId, data.toString(), value, type, mode);
+         this.save(playerId, data.toString(), amount, type, mode);
       }
 
-      private void cacheMultiple(String playerId, String itemsJson, String pricesJson, int value, Transaction.Type type, Transaction.Mode mode) {
+      private void cacheMultiple(String playerId, String itemsJson, String pricesJson, int amount, Transaction.Type type, Transaction.Mode mode) {
          JsonObject data = new JsonObject();
          data.addProperty("items", itemsJson);
          data.addProperty("prices", pricesJson);
-         this.save(playerId, data.toString(), value, type, mode);
+         this.save(playerId, data.toString(), amount, type, mode);
       }
 
-      private void save(String playerId, String dataJson, int value, Transaction.Type type, Transaction.Mode mode) {
+      private void save(String playerId, String dataJson, int amount, Transaction.Type type, Transaction.Mode mode) {
          this.sqlBatch.addQuery(
             new TransactionQuery(
-               System.currentTimeMillis(), playerId, dataJson, value, mode.name(), type.enumName(), type.enumName()
+               System.currentTimeMillis(), playerId, dataJson, amount, mode.name(), type.enumName(), type.enumName()
             )
          );
       }
 
       private ArrayList<TransactionLog.SimpleTransaction> getAllSimple() throws SQLException {
          this.sqlBatch.drain();
-         ArrayList<TransactionLog.SimpleTransaction> values = new ArrayList<>();
+         ArrayList<TransactionLog.SimpleTransaction> simpleTransactions = new ArrayList<>();
 
          for (com.onyxshop.objects.TransactionEntry entry : TransactionLog.this.plugin.getProviderManager().getDatabase().loadTransactions(0L, Long.MAX_VALUE)) {
             JsonObject data = new JsonParser().parse(entry.dataJson).getAsJsonObject();
             if (data.has("item")) {
-               values.add(
+               simpleTransactions.add(
                   TransactionLog.this.new SimpleTransaction(
                      entry.date, entry.playerUUID, data.get("item").getAsString(), entry.amount, entry.action
                   )
                );
             } else if (data.has("items")) {
                for (TransactionLog.Item item : (TransactionLog.Item[])GSON.fromJson(data.get("items").getAsString(), TransactionLog.Item[].class)) {
-                  values.add(TransactionLog.this.new SimpleTransaction(entry.date, entry.playerUUID, item.itemPath, item.amount, entry.action));
+                  simpleTransactions.add(TransactionLog.this.new SimpleTransaction(entry.date, entry.playerUUID, item.itemPath, item.amount, entry.action));
                }
             }
          }
 
-         return values;
+         return simpleTransactions;
       }
 
       private ArrayList<TransactionLog.AdvancedTransaction> getAllAdvanced(TransactionLog.SimpleMonth simpleMonth) throws SQLException {
          this.sqlBatch.drain();
-         ArrayList<TransactionLog.AdvancedTransaction> values = new ArrayList<>();
+         ArrayList<TransactionLog.AdvancedTransaction> advancedTransactions = new ArrayList<>();
 
          for (com.onyxshop.objects.TransactionEntry entry : TransactionLog.this.plugin.getProviderManager().getDatabase().loadTransactions(0L, Long.MAX_VALUE)) {
             JsonObject data = new JsonParser().parse(entry.dataJson).getAsJsonObject();
             Object items = data.has("items")
                ? TransactionLog.this.deserializeItems(data.get("items").getAsString())
                : TransactionLog.this.new SingleItem(data.get("item").getAsString(), true);
-            values.add(
+            advancedTransactions.add(
                TransactionLog.this.new AdvancedTransaction(
                   entry.date,
                   entry.playerUUID,
@@ -669,7 +686,7 @@ public class TransactionLog {
             );
          }
 
-         return values;
+         return advancedTransactions;
       }
 
       private void saveUnsaved() {
@@ -677,6 +694,7 @@ public class TransactionLog {
       }
    }
 
+   /** Accumulates open legacy formatting tags while {@link #formatHTMLColors(String)} walks text. */
    private final class Format {
       String start = "";
       String ending = "";
@@ -684,14 +702,15 @@ public class TransactionLog {
       public Format() {
       }
 
-      public String complete(String text) {
-         String text2 = this.start + text + this.ending;
+      public String complete(String content) {
+         String result = this.start + content + this.ending;
          this.start = "";
          this.ending = "";
-         return text2;
+         return result;
       }
    }
 
+   /** Aggregated transaction counts and cash-flow totals for the exporter. */
    public final class GeneralStats {
       int transactions;
       List<TransactionLog.SimplePrice> cashIn;
@@ -704,6 +723,7 @@ public class TransactionLog {
       }
    }
 
+   /** Serialized item/amount pair used in multi-item transaction payloads. */
    private class Item {
       private int amount;
       private String itemPath;
@@ -714,6 +734,7 @@ public class TransactionLog {
       }
    }
 
+   /** Mutable text buffer for the current line while converting legacy colors to HTML. */
    private final class Line {
       String text = "";
 
@@ -721,20 +742,21 @@ public class TransactionLog {
       }
 
       public String get() {
-         String text = this.text;
+         String content = this.text;
          this.text = "";
-         return text;
+         return content;
       }
    }
 
+   /** Display representation of one item inside a multi-item transaction. */
    public final class MultipleItem {
       int amount;
       String name;
       String item;
       Material mat;
 
-      public MultipleItem(int value, String itemId) {
-         this.amount = value;
+      public MultipleItem(int amount, String itemId) {
+         this.amount = amount;
 
          try {
             ShopItem shopItem = TransactionLog.this.plugin.getShopItem(itemId);
@@ -749,6 +771,7 @@ public class TransactionLog {
       }
    }
 
+   /** Player identity with a resolved display name for reports. */
    public final class Player {
       public String name;
       UUID uuid;
@@ -764,6 +787,7 @@ public class TransactionLog {
       }
    }
 
+   /** One currency amount plus its formatted display string. */
    public final class Price {
       String formatted;
       String ecoType;
@@ -791,19 +815,20 @@ public class TransactionLog {
       }
    }
 
+   /** A year/month bucket, comparable in chronological order. */
    public class SimpleMonth implements Comparable<TransactionLog.SimpleMonth> {
       private final int month;
       private final int year;
 
-      public SimpleMonth(String text) {
-         String text2 = text.split("_ITEM_TRANSACTIONS_")[1];
-         this.month = Integer.parseInt(text2.split("_")[0]);
-         this.year = Integer.parseInt(text2.split("_")[1]);
+      public SimpleMonth(String fileName) {
+         String monthAndYear = fileName.split("_ITEM_TRANSACTIONS_")[1];
+         this.month = Integer.parseInt(monthAndYear.split("_")[0]);
+         this.year = Integer.parseInt(monthAndYear.split("_")[1]);
       }
 
-      public SimpleMonth(int value, int value2) {
-         this.month = value;
-         this.year = value2;
+      public SimpleMonth(int month, int year) {
+         this.month = month;
+         this.year = year;
       }
 
       public boolean isLaterThen(TransactionLog.SimpleMonth simpleMonth) {
@@ -824,11 +849,11 @@ public class TransactionLog {
       }
 
       @Override
-      public boolean equals(Object value) {
-         if (this == value) {
+      public boolean equals(Object other) {
+         if (this == other) {
             return true;
-         } else if (value != null && this.getClass() == value.getClass()) {
-            TransactionLog.SimpleMonth simpleMonth = (TransactionLog.SimpleMonth)value;
+         } else if (other != null && this.getClass() == other.getClass()) {
+            TransactionLog.SimpleMonth simpleMonth = (TransactionLog.SimpleMonth)other;
             return this.month == simpleMonth.month && this.year == simpleMonth.year;
          } else {
             return false;
@@ -841,6 +866,7 @@ public class TransactionLog {
       }
    }
 
+   /** Preformatted currency string used in cash-flow summaries. */
    private final class SimplePrice {
       String formatted;
 
@@ -849,6 +875,7 @@ public class TransactionLog {
       }
    }
 
+   /** Minimal transaction row used for in-memory aggregates and top lists. */
    public final class SimpleTransaction {
       public final long date;
       public final UUID uuid;
@@ -856,24 +883,25 @@ public class TransactionLog {
       public final String itemPath;
       public final Transaction.Mode action;
 
-      public SimpleTransaction(long value, String text, String text2, int value2, String text3) {
-         this.date = value;
-         this.uuid = UUID.fromString(text);
-         this.itemPath = text2;
-         this.amount = value2;
-         this.action = Transaction.Mode.valueOf(text3);
+      public SimpleTransaction(long timestamp, String playerUuid, String itemPath, int amount, String actionName) {
+         this.date = timestamp;
+         this.uuid = UUID.fromString(playerUuid);
+         this.itemPath = itemPath;
+         this.amount = amount;
+         this.action = Transaction.Mode.valueOf(actionName);
       }
    }
 
+   /** Display representation of an item referenced by a transaction. */
    public final class SingleItem {
       public String name;
       String item;
       Material mat;
 
-      public SingleItem(String itemId, boolean flag) {
+      public SingleItem(String itemId, boolean formatDisplayName) {
          try {
             ShopItem shopItem = TransactionLog.this.plugin.getShopItem(itemId);
-            this.name = flag ? TransactionLog.this.formatHTMLColors(shopItem.getDisplayname()) : shopItem.getDisplayname();
+            this.name = formatDisplayName ? TransactionLog.this.formatHTMLColors(shopItem.getDisplayname()) : shopItem.getDisplayname();
             this.mat = shopItem.getItemToGive().getType();
          } catch (NullPointerException exception) {
             this.name = "Unknown item";
@@ -884,6 +912,7 @@ public class TransactionLog {
       }
    }
 
+   /** Export row grouping single-item and multi-item totals for one month. */
    public class Table {
       public TransactionLog.SimpleMonth date;
       public String single_items;
@@ -893,17 +922,18 @@ public class TransactionLog {
          this.date = simpleMonth;
       }
 
-      public TransactionLog.Table withSingle(String text) {
-         this.single_items = text;
+      public TransactionLog.Table withSingle(String singleItems) {
+         this.single_items = singleItems;
          return this;
       }
 
-      public TransactionLog.Table withMultiple(String text) {
-         this.multiple_items = text;
+      public TransactionLog.Table withMultiple(String multipleItems) {
+         this.multiple_items = multipleItems;
          return this;
       }
    }
 
+   /** Rolling window used when aggregating cached transactions. */
    public static enum TimeFrame {
       DAY,
       WEEK,
@@ -913,6 +943,7 @@ public class TransactionLog {
       }
    }
 
+   /** Prepared row waiting in the batch queue; captures the timestamp at construction. */
    private static final class PendingEntry {
       private final String table;
       private final String column;
@@ -924,36 +955,38 @@ public class TransactionLog {
       private final String action;
       private final String method;
 
-      private PendingEntry(String text, String text2, String text3, String text4, String text5, int value, String text6, String text7) {
-         this.table = text;
-         this.column = text2;
+      private PendingEntry(String tableName, String columnName, String playerUuid, String payloadJson, String pricesJson, int amount, String action, String method) {
+         this.table = tableName;
+         this.column = columnName;
          this.date = Instant.now().toEpochMilli();
-         this.uuid = text3;
-         this.payload = text4;
-         this.prices = text5;
-         this.amount = value;
-         this.action = text6;
-         this.method = text7;
+         this.uuid = playerUuid;
+         this.payload = payloadJson;
+         this.prices = pricesJson;
+         this.amount = amount;
+         this.action = action;
+         this.method = method;
       }
    }
 
+   /** Item plus accumulated amount for top-item listings. */
    public class TopItem {
       public final TransactionLog.SingleItem item;
       public final int amount;
 
-      public TopItem(String itemId, int value, boolean flag) {
-         this.item = TransactionLog.this.new SingleItem(itemId, flag);
-         this.amount = value;
+      public TopItem(String itemId, int amount, boolean formatDisplayName) {
+         this.item = TransactionLog.this.new SingleItem(itemId, formatDisplayName);
+         this.amount = amount;
       }
    }
 
+   /** Player plus accumulated amount for top-player listings. */
    public class TopPlayer {
       public final TransactionLog.Player player;
       public final int amount;
 
-      public TopPlayer(UUID playerId, int value) {
+      public TopPlayer(UUID playerId, int amount) {
          this.player = TransactionLog.this.new Player(playerId);
-         this.amount = value;
+         this.amount = amount;
       }
    }
 }

@@ -15,6 +15,12 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Spawner provider bridging the SpawnerLegacy API (v4).
+ *
+ * Builds spawner items through {@code IGeneratorSnapshot.builder} while preserving
+ * the shop's display name/lore. All item access happens on the server thread.
+ */
 public class SpawnerLegacyHookV4 implements SpawnerProvider {
    public SpawnerLegacyHookV4() {
    }
@@ -27,32 +33,32 @@ public class SpawnerLegacyHookV4 implements SpawnerProvider {
    @Override
    public ItemStack setSpawnedType(@Nullable ShopItem shopItem, ItemStack itemStack, EntityType entityType) throws ItemLoadException {
       SpawnerType spawnerType = SpawnerType.of(entityType);
-      String type = null;
-      List values = null;
+      String displayName = null;
+      List lore = null;
       if (itemStack.hasItemMeta()) {
          ItemMeta itemMeta = itemStack.getItemMeta();
          if (itemMeta.hasDisplayName()) {
-            type = itemMeta.getDisplayName();
+            displayName = itemMeta.getDisplayName();
          }
 
          if (itemMeta.hasLore()) {
-            values = itemMeta.getLore();
+            lore = itemMeta.getLore();
          }
       }
 
       itemStack = IGeneratorSnapshot.builder(spawnerType).build().toItem();
       if (itemStack.hasItemMeta()) {
          ItemMeta itemMeta = itemStack.getItemMeta();
-         if (type != null) {
-            itemMeta.setDisplayName(type);
+         if (displayName != null) {
+            itemMeta.setDisplayName(displayName);
          }
 
          if (!itemMeta.hasDisplayName()) {
             OnyxShop.getInstance().getMetaUtils().setDisplayName(itemMeta, SpawnerManager.getDefaultName(entityType));
          }
 
-         if (values != null) {
-            itemMeta.setLore(values);
+         if (lore != null) {
+            itemMeta.setLore(lore);
          }
 
          itemStack.setItemMeta(itemMeta);
@@ -62,10 +68,10 @@ public class SpawnerLegacyHookV4 implements SpawnerProvider {
    }
 
    @Override
-   public boolean isShopSpawner(ItemStack itemStack, ItemStack itemStack2, List<String> shopIds) {
-      List tags = NBTMaps.getTags(false, "display::Lore", "display::Name", "HideFlags");
-      tags.addAll(shopIds);
-      return OnyxShop.getInstance().isSimilar(itemStack, itemStack2, tags);
+   public boolean isShopSpawner(ItemStack candidateItem, ItemStack shopSpawnerItem, List<String> ignoredTags) {
+      List tagsToIgnore = NBTMaps.getTags(false, "display::Lore", "display::Name", "HideFlags");
+      tagsToIgnore.addAll(ignoredTags);
+      return OnyxShop.getInstance().isSimilar(candidateItem, shopSpawnerItem, tagsToIgnore);
    }
 
    @Override

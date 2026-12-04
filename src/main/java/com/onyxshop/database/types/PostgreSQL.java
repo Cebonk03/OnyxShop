@@ -318,8 +318,8 @@ public class PostgreSQL implements Database {
 
          try {
             for (String playerId : values) {
-               statement.executeUpdate("DELETE FROM playerstock WHERE uuid = '" + playerId + "';");
-               statement.executeUpdate("DELETE FROM playerSellLimits WHERE uuid = '" + playerId + "';");
+               statement.executeUpdate("DELETE FROM playerstock WHERE uuid = " + quote(playerId) + ";");
+               statement.executeUpdate("DELETE FROM playerSellLimits WHERE uuid = " + quote(playerId) + ";");
                SendMessage.logDebugMessage("Deleted expired player data for " + playerId);
             }
          } catch (Throwable exception) {
@@ -481,7 +481,7 @@ public class PostgreSQL implements Database {
                      );
 
                      for (String text : entry.getValue()) {
-                        statement.executeUpdate("DELETE FROM " + text + " WHERE item = '" + (String)entry.getKey() + "';");
+                        statement.executeUpdate("DELETE FROM " + text + " WHERE item = " + quote((String)entry.getKey()) + ";");
                      }
                   }
                }
@@ -891,7 +891,7 @@ public class PostgreSQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               ResultSet resultSet = statement.executeQuery("SELECT stock FROM " + this.dynamicStock + " WHERE item = '" + itemId + "';");
+               ResultSet resultSet = statement.executeQuery("SELECT stock FROM " + this.dynamicStock + " WHERE item = " + quote(itemId) + ";");
                resultSet.next();
                value = resultSet.getInt("stock");
             } catch (Throwable exception) {
@@ -1073,7 +1073,7 @@ public class PostgreSQL implements Database {
 
             try {
                statement.executeUpdate(
-                  "INSERT INTO " + this.maxStocks + " VALUES('" + itemId + "'," + value + ") ON CONFLICT(item) DO UPDATE SET maxStock = EXCLUDED.maxStock;"
+                  "INSERT INTO " + this.maxStocks + " VALUES(" + quote(itemId) + "," + value + ") ON CONFLICT(item) DO UPDATE SET maxStock = EXCLUDED.maxStock;"
                );
             } catch (Throwable exception) {
                if (statement != null) {
@@ -1171,7 +1171,7 @@ public class PostgreSQL implements Database {
 
             try {
                statement.executeUpdate(
-                  "INSERT INTO " + this.dynamicStock + " VALUES('" + itemId + "'," + value + ") ON CONFLICT(item) DO UPDATE SET stock = EXCLUDED.stock;"
+                  "INSERT INTO " + this.dynamicStock + " VALUES(" + quote(itemId) + "," + value + ") ON CONFLICT(item) DO UPDATE SET stock = EXCLUDED.stock;"
                );
             } catch (Throwable exception) {
                if (statement != null) {
@@ -1282,7 +1282,7 @@ public class PostgreSQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               ResultSet resultSet = statement.executeQuery("SELECT * FROM " + this.originalStock + " WHERE item = '" + itemId + "';");
+               ResultSet resultSet = statement.executeQuery("SELECT * FROM " + this.originalStock + " WHERE item = " + quote(itemId) + ";");
                value = resultSet.getInt("amount");
             } catch (Throwable exception) {
                if (statement != null) {
@@ -1331,7 +1331,7 @@ public class PostgreSQL implements Database {
 
             try {
                statement.executeUpdate(
-                  "INSERT INTO " + this.originalStock + " VALUES('" + itemId + "'," + value + ") ON CONFLICT(item) DO UPDATE SET amount = EXCLUDED.amount;"
+                  "INSERT INTO " + this.originalStock + " VALUES(" + quote(itemId) + "," + value + ") ON CONFLICT(item) DO UPDATE SET amount = EXCLUDED.amount;"
                );
             } catch (Throwable exception) {
                if (statement != null) {
@@ -1532,7 +1532,7 @@ public class PostgreSQL implements Database {
          Statement statement = connection.createStatement();
 
          try {
-            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.itemstock + " WHERE item = '" + itemId + "';");
+            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.itemstock + " WHERE item = " + quote(itemId) + ";");
             if (resultSet.next()) {
                stock = resultSet.getInt("amount");
             }
@@ -1582,7 +1582,7 @@ public class PostgreSQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               ResultSet resultSet = statement.executeQuery("SELECT item,amount FROM " + this.itemstock + " WHERE item IN ('" + String.join("','", itemIds) + "');");
+               ResultSet resultSet = statement.executeQuery("SELECT item,amount FROM " + this.itemstock + " WHERE item IN ('" + quoteList(itemIds) + "');");
 
                try {
                   while (resultSet.next()) {
@@ -1830,7 +1830,7 @@ public class PostgreSQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               statement.executeUpdate("UPDATE " + this.playerstock + " SET amount = " + stock + " WHERE item = '" + itemId + "';");
+               statement.executeUpdate("UPDATE " + this.playerstock + " SET amount = " + stock + " WHERE item = " + quote(itemId) + ";");
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
@@ -1989,7 +1989,7 @@ public class PostgreSQL implements Database {
          Statement statement = connection.createStatement();
 
          try {
-            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.playerstock + " WHERE item = '" + itemId + "' AND uuid = '" + playerId + "';");
+            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.playerstock + " WHERE item = " + quote(itemId) + " AND uuid = " + quote(playerId) + ";");
             if (resultSet.next()) {
                amount = resultSet.getInt("amount");
             }
@@ -2143,7 +2143,7 @@ public class PostgreSQL implements Database {
          Statement statement = connection.createStatement();
 
          try {
-            ResultSet resultSet = statement.executeQuery("SELECT uuid,amount FROM " + this.playerstock + " WHERE item = '" + itemId + "';");
+            ResultSet resultSet = statement.executeQuery("SELECT uuid,amount FROM " + this.playerstock + " WHERE item = " + quote(itemId) + ";");
 
             try {
                while (resultSet.next()) {
@@ -2212,7 +2212,7 @@ public class PostgreSQL implements Database {
 
             try {
                ResultSet resultSet = statement.executeQuery(
-                  "SELECT item,amount FROM " + this.playerstock + " WHERE item IN ('" + String.join("','", itemIds) + "') AND uuid = '" + uniqueId + "';"
+                  "SELECT item,amount FROM " + this.playerstock + " WHERE item IN ('" + quoteList(itemIds) + "') AND uuid = " + quote(uniqueId) + ";"
                );
 
                try {
@@ -2396,7 +2396,7 @@ public class PostgreSQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               ResultSet resultSet = statement.executeQuery("SELECT * FROM " + this.originalLimits + " WHERE item = '" + text + "';");
+               ResultSet resultSet = statement.executeQuery("SELECT * FROM " + this.originalLimits + " WHERE item = " + quote(text) + ";");
                limit = resultSet.getInt("amount");
             } catch (Throwable exception) {
                if (statement != null) {
@@ -2445,7 +2445,7 @@ public class PostgreSQL implements Database {
 
             try {
                statement.executeUpdate(
-                  "INSERT INTO " + this.originalLimits + " VALUES('" + text + "'," + limit + ") ON CONFLICT(item) DO UPDATE SET amount = EXCLUDED.amount;"
+                  "INSERT INTO " + this.originalLimits + " VALUES(" + quote(text) + "," + limit + ") ON CONFLICT(item) DO UPDATE SET amount = EXCLUDED.amount;"
                );
             } catch (Throwable exception) {
                if (statement != null) {
@@ -2646,7 +2646,7 @@ public class PostgreSQL implements Database {
          Statement statement = connection.createStatement();
 
          try {
-            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.sellLimits + " WHERE item = '" + text + "';");
+            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.sellLimits + " WHERE item = " + quote(text) + ";");
             if (resultSet.next()) {
                limit = resultSet.getInt("amount");
             }
@@ -2944,7 +2944,7 @@ public class PostgreSQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               statement.executeUpdate("UPDATE " + this.playerSellLimits + " SET amount = " + limit + " WHERE item = '" + itemId + "';");
+               statement.executeUpdate("UPDATE " + this.playerSellLimits + " SET amount = " + limit + " WHERE item = " + quote(itemId) + ";");
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
@@ -3103,7 +3103,7 @@ public class PostgreSQL implements Database {
          Statement statement = connection.createStatement();
 
          try {
-            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.playerSellLimits + " WHERE item = '" + text + "' AND uuid = '" + playerId + "';");
+            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.playerSellLimits + " WHERE item = " + quote(text) + " AND uuid = " + quote(playerId) + ";");
             if (resultSet.next()) {
                limit = resultSet.getInt("amount");
             }
@@ -3257,7 +3257,7 @@ public class PostgreSQL implements Database {
          Statement statement = connection.createStatement();
 
          try {
-            ResultSet resultSet = statement.executeQuery("SELECT uuid,amount FROM " + this.playerSellLimits + " WHERE item = '" + itemId + "';");
+            ResultSet resultSet = statement.executeQuery("SELECT uuid,amount FROM " + this.playerSellLimits + " WHERE item = " + quote(itemId) + ";");
 
             try {
                while (resultSet.next()) {
@@ -3326,7 +3326,7 @@ public class PostgreSQL implements Database {
 
             try {
                ResultSet resultSet = statement.executeQuery(
-                  "SELECT item,amount FROM " + this.playerSellLimits + " WHERE item IN ('" + String.join("','", itemIds) + "') AND uuid = '" + uniqueId + "';"
+                  "SELECT item,amount FROM " + this.playerSellLimits + " WHERE item IN ('" + quoteList(itemIds) + "') AND uuid = " + quote(uniqueId) + ";"
                );
 
                try {

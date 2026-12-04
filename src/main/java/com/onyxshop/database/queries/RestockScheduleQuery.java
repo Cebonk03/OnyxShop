@@ -17,12 +17,12 @@ public class RestockScheduleQuery implements Query {
 
    @Override
    public String format(String text) {
-      return SQLQueries.SAVE_RESTOCK_SCHEDULE.init(text, this.item.getItemPath(), this.item.mode, this.next);
+      return SQLQueries.SAVE_RESTOCK_SCHEDULE.init(text, SQLQueries.escape(this.item.getItemPath()), this.item.mode, this.next);
    }
 
    @Override
    public String formatPostgres(String text) {
-      return SQLQueries.SAVE_RESTOCK_SCHEDULE_PG.init(text, this.item.getItemPath(), this.item.mode, this.next);
+      return SQLQueries.SAVE_RESTOCK_SCHEDULE_PG.init(text, SQLQueries.escape(this.item.getItemPath()), this.item.mode, this.next);
    }
 
    @Override

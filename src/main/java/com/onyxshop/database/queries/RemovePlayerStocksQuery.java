@@ -14,7 +14,7 @@ public class RemovePlayerStocksQuery implements Query {
 
    @Override
    public String format(String text) {
-      return SQLQueries.REMOVE_STOCK.init(text, this.section);
+      return SQLQueries.REMOVE_STOCK.init(text, SQLQueries.escape(this.section));
    }
 
    @Override

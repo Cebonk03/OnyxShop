@@ -18,12 +18,12 @@ public class PlayerStockQuery implements Query {
 
    @Override
    public String format(String text) {
-      return SQLQueries.SAVE_PLAYER_STOCK.init(text, this.itemPath, this.playerUUID, this.amount);
+      return SQLQueries.SAVE_PLAYER_STOCK.init(text, SQLQueries.escape(this.itemPath), SQLQueries.escape(this.playerUUID), this.amount);
    }
 
    @Override
    public String formatPostgres(String text) {
-      return SQLQueries.SAVE_PLAYER_STOCK_PG.init(text, this.itemPath, this.playerUUID, this.amount);
+      return SQLQueries.SAVE_PLAYER_STOCK_PG.init(text, SQLQueries.escape(this.itemPath), SQLQueries.escape(this.playerUUID), this.amount);
    }
 
    @Override

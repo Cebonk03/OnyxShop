@@ -16,12 +16,12 @@ public class ItemStockQuery implements Query {
 
    @Override
    public String format(String text) {
-      return SQLQueries.SAVE_ITEM_STOCK.init(text, this.itemPath, this.amount);
+      return SQLQueries.SAVE_ITEM_STOCK.init(text, SQLQueries.escape(this.itemPath), this.amount);
    }
 
    @Override
    public String formatPostgres(String text) {
-      return SQLQueries.SAVE_ITEM_STOCK_PG.init(text, this.itemPath, this.amount);
+      return SQLQueries.SAVE_ITEM_STOCK_PG.init(text, SQLQueries.escape(this.itemPath), this.amount);
    }
 
    @Override

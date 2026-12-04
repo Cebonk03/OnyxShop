@@ -317,8 +317,8 @@ public class MySQL implements Database {
 
          try {
             for (String playerId : values) {
-               statement.executeUpdate("DELETE FROM playerstock WHERE uuid = '" + playerId + "';");
-               statement.executeUpdate("DELETE FROM playerSellLimits WHERE uuid = '" + playerId + "';");
+               statement.executeUpdate("DELETE FROM playerstock WHERE uuid = " + quote(playerId) + ";");
+               statement.executeUpdate("DELETE FROM playerSellLimits WHERE uuid = " + quote(playerId) + ";");
                SendMessage.logDebugMessage("Deleted expired player data for " + playerId);
             }
          } catch (Throwable exception) {
@@ -480,7 +480,7 @@ public class MySQL implements Database {
                      );
 
                      for (String text : (Set<String>)entry.getValue()) {
-                        statement.executeUpdate("DELETE FROM " + text + " WHERE item = '" + (String)entry.getKey() + "';");
+                        statement.executeUpdate("DELETE FROM " + text + " WHERE item = " + quote((String)entry.getKey()) + ";");
                      }
                   }
                }
@@ -888,7 +888,7 @@ public class MySQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               ResultSet resultSet = statement.executeQuery("SELECT stock FROM " + this.dynamicStock + " WHERE item = '" + itemId + "';");
+               ResultSet resultSet = statement.executeQuery("SELECT stock FROM " + this.dynamicStock + " WHERE item = " + quote(itemId) + ";");
                resultSet.next();
                value = resultSet.getInt("stock");
             } catch (Throwable exception) {
@@ -1069,7 +1069,7 @@ public class MySQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               statement.executeUpdate("REPLACE INTO " + this.maxStocks + " VALUES('" + itemId + "'," + value + ");");
+               statement.executeUpdate("REPLACE INTO " + this.maxStocks + " VALUES(" + quote(itemId) + "," + value + ");");
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
@@ -1163,7 +1163,7 @@ public class MySQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               statement.executeUpdate("REPLACE INTO " + this.dynamicStock + " VALUES('" + itemId + "'," + value + ");");
+               statement.executeUpdate("REPLACE INTO " + this.dynamicStock + " VALUES(" + quote(itemId) + "," + value + ");");
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
@@ -1273,7 +1273,7 @@ public class MySQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               ResultSet resultSet = statement.executeQuery("SELECT * FROM " + this.originalStock + " WHERE item = '" + itemId + "';");
+               ResultSet resultSet = statement.executeQuery("SELECT * FROM " + this.originalStock + " WHERE item = " + quote(itemId) + ";");
                value = resultSet.getInt("amount");
             } catch (Throwable exception) {
                if (statement != null) {
@@ -1321,7 +1321,7 @@ public class MySQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               statement.executeUpdate("REPLACE INTO " + this.originalStock + " VALUES('" + itemId + "'," + value + ");");
+               statement.executeUpdate("REPLACE INTO " + this.originalStock + " VALUES(" + quote(itemId) + "," + value + ");");
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
@@ -1366,7 +1366,7 @@ public class MySQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               statement.executeUpdate("REPLACE INTO " + this.itemstock + "(item, amount) VALUES('" + itemId + "', '" + stock + "');");
+               statement.executeUpdate("REPLACE INTO " + this.itemstock + "(item, amount) VALUES(" + quote(itemId) + ", '" + stock + "');");
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
@@ -1411,7 +1411,7 @@ public class MySQL implements Database {
 
          try {
             for (String itemId : stocks.keySet()) {
-               statement.executeUpdate("REPLACE INTO " + this.itemstock + "(item, amount) VALUES('" + itemId + "', " + stocks.get(itemId) + ");");
+               statement.executeUpdate("REPLACE INTO " + this.itemstock + "(item, amount) VALUES(" + quote(itemId) + ", " + stocks.get(itemId) + ");");
             }
          } catch (Throwable exception) {
             if (statement != null) {
@@ -1454,7 +1454,7 @@ public class MySQL implements Database {
 
          try {
             for (String itemId : restockTimes.keySet()) {
-               statement.executeUpdate("REPLACE INTO " + this.itemstock + " VALUES('" + itemId + "', 0, '" + restockTimes.get(itemId) + "');");
+               statement.executeUpdate("REPLACE INTO " + this.itemstock + " VALUES(" + quote(itemId) + ", 0, '" + restockTimes.get(itemId) + "');");
             }
          } catch (Throwable exception) {
             if (statement != null) {
@@ -1497,7 +1497,7 @@ public class MySQL implements Database {
          Statement statement = connection.createStatement();
 
          try {
-            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.itemstock + " WHERE item = '" + itemId + "';");
+            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.itemstock + " WHERE item = " + quote(itemId) + ";");
             if (resultSet.next()) {
                stock = resultSet.getInt("amount");
             }
@@ -1547,7 +1547,7 @@ public class MySQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               ResultSet resultSet = statement.executeQuery("SELECT item,amount FROM " + this.itemstock + " WHERE item IN ('" + String.join("','", itemIds) + "');");
+               ResultSet resultSet = statement.executeQuery("SELECT item,amount FROM " + this.itemstock + " WHERE item IN ('" + quoteList(itemIds) + "');");
 
                try {
                   while (resultSet.next()) {
@@ -1779,7 +1779,7 @@ public class MySQL implements Database {
          Statement statement = connection.createStatement();
 
          try {
-            statement.executeUpdate("REPLACE INTO " + this.itemstock + " VALUES('" + itemId + "', " + simplePair.key + ", " + simplePair.value + ");");
+            statement.executeUpdate("REPLACE INTO " + this.itemstock + " VALUES(" + quote(itemId) + ", " + simplePair.key + ", " + simplePair.value + ");");
          } catch (Throwable exception) {
             if (statement != null) {
                try {
@@ -2005,7 +2005,7 @@ public class MySQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               statement.executeUpdate("REPLACE INTO " + this.playerstock + "(item,uuid,amount) VALUES('" + itemId + "', '" + playerId + "', " + amount + ");");
+               statement.executeUpdate("REPLACE INTO " + this.playerstock + "(item,uuid,amount) VALUES(" + quote(itemId) + ", " + quote(playerId) + ", " + amount + ");");
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
@@ -2050,7 +2050,7 @@ public class MySQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               statement.executeUpdate("UPDATE " + this.playerstock + " SET amount = " + stock + " WHERE item = '" + itemId + "';");
+               statement.executeUpdate("UPDATE " + this.playerstock + " SET amount = " + stock + " WHERE item = " + quote(itemId) + ";");
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
@@ -2098,7 +2098,7 @@ public class MySQL implements Database {
                Map<UUID, Integer> stocks = map.get(itemId);
 
                for (UUID uniqueId : stocks.keySet()) {
-                  statement.executeUpdate("REPLACE INTO " + this.playerstock + "(item,uuid,amount) VALUES('" + itemId + "', '" + uniqueId + "', " + stocks.get(uniqueId) + ");");
+                  statement.executeUpdate("REPLACE INTO " + this.playerstock + "(item,uuid,amount) VALUES(" + quote(itemId) + ", " + quote(uniqueId) + ", " + stocks.get(uniqueId) + ");");
                }
             }
          } catch (Throwable exception) {
@@ -2145,7 +2145,7 @@ public class MySQL implements Database {
                Map<UUID, Long> restockTimes = map.get(itemId);
 
                for (UUID uniqueId : restockTimes.keySet()) {
-                  statement.executeUpdate("REPLACE INTO " + this.playerstock + " VALUES('" + itemId + "', '" + uniqueId + "', 0, '" + restockTimes.get(uniqueId) + "');");
+                  statement.executeUpdate("REPLACE INTO " + this.playerstock + " VALUES(" + quote(itemId) + ", " + quote(uniqueId) + ", 0, '" + restockTimes.get(uniqueId) + "');");
                }
             }
          } catch (Throwable exception) {
@@ -2189,7 +2189,7 @@ public class MySQL implements Database {
          Statement statement = connection.createStatement();
 
          try {
-            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.playerstock + " WHERE item = '" + itemId + "' AND uuid = '" + playerId + "';");
+            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.playerstock + " WHERE item = " + quote(itemId) + " AND uuid = " + quote(playerId) + ";");
             if (resultSet.next()) {
                amount = resultSet.getInt("amount");
             }
@@ -2343,7 +2343,7 @@ public class MySQL implements Database {
          Statement statement = connection.createStatement();
 
          try {
-            ResultSet resultSet = statement.executeQuery("SELECT uuid,amount FROM " + this.playerstock + " WHERE item = '" + itemId + "';");
+            ResultSet resultSet = statement.executeQuery("SELECT uuid,amount FROM " + this.playerstock + " WHERE item = " + quote(itemId) + ";");
 
             try {
                while (resultSet.next()) {
@@ -2412,7 +2412,7 @@ public class MySQL implements Database {
 
             try {
                ResultSet resultSet = statement.executeQuery(
-                  "SELECT item,amount FROM " + this.playerstock + " WHERE item IN ('" + String.join("','", itemIds) + "') AND uuid = '" + uniqueId + "';"
+                  "SELECT item,amount FROM " + this.playerstock + " WHERE item IN ('" + quoteList(itemIds) + "') AND uuid = " + quote(uniqueId) + ";"
                );
 
                try {
@@ -2596,7 +2596,7 @@ public class MySQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               ResultSet resultSet = statement.executeQuery("SELECT * FROM " + this.originalLimits + " WHERE item = '" + text + "';");
+               ResultSet resultSet = statement.executeQuery("SELECT * FROM " + this.originalLimits + " WHERE item = " + quote(text) + ";");
                limit = resultSet.getInt("amount");
             } catch (Throwable exception) {
                if (statement != null) {
@@ -2644,7 +2644,7 @@ public class MySQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               statement.executeUpdate("REPLACE INTO " + this.originalLimits + " VALUES('" + text + "'," + limit + ");");
+               statement.executeUpdate("REPLACE INTO " + this.originalLimits + " VALUES(" + quote(text) + "," + limit + ");");
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
@@ -2689,7 +2689,7 @@ public class MySQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               statement.executeUpdate("REPLACE INTO " + this.sellLimits + "(item, amount) VALUES('" + text + "', '" + limit + "');");
+               statement.executeUpdate("REPLACE INTO " + this.sellLimits + "(item, amount) VALUES(" + quote(text) + ", '" + limit + "');");
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
@@ -2820,7 +2820,7 @@ public class MySQL implements Database {
          Statement statement = connection.createStatement();
 
          try {
-            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.sellLimits + " WHERE item = '" + text + "';");
+            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.sellLimits + " WHERE item = " + quote(text) + ";");
             if (resultSet.next()) {
                limit = resultSet.getInt("amount");
             }
@@ -3063,7 +3063,7 @@ public class MySQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               statement.executeUpdate("REPLACE INTO " + this.playerSellLimits + "(item,uuid,amount) VALUES('" + text + "', '" + playerId + "', " + limit + ");");
+               statement.executeUpdate("REPLACE INTO " + this.playerSellLimits + "(item,uuid,amount) VALUES(" + quote(text) + ", " + quote(playerId) + ", " + limit + ");");
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
@@ -3108,7 +3108,7 @@ public class MySQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               statement.executeUpdate("UPDATE " + this.playerSellLimits + " SET amount = " + limit + " WHERE item = '" + itemId + "';");
+               statement.executeUpdate("UPDATE " + this.playerSellLimits + " SET amount = " + limit + " WHERE item = " + quote(itemId) + ";");
             } catch (Throwable exception) {
                if (statement != null) {
                   try {
@@ -3157,7 +3157,7 @@ public class MySQL implements Database {
 
                for (UUID uniqueId : limits.keySet()) {
                   statement.executeUpdate(
-                     "REPLACE INTO " + this.playerSellLimits + "(item,uuid,amount) VALUES('" + itemId + "', '" + uniqueId + "', " + limits.get(uniqueId) + ");"
+                     "REPLACE INTO " + this.playerSellLimits + "(item,uuid,amount) VALUES(" + quote(itemId) + ", " + quote(uniqueId) + ", " + limits.get(uniqueId) + ");"
                   );
                }
             }
@@ -3205,7 +3205,7 @@ public class MySQL implements Database {
                Map<UUID, Long> limits = map.get(itemId);
 
                for (UUID uniqueId : limits.keySet()) {
-                  statement.executeUpdate("REPLACE INTO " + this.playerSellLimits + " VALUES('" + itemId + "', '" + uniqueId + "', 0, '" + limits.get(uniqueId) + "');");
+                  statement.executeUpdate("REPLACE INTO " + this.playerSellLimits + " VALUES(" + quote(itemId) + ", " + quote(uniqueId) + ", 0, '" + limits.get(uniqueId) + "');");
                }
             }
          } catch (Throwable exception) {
@@ -3249,7 +3249,7 @@ public class MySQL implements Database {
          Statement statement = connection.createStatement();
 
          try {
-            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.playerSellLimits + " WHERE item = '" + text + "' AND uuid = '" + playerId + "';");
+            ResultSet resultSet = statement.executeQuery("SELECT amount FROM " + this.playerSellLimits + " WHERE item = " + quote(text) + " AND uuid = " + quote(playerId) + ";");
             if (resultSet.next()) {
                limit = resultSet.getInt("amount");
             }
@@ -3403,7 +3403,7 @@ public class MySQL implements Database {
          Statement statement = connection.createStatement();
 
          try {
-            ResultSet resultSet = statement.executeQuery("SELECT uuid,amount FROM " + this.playerSellLimits + " WHERE item = '" + itemId + "';");
+            ResultSet resultSet = statement.executeQuery("SELECT uuid,amount FROM " + this.playerSellLimits + " WHERE item = " + quote(itemId) + ";");
 
             try {
                while (resultSet.next()) {
@@ -3472,7 +3472,7 @@ public class MySQL implements Database {
 
             try {
                ResultSet resultSet = statement.executeQuery(
-                  "SELECT item,amount FROM " + this.playerSellLimits + " WHERE item IN ('" + String.join("','", itemIds) + "') AND uuid = '" + uniqueId + "';"
+                  "SELECT item,amount FROM " + this.playerSellLimits + " WHERE item IN ('" + quoteList(itemIds) + "') AND uuid = " + quote(uniqueId) + ";"
                );
 
                try {
@@ -4086,7 +4086,7 @@ public class MySQL implements Database {
          Statement statement = connection.createStatement();
 
          try {
-            statement.executeUpdate("REPLACE INTO " + this.sellLimits + " VALUES('" + text + "', " + simplePair.key + ", " + simplePair.value + ");");
+            statement.executeUpdate("REPLACE INTO " + this.sellLimits + " VALUES(" + quote(text) + ", " + simplePair.key + ", " + simplePair.value + ");");
          } catch (Throwable exception) {
             if (statement != null) {
                try {

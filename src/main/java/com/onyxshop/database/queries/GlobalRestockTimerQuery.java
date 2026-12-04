@@ -16,12 +16,12 @@ public class GlobalRestockTimerQuery implements Query {
 
    @Override
    public String format(String text) {
-      return SQLQueries.SAVE_ITEM_RESTOCK.init(text, this.itemPath, this.timer);
+      return SQLQueries.SAVE_ITEM_RESTOCK.init(text, SQLQueries.escape(this.itemPath), this.timer);
    }
 
    @Override
    public String formatPostgres(String text) {
-      return SQLQueries.SAVE_ITEM_RESTOCK_PG.init(text, this.itemPath, this.timer);
+      return SQLQueries.SAVE_ITEM_RESTOCK_PG.init(text, SQLQueries.escape(this.itemPath), this.timer);
    }
 
    @Override

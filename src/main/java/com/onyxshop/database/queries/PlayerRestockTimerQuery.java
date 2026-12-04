@@ -18,12 +18,12 @@ public class PlayerRestockTimerQuery implements Query {
 
    @Override
    public String format(String text) {
-      return SQLQueries.SAVE_PLAYER_RESTOCK.init(text, this.itemPath, this.playerUUID, this.timer);
+      return SQLQueries.SAVE_PLAYER_RESTOCK.init(text, SQLQueries.escape(this.itemPath), SQLQueries.escape(this.playerUUID), this.timer);
    }
 
    @Override
    public String formatPostgres(String text) {
-      return SQLQueries.SAVE_PLAYER_RESTOCK_PG.init(text, this.itemPath, this.playerUUID, this.timer);
+      return SQLQueries.SAVE_PLAYER_RESTOCK_PG.init(text, SQLQueries.escape(this.itemPath), SQLQueries.escape(this.playerUUID), this.timer);
    }
 
    @Override

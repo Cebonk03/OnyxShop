@@ -28,6 +28,8 @@ import com.onyxshop.objects.ShopItem;
 import com.onyxshop.objects.TransactionMenu;
 import com.onyxshop.objects.shops.ShopSection;
 import com.onyxshop.providers.EconomyProvider;
+import com.onyxshop.providers.LimitedSellProvider;
+import com.onyxshop.providers.LimitedStockProvider;
 import com.onyxshop.util.CommandHelper;
 import com.onyxshop.util.CommandType;
 import com.onyxshop.util.EcoType;
@@ -44,6 +46,11 @@ import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Static facade for third-party plugins. All methods must be called on the server thread unless
+ * the underlying provider documents otherwise; the plugin instance is set on enable and cleared
+ * on disable.
+ */
 public class OnyxShopHook {
    private static OnyxShop plugin;
 
@@ -877,32 +884,112 @@ public class OnyxShopHook {
       return plugin.getSections();
    }
 
+   private static LimitedStockProvider requireStockProvider() {
+      LimitedStockProvider provider = plugin.getLimitedStockProvider();
+      if (provider == null) {
+         throw new IllegalStateException("Limited stock is not enabled");
+      }
+
+      return provider;
+   }
+
+   private static LimitedSellProvider requireSellProvider() {
+      LimitedSellProvider provider = plugin.getLimitedSellProvider();
+      if (provider == null) {
+         throw new IllegalStateException("Sell limits are not enabled");
+      }
+
+      return provider;
+   }
+
+   public static void clear() {
+      plugin = null;
+   }
+
+   /**
+    * Returns the remaining stock for an item, or the configured default when no row exists.
+    *
+    * @param shopItem the shop item
+    * @param uniqueId the player id, or {@code null} for the global stock
+    * @return the remaining stock
+    * @throws IllegalStateException if limited stock is not enabled
+    */
    public static int getItemStock(ShopItem shopItem, @Nullable UUID uniqueId) {
-      return plugin.getLimitedStockProvider().getItemStock(shopItem, uniqueId, true);
+      return requireStockProvider().getItemStock(shopItem, uniqueId, true);
    }
 
+   /**
+    * Returns the epoch millisecond restock time for an item, or {@code null} when none is scheduled.
+    *
+    * @param shopItem the shop item
+    * @param uniqueId the player id, or {@code null} for the global stock
+    * @return the next restock time, or {@code null}
+    * @throws IllegalStateException if limited stock is not enabled
+    */
    public static Long getItemStockRestockTime(ShopItem shopItem, @Nullable UUID uniqueId) {
-      return plugin.getLimitedStockProvider().getTimeLeftToRestock(shopItem, uniqueId);
+      return requireStockProvider().getTimeLeftToRestock(shopItem, uniqueId);
    }
 
+   /**
+    * Reserves up to {@code stock} units and returns the amount actually reserved.
+    *
+    * @param shopItem the shop item
+    * @param uniqueId the player id, or {@code null} for the global stock
+    * @param stock the requested units
+    * @return the units reserved (may be less than {@code stock})
+    * @throws IllegalStateException if limited stock is not enabled
+    */
    public static int buyItemStock(ShopItem shopItem, @Nullable UUID uniqueId, int stock) {
-      return plugin.getLimitedStockProvider().buyItemsSafe(shopItem, uniqueId, stock);
+      return requireStockProvider().buyItemsSafe(shopItem, uniqueId, stock);
    }
 
+   /**
+    * Returns stock to the item or player pool.
+    *
+    * @param shopItem the shop item
+    * @param uniqueId the player id, or {@code null} for the global stock
+    * @param stock the units to return
+    * @throws IllegalStateException if limited stock is not enabled
+    */
    public static void sellItemStock(ShopItem shopItem, @Nullable UUID uniqueId, int stock) {
-      plugin.getLimitedStockProvider().sellItems(shopItem, uniqueId, stock);
+      requireStockProvider().sellItems(shopItem, uniqueId, stock);
    }
 
+   /**
+    * Returns the remaining sell limit for an item.
+    *
+    * @param shopItem the shop item
+    * @param uniqueId the player id, or {@code null} for the global limit
+    * @return the remaining limit
+    * @throws IllegalStateException if sell limits are not enabled
+    */
    public static int getSellLimit(ShopItem shopItem, @Nullable UUID uniqueId) {
-      return plugin.getLimitedSellProvider().getItemLimit(shopItem, uniqueId, true);
+      return requireSellProvider().getItemLimit(shopItem, uniqueId, true);
    }
 
+   /**
+    * Returns the epoch millisecond sell-limit restock time, or {@code null} when none is scheduled.
+    *
+    * @param shopItem the shop item
+    * @param uniqueId the player id, or {@code null} for the global limit
+    * @return the next restock time, or {@code null}
+    * @throws IllegalStateException if sell limits are not enabled
+    */
    public static Long getSellLimitRestockTime(ShopItem shopItem, @Nullable UUID uniqueId) {
-      return plugin.getLimitedSellProvider().getTimeLeftToRestock(shopItem, uniqueId);
+      return requireSellProvider().getTimeLeftToRestock(shopItem, uniqueId);
    }
 
+   /**
+    * Consumes up to {@code limit} units and returns the amount actually consumed.
+    *
+    * @param shopItem the shop item
+    * @param uniqueId the player id, or {@code null} for the global limit
+    * @param limit the requested units
+    * @return the units consumed (may be less than {@code limit})
+    * @throws IllegalStateException if sell limits are not enabled
+    */
    public static int sellItemLimit(ShopItem shopItem, @Nullable UUID uniqueId, int limit) {
-      return plugin.getLimitedSellProvider().sellItemsSafe(shopItem, uniqueId, limit, true);
+      return requireSellProvider().sellItemsSafe(shopItem, uniqueId, limit, true);
    }
 
    public static boolean hasPermissions(ShopItem shopItem, Player player) {

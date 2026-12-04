@@ -12,8 +12,12 @@ class QueryFormatTest {
    @Test
    void playerStockQueryBindsItemThenUuid() {
       assertEquals(
-         "REPLACE INTO playerstock(item,uuid,amount) VALUES('a.b', 'uuid-1', 3);",
+         "REPLACE INTO playerstock(item,uuid,amount) VALUES(?, ?, ?);",
          new PlayerStockQuery("a.b", "uuid-1", 3).format("playerstock")
+      );
+      assertEquals(
+         java.util.Arrays.asList("a.b", "uuid-1", 3),
+         new PlayerStockQuery("a.b", "uuid-1", 3).getValues()
       );
    }
 }

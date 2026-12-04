@@ -1,5 +1,7 @@
 package com.onyxshop.database.queries;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import com.onyxshop.database.SQLQueries;
 
@@ -20,6 +22,11 @@ public class ItemStockQuery implements Query {
    @Override
    public String formatPostgres(String text) {
       return SQLQueries.SAVE_ITEM_STOCK_PG.init(text, this.itemPath, this.amount);
+   }
+
+   @Override
+   public List<Object> getValues() {
+      return Arrays.asList(this.itemPath, this.amount);
    }
 
    @Override

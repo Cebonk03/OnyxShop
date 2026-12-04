@@ -59,7 +59,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        paper: [ '1.20.4', '1.21.4', '1.21.10', '1.21.11', '26.1.2', '26.3' ]
+        include:
+          - server: paper
+            version: '1.20.4'
+          - server: paper
+            version: '1.21.4'
+          - server: paper
+            version: '1.21.10'
+          - server: paper
+            version: '1.21.11'
+          - server: paper
+            version: '26.1.2'
+          - server: paper
+            version: '26.3'
+          - server: folia
+            version: '26.1.2'
     steps:
       - uses: actions/checkout@v4
 
@@ -84,17 +98,17 @@ jobs:
           grep -q 'paperweight-mappings-namespace: spigot' /tmp/manifest.txt \
             || { echo '::error::missing paperweight-mappings-namespace: spigot'; exit 1; }
 
-      - name: Download Paper ${{ matrix.paper }}
+      - name: Download ${{ matrix.server }} ${{ matrix.version }}
         run: |
           mkdir -p server/plugins
           # Paper's v2 API is sunset; fill v3 returns the newest build first.
-          URL=$(curl -sS "https://fill.papermc.io/v3/projects/paper/versions/${{ matrix.paper }}/builds" \
+          URL=$(curl -sS "https://fill.papermc.io/v3/projects/${{ matrix.server }}/versions/${{ matrix.version }}/builds" \
                   | jq -r '.[0].downloads["server:default"].url')
           if [ -z "$URL" ] || [ "$URL" = "null" ]; then
-            echo "no Paper build for ${{ matrix.paper }}"; exit 1
+            echo "no ${{ matrix.server }} build for ${{ matrix.version }}"; exit 1
           fi
-          echo "Paper ${{ matrix.paper }}: $URL"
-          curl -sSfL -o server/paper.jar "$URL"
+          echo "${{ matrix.server }} ${{ matrix.version }}: $URL"
+          curl -sSfL -o server/server.jar "$URL"
           cp build/libs/*.jar server/plugins/
           echo "eula=true" > server/eula.txt
           printf 'online-mode=false\nlevel-type=flat\n' > server/server.properties
@@ -104,7 +118,7 @@ jobs:
           cd server
           mkfifo in
           exec 3<>in
-          ( java -Xms1G -Xmx1G -jar paper.jar --nogui < in > server.log 2>&1 & echo $! > pid )
+          ( java -Xms1G -Xmx1G -jar server.jar --nogui < in > server.log 2>&1 & echo $! > pid )
           for i in $(seq 1 240); do
             if grep -q 'Done (' server.log; then break; fi
             if ! kill -0 "$(cat pid)" 2>/dev/null; then echo 'server died'; break; fi

@@ -54,6 +54,46 @@ public class ConfigManager {
       return config;
    }
 
+   /** Parses a duration such as {@code 6mo}, {@code 30d}, {@code 12h}, {@code 10m} or {@code 5s}. */
+   public static long getDuration(String path, String defaultText) {
+      String text = config == null ? defaultText : config.getString(path, defaultText);
+      long value = parseDuration(text);
+      return value >= 0L ? value : parseDuration(defaultText);
+   }
+
+   private static long parseDuration(String text) {
+      if (text == null) {
+         return -1L;
+      }
+
+      String value = text.trim().toLowerCase(java.util.Locale.ENGLISH);
+      long multiplier;
+      if (value.endsWith("mo")) {
+         multiplier = 30L * 24L * 60L * 60L * 1000L;
+         value = value.substring(0, value.length() - 2);
+      } else if (value.endsWith("d")) {
+         multiplier = 24L * 60L * 60L * 1000L;
+         value = value.substring(0, value.length() - 1);
+      } else if (value.endsWith("h")) {
+         multiplier = 60L * 60L * 1000L;
+         value = value.substring(0, value.length() - 1);
+      } else if (value.endsWith("m")) {
+         multiplier = 60L * 1000L;
+         value = value.substring(0, value.length() - 1);
+      } else if (value.endsWith("s")) {
+         multiplier = 1000L;
+         value = value.substring(0, value.length() - 1);
+      } else {
+         multiplier = 1000L;
+      }
+
+      try {
+         return Long.parseLong(value) * multiplier;
+      } catch (NumberFormatException exception) {
+         return -1L;
+      }
+   }
+
    public static String getPathIgnoreCase(String path) {
       String[] values = path.split("\\.");
       ConfigurationSection section = config;
@@ -606,6 +646,14 @@ public class ConfigManager {
    }
 
    private Config loadConf(File file, boolean flag) {
+      if (!file.exists() && !flag) {
+         if (badYaml != null && badYaml.equals(file.getName())) {
+            badYaml = null;
+         }
+
+         return null;
+      }
+
       try {
          if (badYaml != null && badYaml.equals(file.getName())) {
             badYaml = null;

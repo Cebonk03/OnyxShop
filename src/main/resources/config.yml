@@ -114,6 +114,11 @@ postgresql:
     minimum-idle: 10
 
 
+# Timezone used by cron schedules, e.g. UTC, Europe/Amsterdam
+scheduler:
+  timezone: "UTC"
+
+
 # Settings for job pools to prevent the plugin creating a ton of tasks within a very small time frame
 # This is really usefull for example if all shop items restock all at the same time at midnight
 job-pools:
@@ -130,6 +135,8 @@ database-cleanup:
   # Players that haven't rejoined since the specified time below will be considered 'expired', default is 6 months
   # (Expired player data refers to player stock and player sell limits for players that have not logged in for a while)
   remove-player-data-after: "6mo"
+  # Transaction log rows older than this are pruned from the main database, default is 6 months
+  remove-transaction-data-after: "6mo"
 
 
 #----------------------------------------------DebugMode------------------------------------------------

@@ -458,7 +458,11 @@ public class MarketplaceIntegration {
 
    private void installLayout(Player player, SimpleLayout simpleLayout, File file, boolean flag) {
       SendMessage.chatToPlayer(player, ChatColor.GREEN + "Successfully downloaded layout, extracting files...");
-      this.backupCurrentLayout(player, simpleLayout.files.contains("config.yml") && flag);
+      if (!this.backupCurrentLayout(player, simpleLayout.files.contains("config.yml") && flag)) {
+         SendMessage.chatToPlayer(player, ChatColor.RED + "Layout installation aborted because the backup could not be created.");
+         return;
+      }
+
       boolean flag2 = true;
 
       try {
@@ -475,7 +479,12 @@ public class MarketplaceIntegration {
                flag3 = true;
             }
 
-            File file2 = new File(this.plugin.getDataFolder(), name.replace("/", File.separator));
+            File file2 = new File(this.plugin.getDataFolder(), name.replace("/", File.separator)).getCanonicalFile();
+            if (!file2.toPath().startsWith(this.plugin.getDataFolder().getCanonicalFile().toPath())) {
+               SendMessage.errorMessage("Skipping unsafe layout entry outside the plugin data folder: " + name);
+               continue;
+            }
+
             if (file2.getParentFile() != null && !file2.getParentFile().exists()) {
                file2.getParentFile().mkdirs();
             }
@@ -602,7 +611,7 @@ public class MarketplaceIntegration {
       }
    }
 
-   private void backupCurrentLayout(Player player, boolean flag) {
+   private boolean backupCurrentLayout(Player player, boolean flag) {
       ArrayList<String> values = new ArrayList<>(Collections.singletonList("config.yml"));
       this.listFiles(new File(this.plugin.getDataFolder() + File.separator + "shops"), true).forEach(entry -> values.add("shops/" + entry));
       this.listFiles(new File(this.plugin.getDataFolder() + File.separator + "sections"), true).forEach(entry -> values.add("sections/" + entry));
@@ -618,6 +627,7 @@ public class MarketplaceIntegration {
       } catch (IOException exception) {
          SendMessage.chatToPlayer(player, ChatColor.RED + "Failed to create a backup of the current shop layout, see console for details.");
          exception.printStackTrace();
+         return false;
       }
 
       if (!flag) {
@@ -635,6 +645,7 @@ public class MarketplaceIntegration {
       });
       Arrays.stream(new File(this.plugin.getDataFolder() + File.separator + "shops").listFiles()).collect(Collectors.toList()).forEach(File::delete);
       Arrays.stream(new File(this.plugin.getDataFolder() + File.separator + "sections").listFiles()).collect(Collectors.toList()).forEach(File::delete);
+      return true;
    }
 
    private File createLayout(String text) {

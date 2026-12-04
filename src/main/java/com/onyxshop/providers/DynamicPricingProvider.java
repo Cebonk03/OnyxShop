@@ -17,6 +17,8 @@ import java.util.Map.Entry;
 import java.util.stream.Collectors;
 import com.onyxshop.OnyxShop;
 import com.onyxshop.database.Database;
+import com.onyxshop.database.SQLBatch;
+import com.onyxshop.database.queries.DynamicStockQuery;
 import com.onyxshop.database.types.MySQL;
 import com.onyxshop.database.types.PostgreSQL;
 import com.onyxshop.database.types.SQLite;
@@ -48,6 +50,8 @@ public class DynamicPricingProvider {
    private final ThreadLocal<DynamicPricingProvider.Snapshot> PAGE_STOCK_SNAPSHOT = new ThreadLocal<>();
    private ScheduledTask task;
    private int maxStock;
+   private final Object PRICE_LOCK = new Object();
+   private SQLBatch sqlBatch;
    private int minStock;
    private final int magicNumber;
 
@@ -56,7 +60,8 @@ public class DynamicPricingProvider {
       SendMessage.infoMessage(Lang.LOADING_DYNAMIC_PRICING.get());
       this.database = database;
       this.settingsCache = new DynamicPricingCache(plugin);
-      this.cache = database instanceof SQLite;
+      this.cache = true;
+      this.sqlBatch = new SQLBatch(this.plugin, this.database, SQLBatch.Type.STOCK);
       this.magicNumber = this.maxStock * 2;
       this.initStocks();
       if (this.cache) {
@@ -166,23 +171,14 @@ public class DynamicPricingProvider {
    }
 
    private void setDynamicStockSafe(String itemId, int value) {
-      if (this.cache || this.plugin.displayCache) {
-         this.CASHED_STOCK.put(itemId, Math.max(0, Math.min(this.maxStocks.get(itemId) / 2, value)));
-      }
-
-      if (this.database instanceof MySQL || this.database instanceof PostgreSQL) {
-         this.database.setDynamicStock(itemId, Math.max(0, Math.min(this.maxStocks.get(itemId) / 2, value)));
-      }
+      int clamped = Math.max(0, Math.min(this.maxStocks.get(itemId) / 2, value));
+      this.CASHED_STOCK.put(itemId, clamped);
+      this.sqlBatch.addQuery(new DynamicStockQuery(itemId, clamped));
    }
 
    private void setDynamicStock(String itemId, int value) {
-      if (this.cache || this.plugin.displayCache) {
-         this.CASHED_STOCK.put(itemId, value);
-      }
-
-      if (this.database instanceof MySQL || this.database instanceof PostgreSQL) {
-         this.database.setDynamicStock(itemId, value);
-      }
+      this.CASHED_STOCK.put(itemId, value);
+      this.sqlBatch.addQuery(new DynamicStockQuery(itemId, value));
    }
 
    private Map<String, Integer> loadPrices() {
@@ -325,7 +321,9 @@ public class DynamicPricingProvider {
    }
 
    public void buyItem(String itemId, int value) {
-      this.setDynamicStock(itemId, Math.max(this.getStock(itemId, false) - value, 0));
+      synchronized (this.PRICE_LOCK) {
+         this.setDynamicStock(itemId, Math.max(this.getStock(itemId, false) - value, 0));
+      }
    }
 
    public double getSellPrice(String price, double amount, boolean flag) {
@@ -349,7 +347,9 @@ public class DynamicPricingProvider {
    }
 
    public void sellItem(String itemId, int value) {
-      this.setDynamicStock(itemId, Math.min(this.getStock(itemId, false) + value, this.maxStocks.get(itemId)));
+      synchronized (this.PRICE_LOCK) {
+         this.setDynamicStock(itemId, Math.min(this.getStock(itemId, false) + value, this.maxStocks.get(itemId)));
+      }
    }
 
    private double getBuyPriceDifference(String price, double amount) {
@@ -509,14 +509,8 @@ public class DynamicPricingProvider {
 
    private int loadStockForItem(String itemId) {
       int value = this.maxStocks.get(itemId) / 2;
-      if (this.cache || this.plugin.displayCache) {
-         this.CASHED_STOCK.put(itemId, value);
-      }
-
-      if (this.database instanceof MySQL || this.database instanceof PostgreSQL) {
-         this.database.setDynamicStock(itemId, value);
-      }
-
+      this.CASHED_STOCK.put(itemId, value);
+      this.sqlBatch.addQuery(new DynamicStockQuery(itemId, value));
       return value;
    }
 
@@ -597,9 +591,7 @@ public class DynamicPricingProvider {
       this.maxStocks.forEach((key, value) -> {
          if (stocks.containsKey(key) && ((Integer)stocks.get(key) > value || (Integer)stocks.get(key) < 0)) {
             this.CASHED_STOCK.remove(key);
-            if (this.database instanceof MySQL || this.database instanceof PostgreSQL) {
-               this.database.setDynamicStock(key, value / 2);
-            }
+            this.setDynamicStock(key, value / 2);
          }
       });
    }
@@ -678,13 +670,7 @@ public class DynamicPricingProvider {
    }
 
    public void resetDynamicPricing(String text) {
-      if (this.cache || this.plugin.displayCache) {
-         this.CASHED_STOCK.put(text, this.maxStocks.get(text) / 2);
-      }
-
-      if (this.database instanceof MySQL || this.database instanceof PostgreSQL) {
-         this.database.setDynamicStock(text, this.maxStocks.get(text) / 2);
-      }
+      this.setDynamicStock(text, this.maxStocks.get(text) / 2);
    }
 
    private int getMaxStockForPrice(double stock) {
@@ -711,6 +697,7 @@ public class DynamicPricingProvider {
    public void stop() {
       if (this.cache) {
          this.task.cancel();
+         this.sqlBatch.drain();
          this.saveDynamicStock();
       }
 

@@ -507,6 +507,7 @@ public class StartupReload {
             SendMessage.errorMessage(" ");
             SendMessage.errorMessage("===================================================");
             exception.printStackTrace();
+            Bukkit.getPluginManager().disablePlugin(OnyxShop.getInstance());
          }
       }
    }

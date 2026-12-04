@@ -136,6 +136,11 @@ jar {
         exclude 'META-INF/**'
         exclude 'module-info.class'
     }
+    // Connector/J is also compileOnly; MySQL storage must not depend on the host server providing it.
+    from(zipTree('libs/cp/mysql-connector-j-26.10.0.jar')) {
+        exclude 'META-INF/**'
+        exclude 'module-info.class'
+    }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 

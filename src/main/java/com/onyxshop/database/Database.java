@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 import com.onyxshop.database.queries.Query;
 import com.onyxshop.objects.PlayerPriceModifier;
+import com.onyxshop.objects.TransactionEntry;
 import com.onyxshop.providers.ScheduleManager;
 import com.onyxshop.util.SimplePair;
 
@@ -117,6 +118,12 @@ public interface Database {
    Map<ScheduleManager.Item, Long> getSellLimitSchedulers() throws SQLException;
 
    Map<String, Integer> getOriginalLimits() throws SQLException;
+
+   void saveTransaction(TransactionEntry entry) throws SQLException;
+
+   List<TransactionEntry> loadTransactions(long from, long to) throws SQLException;
+
+   int removeExpiredTransactions(long olderThan) throws SQLException;
 
    Map<String, Integer> getSellLimits(Collection<String> values) throws SQLException;
 

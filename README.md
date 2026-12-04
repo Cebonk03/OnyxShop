@@ -36,6 +36,17 @@ Storage defaults to SQLite (`plugins/OnyxShop/database.db`); MySQL and PostgreSQ
 `storage-type`. Schema is initialized in place at connect with idempotent `CREATE TABLE IF NOT EXISTS`
 only; there is no version migration.
 
+## Telemetry and update checks
+
+- bStats is opt-in: `metrics.bstats-id: 0` disables it; a non-zero id sends the standard bStats
+  payload to `https://bstats.org/submitData/bukkit`.
+- The update checker is opt-in: `update-checker.enabled: false`, with `endpoint` and
+  `download-token`; when enabled the plugin requests the configured endpoint and optionally
+  downloads the update.
+- Cloud layout features are opt-in: `cloud-features.enabled: false`, with `endpoint`, `user-id`,
+  and `nonce`.
+- These are independent of `storage-type` and `display-cache`.
+
 ## Commands
 
 | Command | Permission | Purpose |

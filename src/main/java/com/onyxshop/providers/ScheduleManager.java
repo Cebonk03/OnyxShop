@@ -1,9 +1,11 @@
 package com.onyxshop.providers;
 
 import java.util.Date;
+import java.util.TimeZone;
 import java.util.LinkedList;
 import java.util.Objects;
 import com.onyxshop.OnyxShop;
+import com.onyxshop.files.ConfigManager;
 import com.onyxshop.methodes.SendMessage;
 import com.onyxshop.objects.jobs.RestockItemLimit;
 import com.onyxshop.objects.jobs.RestockItemStock;
@@ -96,7 +98,7 @@ public class ScheduleManager {
    }
 
    public LinkedList<Date> validate(String text) {
-      CronTrigger cronTrigger = TriggerBuilder.newTrigger().withSchedule(CronScheduleBuilder.cronSchedule(text)).build();
+      CronTrigger cronTrigger = TriggerBuilder.newTrigger().withSchedule(CronScheduleBuilder.cronSchedule(text).inTimeZone(TimeZone.getTimeZone(ConfigManager.getConfig().getString("scheduler.timezone", "UTC")))).build();
       LinkedList values = new LinkedList();
       Date date = cronTrigger.getFireTimeAfter(new Date());
       if (date == null) {

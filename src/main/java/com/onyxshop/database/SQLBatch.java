@@ -50,7 +50,8 @@ public class SQLBatch {
 
    public static enum Type {
       STOCK,
-      SELL_LIMIT;
+      SELL_LIMIT,
+      TRANSACTION;
 
       private Type() {
       }

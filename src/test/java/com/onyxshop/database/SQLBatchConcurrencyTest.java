@@ -17,8 +17,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import com.onyxshop.database.queries.ItemStockQuery;
 import com.onyxshop.database.queries.Query;
 import com.onyxshop.database.queries.RemoveStockQuery;
@@ -30,7 +28,7 @@ import org.junit.jupiter.api.Test;
  * and drain() must flush the older queued batches before the newer in-memory one.
  */
 class SQLBatchConcurrencyTest {
-   private static final Pattern STOCK_ROW = Pattern.compile("VALUES\\('([^']+)', (-?\\d+)\\)");
+
 
    @Test
    void saveLastKeepsWritesAddedWhileItRuns() throws Exception {
@@ -64,9 +62,9 @@ class SQLBatchConcurrencyTest {
 
       List<String> keys = new ArrayList<>();
       for (Query query : executed) {
-         Matcher matcher = STOCK_ROW.matcher(query.format("itemstock"));
-         assertTrue(matcher.find(), "unexpected query " + query);
-         keys.add(matcher.group(1));
+         List<Object> values = query.getValues();
+         assertTrue(!values.isEmpty(), "unexpected query " + query);
+         keys.add((String)values.get(0));
       }
 
       assertEquals(2, keys.size(), "a write was lost: " + keys);
@@ -80,10 +78,10 @@ class SQLBatchConcurrencyTest {
       List<String> writeOrder = new ArrayList<>();
       Database database = recordingDatabase((batch) -> {
          for (Query query : batch) {
-            Matcher matcher = STOCK_ROW.matcher(query.format("itemstock"));
-            if (matcher.find()) {
-               lastValue.put(matcher.group(1), Integer.parseInt(matcher.group(2)));
-               writeOrder.add(matcher.group(1));
+            List<Object> values = query.getValues();
+            if (!values.isEmpty()) {
+               lastValue.put((String)values.get(0), (Integer)values.get(1));
+               writeOrder.add((String)values.get(0));
             }
          }
       });
@@ -139,10 +137,10 @@ class SQLBatchConcurrencyTest {
       List<String> order = new ArrayList<>();
       Map<String, Integer> lastValue = new LinkedHashMap<>();
       for (Query query : executed) {
-         Matcher matcher = STOCK_ROW.matcher(query.format("itemstock"));
-         assertTrue(matcher.find(), "unexpected query " + query);
-         order.add(matcher.group(1));
-         lastValue.put(matcher.group(1), Integer.parseInt(matcher.group(2)));
+         List<Object> values = query.getValues();
+         assertTrue(!values.isEmpty(), "unexpected query " + query);
+         order.add((String)values.get(0));
+         lastValue.put((String)values.get(0), (Integer)values.get(1));
       }
 
       assertEquals(21, order.size(), "the retried batch must be written exactly once: " + order);
@@ -171,9 +169,9 @@ class SQLBatchConcurrencyTest {
       assertEquals(4, attempts.get(), "three attempts for the failed batch plus one for the next");
       assertEquals(1, failures.size(), "the exhausted batch must be reported exactly once");
       assertEquals(1, executed.size(), "the later batch must still be written: " + executed);
-      Matcher matcher = STOCK_ROW.matcher(executed.get(0).format("itemstock"));
-      assertTrue(matcher.find(), "unexpected query " + executed.get(0));
-      assertEquals("blocks.fresh", matcher.group(1));
+      List<Object> values = executed.get(0).getValues();
+      assertTrue(!values.isEmpty(), "unexpected query " + executed.get(0));
+      assertEquals("blocks.fresh", values.get(0));
    }
 
    private static Database recordingDatabase(BatchConsumer consumer) {

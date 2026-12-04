@@ -3,6 +3,7 @@ package com.onyxshop.database;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import com.onyxshop.OnyxShop;
 import com.onyxshop.database.queries.Query;
 import com.onyxshop.methodes.SendMessage;
@@ -10,15 +11,17 @@ import com.onyxshop.methodes.SendMessage;
 public class SQLBatchQueue {
    private static final int MAX_ATTEMPTS = 3;
    private static final long[] RETRY_DELAY_MS = {100L, 500L};
+   private static final long REQUEUE_DELAY_TICKS = 600L;
    private final OnyxShop plugin;
    private final Database database;
    private final SQLBatchQueue.BatchFailureHandler failureHandler;
    private final ConcurrentLinkedQueue<SQLBatchQueue.Batch> queue = new ConcurrentLinkedQueue<>();
    private final AtomicBoolean running = new AtomicBoolean(false);
+   private final AtomicInteger failedBatches = new AtomicInteger();
 
    public SQLBatchQueue(OnyxShop plugin, Database database) {
       this(plugin, database, (type, queries, exception) -> {
-         SendMessage.warnMessage(
+         SendMessage.errorMessage(
             "Failed to execute queued SQL batch "
                + type
                + " ("
@@ -85,7 +88,15 @@ public class SQLBatchQueue {
             return;
          } catch (Exception exception) {
             if (attempt == MAX_ATTEMPTS) {
+               this.failedBatches.incrementAndGet();
                this.failureHandler.failed(batch.type, batch.batch.size(), exception);
+               if (!batch.requeued) {
+                  batch.requeued = true;
+                  if (this.plugin != null) {
+                     this.plugin.runTaskLater(() -> this.addToQueue(batch.type, batch.batch), REQUEUE_DELAY_TICKS);
+                  }
+               }
+
                return;
             }
 
@@ -111,9 +122,14 @@ public class SQLBatchQueue {
       void failed(SQLBatch.Type type, int queries, Exception exception);
    }
 
+   public int getFailedBatchCount() {
+      return this.failedBatches.get();
+   }
+
    private static class Batch {
       private final SQLBatch.Type type;
       private final Set<Query> batch;
+      private boolean requeued;
 
       private Batch(SQLBatch.Type type, Set<Query> values) {
          this.type = type;

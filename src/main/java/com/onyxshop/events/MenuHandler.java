@@ -712,6 +712,63 @@ public class MenuHandler implements Listener {
       }
    }
 
+   /**
+    * Reverses a purchase that failed after the balance was withdrawn. The inventory snapshot
+    * removes anything {@link PlayerItems#giveItems} managed to add before throwing; stock and
+    * dynamic pricing are restored only when the item was not delivered.
+    */
+   private void rollbackFailedBuy(
+      Player player,
+      TransactionMenu transactionMenu,
+      ItemStack[] inventorySnapshot,
+      double amount,
+      int value,
+      boolean commandDelivered,
+      boolean stockReserved
+   ) {
+      if (inventorySnapshot != null) {
+         player.getInventory().setContents(inventorySnapshot);
+      }
+
+      if (!commandDelivered && amount > 0.0) {
+         this.plugin.getEcoHandler().getEcon(transactionMenu.getShopItem().getEcoType()).depositBalance(player, amount);
+      }
+
+      if (stockReserved && value > 0) {
+         transactionMenu.addItemStock(value);
+         this.plugin.getLimitedStockProvider().sellItems(transactionMenu.getShopItem(), player.getUniqueId(), value);
+      }
+
+      transactionMenu.emptyCache();
+      SendMessage.errorMessage("Rolled back a failed purchase: " + (commandDelivered ? "command already executed, items restored" : "purchase refunded"));
+   }
+
+   private void rollbackFailedBuy(
+      Player player,
+      TransactionMenu transactionMenu,
+      ItemStack[] inventorySnapshot,
+      Map<EcoType, Double> prices,
+      int value,
+      boolean commandDelivered,
+      boolean stockReserved
+   ) {
+      if (inventorySnapshot != null) {
+         player.getInventory().setContents(inventorySnapshot);
+      }
+
+      if (!commandDelivered && prices != null && !prices.isEmpty()) {
+         this.plugin.getEcoHandler().deposit(prices, player);
+      }
+
+      if (stockReserved && value > 0) {
+         transactionMenu.addItemStock(value);
+         this.plugin.getLimitedStockProvider().sellItems(transactionMenu.getShopItem(), player.getUniqueId(), value);
+      }
+
+      transactionMenu.emptyCache();
+      SendMessage.errorMessage("Rolled back a failed purchase: " + (commandDelivered ? "command already executed, items restored" : "purchase refunded"));
+   }
+
    public void completeTransaction(TransactionMenu transactionMenu, Player player) {
       Transaction.Result result = Transaction.Result.SUCCESS;
       double amount = 0.0;
@@ -750,6 +807,14 @@ public class MenuHandler implements Listener {
                            result = Transaction.Result.INSUFFICIENT_FUNDS;
                         } else {
                            boolean stockReserved = true;
+                           boolean commandDelivered = false;
+                           boolean delivered = false;
+                           ItemStack[] inventorySnapshot = null;
+                           double refundedAmount = 0.0;
+                           Map<EcoType, Double> refundedPrices = new HashMap<>();
+                           int restoredValue = 0;
+                           boolean partialAdjusted = false;
+                           try {
                            if (transactionMenu.getShopItem().getLimitedStockMode() != 0) {
                               int reserved = this.plugin
                                  .getLimitedStockProvider()
@@ -778,18 +843,23 @@ public class MenuHandler implements Listener {
 
                            if (stockReserved && transactionMenu.getShopItem().isBuyCommand() && this.plugin.commandItems) {
                               CommandHelper.executeCommandItem(transactionMenu.getShopItem(), player, CommandType.BUY, String.valueOf(amount), value);
+                              commandDelivered = true;
                               result = Transaction.Result.SUCCESS_COMMANDS_EXECUTED;
                            }
 
                            if (stockReserved && (!transactionMenu.getShopItem().isBuyCommand() || transactionMenu.getShopItem().isGiveItem())) {
+                              inventorySnapshot = player.getInventory().getContents();
                               int undelivered = PlayerItems.giveItems(player, transactionMenu.getShopItem(), value);
                               if (undelivered > 0 && value > 0) {
+                                 double partialRefund = amount / value * undelivered;
                                  this.plugin
                                     .getEcoHandler()
                                     .getEcon(transactionMenu.getShopItem().getEcoType())
-                                    .depositBalance(player, amount / value * undelivered);
+                                    .depositBalance(player, partialRefund);
+                                 refundedAmount += partialRefund;
                                  if (transactionMenu.getShopItem().getLimitedStockMode() != 0) {
                                     transactionMenu.addItemStock(undelivered);
+                                    restoredValue += undelivered;
                                     this.plugin.getLimitedStockProvider().sellItems(transactionMenu.getShopItem(), player.getUniqueId(), undelivered);
                                  }
 
@@ -797,11 +867,13 @@ public class MenuHandler implements Listener {
                                     player,
                                     Lang.COULD_NOT_STORE_ALL_ITEMS.get().replace("%amount%", Integer.toString(undelivered))
                                  );
-                                 amount -= amount / value * undelivered;
+                                 amount -= partialRefund;
                                  value -= undelivered;
+                                 partialAdjusted = true;
                               }
                            }
 
+                           delivered = true;
                            if (stockReserved && this.plugin.dynamicPricing && transactionMenu.getShopItem().isDynamicPricing()) {
                               this.plugin.getDynamicPricingProvider().buyItem(transactionMenu.getItemPath(), value);
                            }
@@ -814,6 +886,22 @@ public class MenuHandler implements Listener {
                               this.close(player);
                            } else {
                               transactionMenu.open(true);
+                           }
+                           } catch (RuntimeException exception) {
+                              if (delivered) {
+                                 SendMessage.errorMessage("Purchase completed but post-processing failed: " + exception.getMessage());
+                              } else {
+                                 this.rollbackFailedBuy(
+                                    player,
+                                    transactionMenu,
+                                    inventorySnapshot,
+                                    Math.max(0.0, partialAdjusted ? amount : amount - refundedAmount),
+                                    Math.max(0, partialAdjusted ? value : value - restoredValue),
+                                    commandDelivered,
+                                    stockReserved
+                                 );
+                                 result = Transaction.Result.TRANSACTION_CANCELLED;
+                              }
                            }
                         }
                      } else {
@@ -968,6 +1056,14 @@ public class MenuHandler implements Listener {
                            result = Transaction.Result.INSUFFICIENT_FUNDS;
                         } else {
                            boolean stockReserved = true;
+                           boolean commandDelivered = false;
+                           boolean delivered = false;
+                           ItemStack[] inventorySnapshot = null;
+                           double refundedAmount = 0.0;
+                           Map<EcoType, Double> refundedPrices = new HashMap<>();
+                           int restoredValue = 0;
+                           boolean partialAdjusted = false;
+                           try {
                            if (transactionMenu.getShopItem().getLimitedStockMode() != 0) {
                               int reserved = this.plugin
                                  .getLimitedStockProvider()
@@ -991,10 +1087,12 @@ public class MenuHandler implements Listener {
 
                            if (stockReserved && transactionMenu.getShopItem().isBuyCommand() && this.plugin.commandItems) {
                               CommandHelper.executeCommandItem(transactionMenu.getShopItem(), player, CommandType.BUY, map.toString(), value);
+                              commandDelivered = true;
                               result = Transaction.Result.SUCCESS_COMMANDS_EXECUTED;
                            }
 
                            if (stockReserved && (!transactionMenu.getShopItem().isBuyCommand() || transactionMenu.getShopItem().isGiveItem())) {
+                              inventorySnapshot = player.getInventory().getContents();
                               int undelivered = PlayerItems.giveItems(player, transactionMenu.getShopItem(), value);
                               if (undelivered > 0 && value > 0) {
                                  Map<EcoType, Double> refund = new HashMap<>();
@@ -1003,8 +1101,10 @@ public class MenuHandler implements Listener {
                                  }
 
                                  this.plugin.getEcoHandler().deposit(refund, player);
+                                 refund.forEach((key, amount) -> refundedPrices.merge(key, amount, Double::sum));
                                  if (transactionMenu.getShopItem().getLimitedStockMode() != 0) {
                                     transactionMenu.addItemStock(undelivered);
+                                    restoredValue += undelivered;
                                     this.plugin.getLimitedStockProvider().sellItems(transactionMenu.getShopItem(), player.getUniqueId(), undelivered);
                                  }
 
@@ -1018,9 +1118,11 @@ public class MenuHandler implements Listener {
 
                                  map = net;
                                  value -= undelivered;
+                                 partialAdjusted = true;
                               }
                            }
 
+                           delivered = true;
                            if (stockReserved && this.plugin.dynamicPricing && transactionMenu.getShopItem().isDynamicPricing()) {
                               this.plugin.getDynamicPricingProvider().buyItem(transactionMenu.getItemPath(), value);
                            }
@@ -1033,6 +1135,29 @@ public class MenuHandler implements Listener {
                               this.close(player);
                            } else {
                               transactionMenu.open(true);
+                           }
+                           } catch (RuntimeException exception) {
+                              if (delivered) {
+                                 SendMessage.errorMessage("Purchase completed but post-processing failed: " + exception.getMessage());
+                              } else {
+                                 Map<EcoType, Double> refund = partialAdjusted
+                                    ? (Map<EcoType, Double>)map
+                                    : new HashMap<>((Map<EcoType, Double>)map);
+                                 if (!partialAdjusted) {
+                                    refundedPrices.forEach((key, amount) -> refund.merge(key, -amount, Double::sum));
+                                 }
+
+                                 this.rollbackFailedBuy(
+                                    player,
+                                    transactionMenu,
+                                    inventorySnapshot,
+                                    refund,
+                                    Math.max(0, partialAdjusted ? value : value - restoredValue),
+                                    commandDelivered,
+                                    stockReserved
+                                 );
+                                 result = Transaction.Result.TRANSACTION_CANCELLED;
+                              }
                            }
                         }
                      } else {
@@ -1511,12 +1636,32 @@ public class MenuHandler implements Listener {
                   }
                }
 
+               boolean commandDelivered = false;
                if (shopItem.isBuyCommand() && this.plugin.commandItems) {
                   CommandHelper.executeCommandItem(shopItem, player, CommandType.BUY, String.valueOf(amount), stackSize);
+                  commandDelivered = true;
                }
 
                if (!shopItem.isBuyCommand() || shopItem.isGiveItem()) {
-                  int undelivered = PlayerItems.giveItems(player, shopItem, stackSize);
+                  ItemStack[] inventorySnapshot = player.getInventory().getContents();
+                  int undelivered;
+                  try {
+                     undelivered = PlayerItems.giveItems(player, shopItem, stackSize);
+                  } catch (RuntimeException exception) {
+                     player.getInventory().setContents(inventorySnapshot);
+                     if (!commandDelivered) {
+                        this.plugin.getEcoHandler().getEcon(shopItem).depositBalance(player, amount);
+                     }
+
+                     if (shopItem.getLimitedStockMode() != 0) {
+                        this.plugin.getLimitedStockProvider().sellItems(shopItem, player.getUniqueId(), stackSize);
+                     }
+
+                     SendMessage.errorMessage("Rolled back a failed quick purchase: " + exception.getMessage());
+                     this.callPost(shopItem, player, stackSize, amount, Transaction.Type.QUICK_BUY, Transaction.Result.TRANSACTION_CANCELLED);
+                     return false;
+                  }
+
                   if (undelivered > 0 && stackSize > 0) {
                      this.plugin.getEcoHandler().getEcon(shopItem.getEcoType()).depositBalance(player, amount / stackSize * undelivered);
                      if (shopItem.getLimitedStockMode() != 0) {
@@ -1649,12 +1794,32 @@ public class MenuHandler implements Listener {
                      }
                   }
 
+                  boolean commandDelivered = false;
                   if (shopItem.isBuyCommand() && this.plugin.commandItems) {
                      CommandHelper.executeCommandItem(shopItem, player, CommandType.BUY, prices.toString(), stackSize);
+                     commandDelivered = true;
                   }
 
                   if (!shopItem.isBuyCommand() || shopItem.isGiveItem()) {
-                     int undelivered = PlayerItems.giveItems(player, shopItem, stackSize);
+                     ItemStack[] inventorySnapshot = player.getInventory().getContents();
+                     int undelivered;
+                     try {
+                        undelivered = PlayerItems.giveItems(player, shopItem, stackSize);
+                     } catch (RuntimeException exception) {
+                        player.getInventory().setContents(inventorySnapshot);
+                        if (!commandDelivered) {
+                           this.plugin.getEcoHandler().deposit((Map<EcoType, Double>)prices, player);
+                        }
+
+                        if (shopItem.getLimitedStockMode() != 0) {
+                           this.plugin.getLimitedStockProvider().sellItems(shopItem, player.getUniqueId(), stackSize);
+                        }
+
+                        SendMessage.errorMessage("Rolled back a failed quick purchase: " + exception.getMessage());
+                        this.callPost(shopItem, player, stackSize, prices, Transaction.Type.QUICK_BUY, Transaction.Result.TRANSACTION_CANCELLED);
+                        return false;
+                     }
+
                      if (undelivered > 0 && stackSize > 0) {
                         Map<EcoType, Double> refund = new HashMap<>();
                         for (Object key : prices.keySet()) {

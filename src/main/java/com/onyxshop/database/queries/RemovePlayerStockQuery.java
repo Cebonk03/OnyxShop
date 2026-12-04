@@ -1,5 +1,7 @@
 package com.onyxshop.database.queries;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import com.onyxshop.database.SQLQueries;
 
@@ -15,6 +17,11 @@ public class RemovePlayerStockQuery implements Query {
    @Override
    public String format(String text) {
       return SQLQueries.REMOVE_PLAYER_STOCK.init(text, this.section, this.playerUUID);
+   }
+
+   @Override
+   public List<Object> getValues() {
+      return Arrays.asList(this.section, this.playerUUID);
    }
 
    @Override

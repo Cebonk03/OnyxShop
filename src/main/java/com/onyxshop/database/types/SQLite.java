@@ -22,8 +22,10 @@ import java.util.Map.Entry;
 import com.onyxshop.OnyxShop;
 import com.onyxshop.database.Database;
 import com.onyxshop.database.SQLBatch;
+import com.onyxshop.database.SQLQueries;
 import com.onyxshop.database.queries.ClearPlayerStockQuery;
 import com.onyxshop.database.queries.ClearStockQuery;
+import com.onyxshop.database.queries.DynamicStockQuery;
 import com.onyxshop.database.queries.GlobalRestockTimerQuery;
 import com.onyxshop.database.queries.ItemStockQuery;
 import com.onyxshop.database.queries.PlayerRestockTimerQuery;
@@ -38,11 +40,32 @@ import com.onyxshop.files.ConfigManager;
 import com.onyxshop.files.Lang;
 import com.onyxshop.methodes.SendMessage;
 import com.onyxshop.objects.PlayerPriceModifier;
+import com.onyxshop.objects.TransactionEntry;
 import com.onyxshop.providers.ScheduleManager;
 import com.onyxshop.util.SimplePair;
 import org.bukkit.Bukkit;
 
 public class SQLite implements Database {
+   private static String quote(String value) {
+      return "'" + SQLQueries.escape(value) + "'";
+   }
+
+   private static String quote(UUID value) {
+      return value == null ? "''" : quote(value.toString());
+   }
+
+   private static String quoteList(Iterable<String> values) {
+      StringBuilder builder = new StringBuilder();
+      for (String value : values) {
+         if (builder.length() > 0) {
+            builder.append("','");
+         }
+
+         builder.append(SQLQueries.escape(value));
+      }
+
+      return builder.toString();
+   }
    private Connection conn;
 
    public SQLite() {
@@ -240,6 +263,9 @@ public class SQLite implements Database {
             "CREATE TABLE IF NOT EXISTS sell_limit_schedules(item TEXT NOT NULL,mode INTEGER NOT NULL,restock TEXT NOT NULL,UNIQUE(item,mode));"
          );
          statement.executeUpdate("CREATE TABLE IF NOT EXISTS player_price_modifiers (uuid TEXT NOT NULL UNIQUE, data TEXT NOT NULL);");
+            statement.executeUpdate(
+               "CREATE TABLE IF NOT EXISTS transaction_log (id INTEGER PRIMARY KEY AUTOINCREMENT, date INTEGER NOT NULL, uuid TEXT NOT NULL, data TEXT NOT NULL, amount INTEGER NOT NULL, action TEXT NOT NULL, type TEXT NOT NULL, method TEXT NOT NULL);"
+            );
          statement.close();
       } catch (SQLException exception) {
          exception.printStackTrace();
@@ -557,13 +583,11 @@ public class SQLite implements Database {
    @Override
    public synchronized void executeQuery(SQLBatch.Type type, Query... types) {
       try {
-         Statement statement = this.conn.createStatement();
-
          for (Query query : types) {
-            statement.executeUpdate(query.format(this.getTable(type, query)));
+            try (PreparedStatement statement = prepare(this.conn, query.format(this.getTable(type, query)), query.getValues())) {
+               statement.executeUpdate();
+            }
          }
-
-         statement.close();
       } catch (SQLException exception) {
          SendMessage.errorMessage("SQLite query batch failed: " + exception.getMessage());
          exception.printStackTrace();
@@ -572,14 +596,74 @@ public class SQLite implements Database {
 
    @Override
    public synchronized void executeBatch(SQLBatch.Type type, Set<Query> values) throws SQLException {
-      Statement statement = this.conn.createStatement();
-
-      try {
-         for (Query query : values) {
-            statement.executeUpdate(query.format(this.getTable(type, query)));
+      for (Query query : values) {
+         try (PreparedStatement statement = prepare(this.conn, query.format(this.getTable(type, query)), query.getValues())) {
+            statement.executeUpdate();
          }
-      } finally {
-         statement.close();
+      }
+   }
+
+   private static PreparedStatement prepare(Connection connection, String sql, List<Object> values) throws SQLException {
+      PreparedStatement statement = connection.prepareStatement(sql);
+
+      for (int index = 0; index < values.size(); index++) {
+         statement.setObject(index + 1, values.get(index));
+      }
+
+      return statement;
+   }
+
+   @Override
+   public void saveTransaction(TransactionEntry entry) throws SQLException {
+      try (PreparedStatement statement = this.conn.prepareStatement(
+         "INSERT INTO transaction_log (date,uuid,data,amount,action,type,method) VALUES(?,?,?,?,?,?,?);"
+      )) {
+         statement.setLong(1, entry.date);
+         statement.setString(2, entry.playerUUID);
+         statement.setString(3, entry.dataJson);
+         statement.setInt(4, entry.amount);
+         statement.setString(5, entry.action);
+         statement.setString(6, entry.type);
+         statement.setString(7, entry.method);
+         statement.executeUpdate();
+      }
+   }
+
+   @Override
+   public List<TransactionEntry> loadTransactions(long from, long to) throws SQLException {
+      ArrayList<TransactionEntry> values = new ArrayList<>();
+
+      try (PreparedStatement statement = this.conn.prepareStatement(
+         "SELECT date,uuid,data,amount,action,type,method FROM transaction_log WHERE date >= ? AND date <= ? ORDER BY date DESC;"
+      )) {
+         statement.setLong(1, from);
+         statement.setLong(2, to);
+
+         try (ResultSet resultSet = statement.executeQuery()) {
+            while (resultSet.next()) {
+               values.add(
+                  new TransactionEntry(
+                     resultSet.getLong(1),
+                     resultSet.getString(2),
+                     resultSet.getString(3),
+                     resultSet.getInt(4),
+                     resultSet.getString(5),
+                     resultSet.getString(6),
+                     resultSet.getString(7)
+                  )
+               );
+            }
+         }
+      }
+
+      return values;
+   }
+
+   @Override
+   public int removeExpiredTransactions(long olderThan) throws SQLException {
+      try (PreparedStatement statement = this.conn.prepareStatement("DELETE FROM transaction_log WHERE date < ?;")) {
+         statement.setLong(1, olderThan);
+         return statement.executeUpdate();
       }
    }
 
@@ -600,6 +684,8 @@ public class SQLite implements Database {
                return "playerstock";
             } else if (query instanceof RestockScheduleQuery) {
                return "item_stock_schedules";
+            } else if (query instanceof DynamicStockQuery) {
+               return "dynamicStock";
             }
          case SELL_LIMIT:
             if (query instanceof ItemStockQuery
@@ -617,6 +703,8 @@ public class SQLite implements Database {
             } else if (query instanceof RestockScheduleQuery) {
                return "sell_limit_schedules";
             }
+         case TRANSACTION:
+            return "transaction_log";
          default:
             return null;
       }

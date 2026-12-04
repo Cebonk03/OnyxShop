@@ -198,6 +198,8 @@ permissions:
       OnyxShop.editshop.globalsell.*: true
       OnyxShop.editshop.playersell.*: true
       OnyxShop.editshop.rotatingshop.*: true
+      OnyxShop.editshop.modifiers.*: true
+      OnyxShop.editshop.database.*: true
       OnyxShop.editshop.logs.*: true
   OnyxShop.editshop.dynamicpricing.*:
     default: op
@@ -229,6 +231,16 @@ permissions:
     default: op
     children:
       OnyxShop.editshop.rotatingshop.rotate: true
+  OnyxShop.editshop.modifiers.*:
+    default: op
+    children:
+      OnyxShop.editshop.modifiers.set: true
+      OnyxShop.editshop.modifiers.remove: true
+      OnyxShop.editshop.modifiers.check: true
+  OnyxShop.editshop.database.*:
+    default: op
+    children:
+      OnyxShop.editshop.database.cleanup: true
   OnyxShop.editshop.shopstands.*:
     default: op
     children:

@@ -22,8 +22,10 @@ import com.zaxxer.hikari.HikariDataSource;
 import com.onyxshop.OnyxShop;
 import com.onyxshop.database.Database;
 import com.onyxshop.database.SQLBatch;
+import com.onyxshop.database.SQLQueries;
 import com.onyxshop.database.queries.ClearPlayerStockQuery;
 import com.onyxshop.database.queries.ClearStockQuery;
+import com.onyxshop.database.queries.DynamicStockQuery;
 import com.onyxshop.database.queries.GlobalRestockTimerQuery;
 import com.onyxshop.database.queries.ItemStockQuery;
 import com.onyxshop.database.queries.PlayerRestockTimerQuery;
@@ -37,11 +39,32 @@ import com.onyxshop.database.queries.UpdatePlayerStockQuery;
 import com.onyxshop.files.ConfigManager;
 import com.onyxshop.methodes.SendMessage;
 import com.onyxshop.objects.PlayerPriceModifier;
+import com.onyxshop.objects.TransactionEntry;
 import com.onyxshop.providers.ScheduleManager;
 import com.onyxshop.util.SimplePair;
 import org.bukkit.Bukkit;
 
 public class MySQL implements Database {
+   private static String quote(String value) {
+      return "'" + SQLQueries.escape(value) + "'";
+   }
+
+   private static String quote(UUID value) {
+      return value == null ? "''" : quote(value.toString());
+   }
+
+   private static String quoteList(Iterable<String> values) {
+      StringBuilder builder = new StringBuilder();
+      for (String value : values) {
+         if (builder.length() > 0) {
+            builder.append("','");
+         }
+
+         builder.append(SQLQueries.escape(value));
+      }
+
+      return builder.toString();
+   }
    private HikariDataSource pool;
    private final String tablePrefix = ConfigManager.getConfig().getString("mysql.table-prefix");
    private final String dynamicStock = this.tablePrefix + "dynamicStock";
@@ -56,6 +79,7 @@ public class MySQL implements Database {
    private final String playerSellLimits = this.tablePrefix + "playerSellLimits";
    private final String sell_limit_schedules = this.tablePrefix + "sell_limit_schedules";
    private final String player_price_modifiers = this.tablePrefix + "player_price_modifiers";
+   private final String transactionLog = this.tablePrefix + "transaction_log";
 
    public MySQL() {
    }
@@ -64,6 +88,7 @@ public class MySQL implements Database {
    public boolean connect() {
       try {
          HikariConfig hikariConfig = new HikariConfig();
+         hikariConfig.setDriverClassName("com.mysql.cj.jdbc.Driver");
          hikariConfig.setJdbcUrl(
             "jdbc:mysql://"
                + ConfigManager.getConfig().getString("mysql.host")
@@ -108,43 +133,46 @@ public class MySQL implements Database {
             Statement statement = connection.createStatement();
 
             try {
-               statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + this.dynamicStock + " (item VARCHAR(100) NOT NULL, stock INT NOT NULL, UNIQUE(item));");
-               statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + this.maxStocks + " (item VARCHAR(100) NOT NULL, maxStock INT NOT NULL, UNIQUE(item));");
+               statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + this.dynamicStock + " (item VARCHAR(100) NOT NULL, stock INT NOT NULL, UNIQUE(item)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+               statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + this.maxStocks + " (item VARCHAR(100) NOT NULL, maxStock INT NOT NULL, UNIQUE(item)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
                statement.executeUpdate(
                   "CREATE TABLE IF NOT EXISTS "
                      + this.playerstock
-                     + " (item VARCHAR(100) NOT NULL, uuid VARCHAR(50) NOT NULL, amount INTEGER NOT NULL, restock TEXT, UNIQUE(item,uuid));"
+                     + " (item VARCHAR(100) NOT NULL, uuid VARCHAR(50) NOT NULL, amount INTEGER NOT NULL, restock TEXT, UNIQUE(item,uuid)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
                );
                statement.executeUpdate(
-                  "CREATE TABLE IF NOT EXISTS " + this.itemstock + " (item VARCHAR(100) NOT NULL, amount INT NOT NULL, restock VARCHAR(50), UNIQUE(item));"
+                  "CREATE TABLE IF NOT EXISTS " + this.itemstock + " (item VARCHAR(100) NOT NULL, amount INT NOT NULL, restock VARCHAR(50), UNIQUE(item)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
                );
-               statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + this.originalStock + " (item VARCHAR(100) NOT NULL,amount INT NOT NULL, UNIQUE(item));");
+               statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + this.originalStock + " (item VARCHAR(100) NOT NULL,amount INT NOT NULL, UNIQUE(item)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
                statement.executeUpdate(
                   "CREATE TABLE IF NOT EXISTS "
                      + this.item_stock_schedules
-                     + "(item VARCHAR(100) NOT NULL,mode INT NOT NULL,restock TEXT NOT NULL,UNIQUE(item,mode));"
+                     + "(item VARCHAR(100) NOT NULL,mode INT NOT NULL,restock TEXT NOT NULL,UNIQUE(item,mode)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
                );
                statement.executeUpdate(
                   "CREATE TABLE IF NOT EXISTS "
                      + this.rotating_shop_sync
-                     + "(shop VARCHAR(100) NOT NULL,items TEXT NOT NULL,nextRotation BIGINT NOT NULL,UNIQUE(shop));"
+                     + "(shop VARCHAR(100) NOT NULL,items TEXT NOT NULL,nextRotation BIGINT NOT NULL,UNIQUE(shop)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
                );
                statement.executeUpdate(
                   "CREATE TABLE IF NOT EXISTS "
                      + this.playerSellLimits
-                     + " (item VARCHAR(100) NOT NULL, uuid VARCHAR(50) NOT NULL, amount INTEGER NOT NULL, restock TEXT, UNIQUE(item,uuid));"
+                     + " (item VARCHAR(100) NOT NULL, uuid VARCHAR(50) NOT NULL, amount INTEGER NOT NULL, restock TEXT, UNIQUE(item,uuid)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
                );
                statement.executeUpdate(
-                  "CREATE TABLE IF NOT EXISTS " + this.sellLimits + " (item VARCHAR(100) NOT NULL, amount INT NOT NULL, restock VARCHAR(50), UNIQUE(item));"
+                  "CREATE TABLE IF NOT EXISTS " + this.sellLimits + " (item VARCHAR(100) NOT NULL, amount INT NOT NULL, restock VARCHAR(50), UNIQUE(item)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
                );
-               statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + this.originalLimits + " (item VARCHAR(100) NOT NULL,amount INT NOT NULL, UNIQUE(item));");
+               statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + this.originalLimits + " (item VARCHAR(100) NOT NULL,amount INT NOT NULL, UNIQUE(item)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
                statement.executeUpdate(
                   "CREATE TABLE IF NOT EXISTS "
                      + this.sell_limit_schedules
-                     + "(item VARCHAR(100) NOT NULL,mode INT NOT NULL,restock TEXT NOT NULL,UNIQUE(item,mode));"
+                     + "(item VARCHAR(100) NOT NULL,mode INT NOT NULL,restock TEXT NOT NULL,UNIQUE(item,mode)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
                );
                statement.executeUpdate(
-                  "CREATE TABLE IF NOT EXISTS " + this.player_price_modifiers + " (uuid VARCHAR(36) NOT NULL, data VARCHAR(15360) NOT NULL,UNIQUE(uuid));"
+                  "CREATE TABLE IF NOT EXISTS " + this.player_price_modifiers + " (uuid VARCHAR(36) NOT NULL, data VARCHAR(15360) NOT NULL,UNIQUE(uuid)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
+               );
+               statement.executeUpdate(
+                  "CREATE TABLE IF NOT EXISTS " + this.transactionLog + " (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, date BIGINT NOT NULL, uuid VARCHAR(36) NOT NULL, data TEXT NOT NULL, amount INT NOT NULL, action VARCHAR(20) NOT NULL, type VARCHAR(20) NOT NULL, method VARCHAR(20) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
                );
             } catch (Throwable exception) {
                if (statement != null) {
@@ -507,45 +535,11 @@ public class MySQL implements Database {
 
    @Override
    public void executeQuery(SQLBatch.Type type, Query... types) {
-      try {
-         Connection connection = this.pool.getConnection();
-
-         try {
-            Statement statement = connection.createStatement();
-
-            try {
-               for (Query query : types) {
-                  statement.executeUpdate(query.format(this.getTable(type, query)));
-               }
-            } catch (Throwable exception) {
-               if (statement != null) {
-                  try {
-                     statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
-                  }
-               }
-
-               throw exception;
+      try (Connection connection = this.pool.getConnection()) {
+         for (Query query : types) {
+            try (PreparedStatement statement = prepare(connection, query.format(this.getTable(type, query)), query.getValues())) {
+               statement.executeUpdate();
             }
-
-            if (statement != null) {
-               statement.close();
-            }
-         } catch (Throwable exception) {
-            if (connection != null) {
-               try {
-                  connection.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
-               }
-            }
-
-            throw exception;
-         }
-
-         if (connection != null) {
-            connection.close();
          }
       } catch (SQLException exception) {
          exception.printStackTrace();
@@ -554,44 +548,79 @@ public class MySQL implements Database {
 
    @Override
    public void executeBatch(SQLBatch.Type type, Set<Query> values) throws SQLException {
-      Connection connection = this.pool.getConnection();
-
-      try {
-         Statement statement = connection.createStatement();
-
-         try {
-            for (Query query : values) {
-               statement.executeUpdate(query.format(this.getTable(type, query)));
-            }
-         } catch (Throwable exception) {
-            if (statement != null) {
-               try {
-                  statement.close();
-               } catch (Throwable exception2) {
-                  exception.addSuppressed(exception2);
-               }
-            }
-
-            throw exception;
-         }
-
-         if (statement != null) {
-            statement.close();
-         }
-      } catch (Throwable exception) {
-         if (connection != null) {
-            try {
-               connection.close();
-            } catch (Throwable exception2) {
-               exception.addSuppressed(exception2);
+      try (Connection connection = this.pool.getConnection()) {
+         for (Query query : values) {
+            try (PreparedStatement statement = prepare(connection, query.format(this.getTable(type, query)), query.getValues())) {
+               statement.executeUpdate();
             }
          }
+      }
+   }
 
-         throw exception;
+   private static PreparedStatement prepare(Connection connection, String sql, List<Object> values) throws SQLException {
+      PreparedStatement statement = connection.prepareStatement(sql);
+
+      for (int index = 0; index < values.size(); index++) {
+         statement.setObject(index + 1, values.get(index));
       }
 
-      if (connection != null) {
-         connection.close();
+      return statement;
+   }
+
+   @Override
+   public void saveTransaction(TransactionEntry entry) throws SQLException {
+      try (Connection connection = this.pool.getConnection();
+           PreparedStatement statement = connection.prepareStatement(
+              "INSERT INTO " + this.transactionLog + " (date,uuid,data,amount,action,type,method) VALUES(?,?,?,?,?,?,?);"
+           )) {
+         statement.setLong(1, entry.date);
+         statement.setString(2, entry.playerUUID);
+         statement.setString(3, entry.dataJson);
+         statement.setInt(4, entry.amount);
+         statement.setString(5, entry.action);
+         statement.setString(6, entry.type);
+         statement.setString(7, entry.method);
+         statement.executeUpdate();
+      }
+   }
+
+   @Override
+   public List<TransactionEntry> loadTransactions(long from, long to) throws SQLException {
+      ArrayList<TransactionEntry> values = new ArrayList<>();
+
+      try (Connection connection = this.pool.getConnection();
+           PreparedStatement statement = connection.prepareStatement(
+              "SELECT date,uuid,data,amount,action,type,method FROM " + this.transactionLog + " WHERE date >= ? AND date <= ? ORDER BY date DESC;"
+           )) {
+         statement.setLong(1, from);
+         statement.setLong(2, to);
+
+         try (ResultSet resultSet = statement.executeQuery()) {
+            while (resultSet.next()) {
+               values.add(
+                  new TransactionEntry(
+                     resultSet.getLong(1),
+                     resultSet.getString(2),
+                     resultSet.getString(3),
+                     resultSet.getInt(4),
+                     resultSet.getString(5),
+                     resultSet.getString(6),
+                     resultSet.getString(7)
+                  )
+               );
+            }
+         }
+      }
+
+      return values;
+   }
+
+   @Override
+   public int removeExpiredTransactions(long olderThan) throws SQLException {
+      try (Connection connection = this.pool.getConnection();
+           PreparedStatement statement = connection.prepareStatement("DELETE FROM " + this.transactionLog + " WHERE date < ?;")) {
+         statement.setLong(1, olderThan);
+         return statement.executeUpdate();
       }
    }
 
@@ -612,6 +641,8 @@ public class MySQL implements Database {
                return this.playerstock;
             } else if (query instanceof RestockScheduleQuery) {
                return this.item_stock_schedules;
+            } else if (query instanceof DynamicStockQuery) {
+               return this.dynamicStock;
             }
          case SELL_LIMIT:
             if (query instanceof ItemStockQuery
@@ -629,6 +660,8 @@ public class MySQL implements Database {
             } else if (query instanceof RestockScheduleQuery) {
                return this.sell_limit_schedules;
             }
+         case TRANSACTION:
+            return this.transactionLog;
          default:
             return null;
       }

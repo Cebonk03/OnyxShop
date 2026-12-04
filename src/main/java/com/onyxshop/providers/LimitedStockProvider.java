@@ -6,6 +6,7 @@ import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.TimeZone;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -67,18 +68,16 @@ public class LimitedStockProvider {
    public LimitedStockProvider(OnyxShop plugin, Database database) {
       this.plugin = plugin;
       this.database = database;
-      this.cache = database instanceof SQLite;
+      // Every backend now keeps the in-memory stock authoritative and persists through the
+      // ordered async batch writer; reads must never hit the database between a reservation and
+      // its queued write or two purchases can observe the same pre-decrement value.
+      this.cache = true;
+      this.sqlBatch = new SQLBatch(this.plugin, this.database, SQLBatch.Type.STOCK);
       SendMessage.infoMessage(Lang.LOADING_ITEM_STOCK.get());
       this.loadItemStockModes();
       this.loadRestockTimes();
+      this.loadItemStock();
       this.startRestockTimers();
-      if (this.cache) {
-         this.sqlBatch = new SQLBatch(this.plugin, this.database, SQLBatch.Type.STOCK);
-      }
-
-      if (this.cache || this.plugin.displayCache) {
-         this.loadItemStock();
-      }
 
       this.reloadOriginals();
       this.plugin.itemStock = true;
@@ -208,7 +207,7 @@ public class LimitedStockProvider {
          .build();
       Trigger trigger = TriggerBuilder.newTrigger()
          .withIdentity(item.getItemPath() + "_TRIGGER", "ONYX_RESTOCK_ITEM_STOCK")
-         .withSchedule(CronScheduleBuilder.cronSchedule(text))
+         .withSchedule(CronScheduleBuilder.cronSchedule(text).inTimeZone(TimeZone.getTimeZone(ConfigManager.getConfig().getString("scheduler.timezone", "UTC"))))
          .build();
       Date next;
       if (!this.restockSchedulers.containsKey(item)) {
@@ -543,11 +542,7 @@ public class LimitedStockProvider {
    }
 
    private void persistItemStock(String itemId, int stock) {
-      if (this.cache) {
-         this.sqlBatch.addQuery(new ItemStockQuery(itemId, stock));
-      } else {
-         this.database.setItemStock(itemId, stock);
-      }
+      this.sqlBatch.addQuery(new ItemStockQuery(itemId, stock));
    }
 
    public int getItemStock(String itemId) {
@@ -894,18 +889,20 @@ public class LimitedStockProvider {
          return;
       }
 
-      ScheduleManager.Item item = new ScheduleManager.Item(itemId, restockTime);
-      this.restockSchedulers.put(item, value);
-      if (this.cache) {
-         this.sqlBatch.addQuery(new RestockScheduleQuery(item, value));
-      }
+      synchronized (this.STOCK_LOCK) {
+         ScheduleManager.Item item = new ScheduleManager.Item(itemId, restockTime);
+         this.restockSchedulers.put(item, value);
+         if (this.cache) {
+            this.sqlBatch.addQuery(new RestockScheduleQuery(item, value));
+         }
 
-      if (restockTime == 2) {
-         int playerStock = this.getPlayerStock(itemId);
-         this.setPlayerStock(null, itemId, playerStock);
-      } else if (restockTime == 1) {
-         int globalStock = this.getGlobalStock(itemId);
-         this.setItemStock(itemId, globalStock);
+         if (restockTime == 2) {
+            int playerStock = this.getPlayerStock(itemId);
+            this.setPlayerStock(null, itemId, playerStock);
+         } else if (restockTime == 1) {
+            int globalStock = this.getGlobalStock(itemId);
+            this.setItemStock(itemId, globalStock);
+         }
       }
    }
 
@@ -1065,13 +1062,8 @@ public class LimitedStockProvider {
    }
 
    private void persistPlayerStock(UUID playerId, String itemId, int value) {
-      if (this.database instanceof MySQL || this.database instanceof PostgreSQL) {
-         if (playerId == null) {
-            this.database.setPlayerStockAmount(itemId, value);
-         } else {
-            this.database.setPlayerStockAmount(playerId, itemId, value);
-         }
-      }
+      // updateCachedPlayerStock already enqueues the correct playerstock query in cache mode and
+      // handles the null-player default row; enqueueing here too would double-write it.
    }
 
    public int getPlayerStock(UUID playerId, String itemId) {

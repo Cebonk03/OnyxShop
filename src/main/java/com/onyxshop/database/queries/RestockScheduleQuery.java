@@ -1,5 +1,7 @@
 package com.onyxshop.database.queries;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import com.onyxshop.database.SQLQueries;
 import com.onyxshop.providers.ScheduleManager;
@@ -21,6 +23,11 @@ public class RestockScheduleQuery implements Query {
    @Override
    public String formatPostgres(String text) {
       return SQLQueries.SAVE_RESTOCK_SCHEDULE_PG.init(text, this.item.getItemPath(), this.item.mode, this.next);
+   }
+
+   @Override
+   public List<Object> getValues() {
+      return Arrays.asList(this.item.getItemPath(), this.item.mode, this.next);
    }
 
    @Override

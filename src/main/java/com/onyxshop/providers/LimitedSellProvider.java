@@ -6,6 +6,7 @@ import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.TimeZone;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -65,18 +66,15 @@ public class LimitedSellProvider {
    public LimitedSellProvider(OnyxShop plugin, Database database) {
       this.plugin = plugin;
       this.database = database;
-      this.cache = database instanceof SQLite;
+      // See LimitedStockProvider: the in-memory limits are authoritative on every backend and
+      // writes go through the ordered batch writer so reads never observe a stale queued row.
+      this.cache = true;
+      this.sqlBatch = new SQLBatch(this.plugin, this.database, SQLBatch.Type.SELL_LIMIT);
       SendMessage.infoMessage(Lang.LOADING_LIMITED_SELL.get());
       this.loadLimitedSellModes();
       this.loadRestockTimes();
+      this.loadItemLimits();
       this.startRestockTimers();
-      if (this.cache) {
-         this.sqlBatch = new SQLBatch(this.plugin, this.database, SQLBatch.Type.SELL_LIMIT);
-      }
-
-      if (this.cache || this.plugin.displayCache) {
-         this.loadItemLimits();
-      }
 
       this.reloadOriginals();
       this.plugin.sellLimits = true;
@@ -206,7 +204,7 @@ public class LimitedSellProvider {
          .build();
       Trigger trigger = TriggerBuilder.newTrigger()
          .withIdentity(item.getItemPath() + "_TRIGGER", "ONYX_RESTOCK_ITEM_LIMIT")
-         .withSchedule(CronScheduleBuilder.cronSchedule(text))
+         .withSchedule(CronScheduleBuilder.cronSchedule(text).inTimeZone(TimeZone.getTimeZone(ConfigManager.getConfig().getString("scheduler.timezone", "UTC"))))
          .build();
       Date next;
       if (!this.restockSchedulers.containsKey(item)) {
@@ -430,7 +428,7 @@ public class LimitedSellProvider {
       if (this.PLAYER_RESTOCK_TIMER.containsKey(itemId)) {
          this.PLAYER_RESTOCK_TIMER.get(itemId).put(playerId, restockTime);
       } else {
-         HashMap map = new HashMap();
+         Map<UUID, Long> map = new ConcurrentHashMap<>();
          map.put(playerId, restockTime);
          this.PLAYER_RESTOCK_TIMER.put(itemId, map);
       }
@@ -828,7 +826,7 @@ public class LimitedSellProvider {
          try {
             this.CASHED_PLAYER_LIMITS.get(itemId).put(uniqueId, limit);
          } catch (NullPointerException exception) {
-            HashMap map = new HashMap();
+            Map<UUID, Integer> map = new ConcurrentHashMap<>();
             map.put(uniqueId, limit);
             this.CASHED_PLAYER_LIMITS.put(itemId, map);
          }
@@ -944,17 +942,9 @@ public class LimitedSellProvider {
    }
 
    private void setPlayerLimit(UUID playerId, String text, int limit) {
-      if (this.cache || this.plugin.displayCache) {
-         this.updateCachedPlayerLimit(text, playerId, limit);
-      }
-
-      if (this.database instanceof MySQL || this.database instanceof PostgreSQL) {
-         if (playerId == null) {
-            this.database.setPlayerSellLimit(text, limit);
-         } else {
-            this.database.setPlayerSellLimit(playerId, text, limit);
-         }
-      }
+      // updateCachedPlayerLimit already enqueues the correct playerstock/sellLimits query in
+      // cache mode; enqueueing again here would overwrite the row and clear its restock timer.
+      this.updateCachedPlayerLimit(text, playerId, limit);
    }
 
    public int getPlayerLimit(UUID playerId, String text) {

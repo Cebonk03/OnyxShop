@@ -3,6 +3,7 @@ package com.onyxshop.files;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -42,7 +43,9 @@ import java.util.stream.Stream;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import com.onyxshop.OnyxShop;
+import com.onyxshop.database.SQLBatch;
 import com.onyxshop.database.SQLQueries;
+import com.onyxshop.database.queries.TransactionQuery;
 import com.onyxshop.methodes.SendMessage;
 import com.onyxshop.objects.ShopItem;
 import com.onyxshop.util.EcoType;
@@ -66,6 +69,7 @@ public class TransactionLog {
    private final Object transactionLock = new Object();
    private final OnyxShop plugin;
    private volatile List<TransactionLog.SimpleTransaction> TRANSACTION_CACHE;
+   private boolean pruneStarted;
 
    public TransactionLog(OnyxShop plugin) {
       this.plugin = plugin;
@@ -88,11 +92,34 @@ public class TransactionLog {
 
       try {
          this.db = new TransactionLog.Database();
+         this.startPruneTask();
          return true;
       } catch (IOException exception) {
          SendMessage.warnMessage("Failed to create transaction directory...");
          return false;
       }
+   }
+
+   private void startPruneTask() {
+      if (this.pruneStarted) {
+         return;
+      }
+
+      this.pruneStarted = true;
+      this.plugin.runTaskAsyncTimer(() -> {
+         if (this.plugin.getProviderManager().getDatabase() == null) {
+            return;
+         }
+
+         try {
+            long cutoff = System.currentTimeMillis()
+               - ConfigManager.getDuration("database-cleanup.remove-transaction-data-after", "6mo");
+            this.plugin.getProviderManager().getDatabase().removeExpiredTransactions(cutoff);
+         } catch (SQLException exception) {
+            SendMessage.errorMessage("Failed to prune expired transaction log rows: " + exception.getMessage());
+            exception.printStackTrace();
+         }
+      }, 20L * 60L * 60L * 24L, 20L * 60L * 60L * 24L);
    }
 
    public void log(String text) {
@@ -554,331 +581,99 @@ public class TransactionLog {
    }
 
    private class Database {
-      private Connection conn;
-      private final String table;
-      private final LinkedList<TransactionLog.Table> tables = new LinkedList<>();
-      private final ArrayList<TransactionLog.PendingEntry> multiple_item_transactions = new ArrayList<>();
-      private final ArrayList<TransactionLog.PendingEntry> single_item_transactions = new ArrayList<>();
+      private final TransactionLog.SimpleMonth month = new TransactionLog.SimpleMonth(
+         Calendar.getInstance().get(2) + 1, Calendar.getInstance().get(1)
+      );
+      private final SQLBatch sqlBatch = new SQLBatch(
+         TransactionLog.this.plugin, TransactionLog.this.plugin.getProviderManager().getDatabase(), SQLBatch.Type.TRANSACTION
+      );
 
       public List<TransactionLog.SimpleMonth> getAllLoaded() {
-         return this.tables.stream().map(element -> element.date).collect(Collectors.toList());
+         return Collections.singletonList(this.month);
       }
 
       public List<TransactionLog.SimpleMonth> getAllSince(TransactionLog.SimpleMonth simpleMonth) {
-         return this.getAllLoaded().stream().filter(element -> element.equals(simpleMonth) || element.isLaterThen(simpleMonth)).collect(Collectors.toList());
+         return Collections.singletonList(this.month);
       }
 
       public Database() throws IOException {
-         Calendar calendar = Calendar.getInstance();
-         this.table = "TRANSACTIONS_" + (calendar.get(2) + 1) + "_" + calendar.get(1);
-
-         try {
-            Files.createDirectory(Paths.get(TransactionLog.this.plugin.getDataFolder() + File.separator + "transactions"));
-         } catch (FileAlreadyExistsException exception) {
-         }
-
-         this.connect();
       }
 
       public boolean connect() {
-         try {
-            Class.forName("org.sqlite.JDBC");
-            this.conn = DriverManager.getConnection(
-               "jdbc:sqlite:" + TransactionLog.this.plugin.getDataFolder() + File.separator + "transactions" + File.separator + "transactions.db"
-            );
-            this.createTable();
-            this.loadTables();
-            return true;
-         } catch (Exception exception) {
-            SendMessage.errorMessage(Lang.ERROR_OCCURRED_WHILE_CONNECTING_TO_DATABASE.get());
-            exception.printStackTrace();
-            return false;
-         }
+         return true;
       }
 
-      private void createTable() {
-         try {
-            Statement statement = this.conn.createStatement();
-            statement.executeUpdate(
-               "CREATE TABLE IF NOT EXISTS MULTIPLE_ITEM_"
-                  + this.table
-                  + " (date REAL NOT NULL,uuid TEXT NOT NULL,items TEXT NOT NULL,prices TEXT NOT NULL,amount INTEGER NOT NULL,action TEXT NOT NULL,method TEXT NOT NULL);"
-            );
-            statement.executeUpdate(
-               "CREATE TABLE IF NOT EXISTS SINGLE_ITEM_"
-                  + this.table
-                  + " (date REAL NOT NULL,uuid TEXT NOT NULL,item TEXT NOT NULL,prices TEXT NOT NULL,amount INTEGER NOT NULL,action TEXT NOT NULL,method TEXT NOT NULL);"
-            );
-            statement.close();
-         } catch (SQLException exception) {
-            exception.printStackTrace();
-         }
+      private void cacheSingle(String playerId, String itemPath, String pricesJson, int value, Transaction.Type type, Transaction.Mode mode) {
+         JsonObject data = new JsonObject();
+         data.addProperty("item", itemPath);
+         data.addProperty("prices", pricesJson);
+         this.save(playerId, data.toString(), value, type, mode);
       }
 
-      private void loadTables() {
-         HashSet<String> values = new HashSet<>();
-
-         try {
-            Statement statement = this.conn.createStatement();
-
-            try {
-               ResultSet resultSet = statement.executeQuery("SELECT name FROM sqlite_master WHERE type = 'table';");
-
-               try {
-                  while (resultSet.next()) {
-                     values.add(resultSet.getString(1));
-                  }
-               } catch (Throwable exception) {
-                  if (resultSet != null) {
-                     try {
-                        resultSet.close();
-                     } catch (Throwable exception2) {
-                        exception.addSuppressed(exception2);
-                     }
-                  }
-
-                  throw exception;
-               }
-
-               if (resultSet != null) {
-                  resultSet.close();
-               }
-            } catch (Throwable exception) {
-               if (statement != null) {
-                  try {
-                     statement.close();
-                  } catch (Throwable exception2) {
-                     exception.addSuppressed(exception2);
-                  }
-               }
-
-               throw exception;
-            }
-
-            if (statement != null) {
-               statement.close();
-            }
-         } catch (SQLException exception) {
-            SendMessage.errorMessage("Failed to load transaction tables");
-            exception.printStackTrace();
-         }
-
-         for (String text : values) {
-            try {
-               TransactionLog.SimpleMonth simpleMonth = TransactionLog.this.new SimpleMonth(text);
-               TransactionLog.Table table = this.tables
-                  .stream()
-                  .filter(element -> element.date.equals(simpleMonth))
-                  .findFirst()
-                  .orElse(TransactionLog.this.new Table(simpleMonth));
-               if (text.contains("MULTIPLE")) {
-                  table.multiple_items = text;
-               } else if (text.contains("SINGLE")) {
-                  table.single_items = text;
-               }
-
-               this.tables.remove(table);
-               this.tables.add(table);
-            } catch (ArrayIndexOutOfBoundsException | NumberFormatException exception) {
-            }
-         }
-
-         Collections.sort(this.tables, new Comparator<TransactionLog.Table>() {
-            public int compare(TransactionLog.Table table, TransactionLog.Table table2) {
-               return table.date.compareTo(table2.date);
-            }
-         });
+      private void cacheMultiple(String playerId, String itemsJson, String pricesJson, int value, Transaction.Type type, Transaction.Mode mode) {
+         JsonObject data = new JsonObject();
+         data.addProperty("items", itemsJson);
+         data.addProperty("prices", pricesJson);
+         this.save(playerId, data.toString(), value, type, mode);
       }
 
-      private synchronized void executeBatch(List<TransactionLog.PendingEntry> values) {
-         if (values.isEmpty()) {
-            return;
-         }
-
-         try {
-            for (TransactionLog.PendingEntry pendingEntry : values) {
-               PreparedStatement statement = this.conn
-                  .prepareStatement("INSERT INTO " + pendingEntry.table + " (date, uuid, " + pendingEntry.column + ", prices, amount, action, method) VALUES(?,?,?,?,?,?,?);");
-
-               try {
-                  statement.setLong(1, pendingEntry.date);
-                  statement.setString(2, pendingEntry.uuid);
-                  statement.setString(3, pendingEntry.payload);
-                  statement.setString(4, pendingEntry.prices);
-                  statement.setInt(5, pendingEntry.amount);
-                  statement.setString(6, pendingEntry.action);
-                  statement.setString(7, pendingEntry.method);
-                  statement.executeUpdate();
-               } finally {
-                  statement.close();
-               }
-            }
-         } catch (SQLException exception) {
-            SendMessage.errorMessage("Failed to write " + values.size() + " transaction log entries: " + exception.getMessage());
-            exception.printStackTrace();
-         }
-      }
-
-      private void cacheMultiple(String type, String text, String text2, int value, Transaction.Type type2, Transaction.Mode mode) {
-         List<TransactionLog.PendingEntry> flush = null;
-         synchronized (this.pendingLock) {
-            this.multiple_item_transactions
-               .add(new TransactionLog.PendingEntry("MULTIPLE_ITEM_" + this.table, "items", type, text, text2, value, mode.name(), type2.enumName()));
-            if (this.multiple_item_transactions.size() >= 10) {
-               flush = new ArrayList<>(this.multiple_item_transactions);
-               this.multiple_item_transactions.clear();
-            }
-         }
-
-         if (flush != null) {
-            List<TransactionLog.PendingEntry> values = flush;
-            TransactionLog.this.plugin.runTaskAsync(() -> this.executeBatch(values));
-         }
-      }
-
-      private void cacheSingle(String type, String text, String text2, int value, Transaction.Type type2, Transaction.Mode mode) {
-         List<TransactionLog.PendingEntry> flush = null;
-         synchronized (this.pendingLock) {
-            this.single_item_transactions
-               .add(new TransactionLog.PendingEntry("SINGLE_ITEM_" + this.table, "item", type, text, text2, value, mode.name(), type2.enumName()));
-            if (this.single_item_transactions.size() >= 10) {
-               flush = new ArrayList<>(this.single_item_transactions);
-               this.single_item_transactions.clear();
-            }
-         }
-
-         if (flush != null) {
-            List<TransactionLog.PendingEntry> values = flush;
-            TransactionLog.this.plugin.runTaskAsync(() -> this.executeBatch(values));
-         }
+      private void save(String playerId, String dataJson, int value, Transaction.Type type, Transaction.Mode mode) {
+         this.sqlBatch.addQuery(
+            new TransactionQuery(
+               System.currentTimeMillis(), playerId, dataJson, value, mode.name(), type.enumName(), type.enumName()
+            )
+         );
       }
 
       private ArrayList<TransactionLog.SimpleTransaction> getAllSimple() throws SQLException {
-         ArrayList values = new ArrayList();
-         LocalDate localDate = LocalDate.now().minusDays(30L);
-         TransactionLog.SimpleMonth simpleMonth = TransactionLog.this.new SimpleMonth(localDate.getMonthValue(), localDate.getYear());
+         this.sqlBatch.drain();
+         ArrayList<TransactionLog.SimpleTransaction> values = new ArrayList<>();
 
-         for (TransactionLog.Table table : this.tables) {
-            if (!table.date.isOlderThen(simpleMonth)) {
-               this.appendSimpleTransactions(values, table);
+         for (com.onyxshop.objects.TransactionEntry entry : TransactionLog.this.plugin.getProviderManager().getDatabase().loadTransactions(0L, Long.MAX_VALUE)) {
+            JsonObject data = new JsonParser().parse(entry.dataJson).getAsJsonObject();
+            if (data.has("item")) {
+               values.add(
+                  TransactionLog.this.new SimpleTransaction(
+                     entry.date, entry.playerUUID, data.get("item").getAsString(), entry.amount, entry.action
+                  )
+               );
+            } else if (data.has("items")) {
+               for (TransactionLog.Item item : (TransactionLog.Item[])GSON.fromJson(data.get("items").getAsString(), TransactionLog.Item[].class)) {
+                  values.add(TransactionLog.this.new SimpleTransaction(entry.date, entry.playerUUID, item.itemPath, item.amount, entry.action));
+               }
             }
          }
 
          return values;
-      }
-
-      private void appendSimpleTransactions(ArrayList<TransactionLog.SimpleTransaction> simpleTransactions, TransactionLog.Table table) throws SQLException {
-         Statement statement = null;
-         ResultSet resultSet = null;
-
-         try {
-            statement = this.conn.createStatement();
-            if (table.single_items != null) {
-               resultSet = statement.executeQuery("SELECT * FROM " + table.single_items + ";");
-
-               while (resultSet.next()) {
-                  simpleTransactions.add(TransactionLog.this.new SimpleTransaction(resultSet.getLong(1), resultSet.getString(2), resultSet.getString(3), resultSet.getInt(5), resultSet.getString(6)));
-               }
-            }
-
-            if (table.multiple_items != null) {
-               resultSet = statement.executeQuery("SELECT * FROM " + table.multiple_items + ";");
-
-               while (resultSet.next()) {
-                  long value = resultSet.getLong(1);
-                  String text = resultSet.getString(2);
-                  String text2 = resultSet.getString(6);
-
-                  for (TransactionLog.Item item : (TransactionLog.Item[])GSON.fromJson(resultSet.getString(3), TransactionLog.Item[].class)) {
-                     simpleTransactions.add(TransactionLog.this.new SimpleTransaction(value, text, item.itemPath, item.amount, text2));
-                  }
-               }
-            }
-         } finally {
-            if (resultSet != null) {
-               resultSet.close();
-            }
-
-            if (statement != null) {
-               statement.close();
-            }
-         }
-      }
-
-      private TransactionLog.Table getTableFrom(TransactionLog.SimpleMonth simpleMonth) {
-         return this.tables.stream().filter(element -> element.date.equals(simpleMonth)).findFirst().get();
       }
 
       private ArrayList<TransactionLog.AdvancedTransaction> getAllAdvanced(TransactionLog.SimpleMonth simpleMonth) throws SQLException {
-         TransactionLog.Table table = this.getTableFrom(simpleMonth);
-         ArrayList values = new ArrayList();
-         Statement statement = null;
-         ResultSet resultSet = null;
+         this.sqlBatch.drain();
+         ArrayList<TransactionLog.AdvancedTransaction> values = new ArrayList<>();
 
-         try {
-            statement = this.conn.createStatement();
-            if (table.single_items != null) {
-               resultSet = statement.executeQuery("SELECT * FROM " + table.single_items + ";");
-
-               while (resultSet.next()) {
-                  values.add(
-                     TransactionLog.this.new AdvancedTransaction(
-                        resultSet.getLong(1),
-                        resultSet.getString(2),
-                        TransactionLog.this.new SingleItem(resultSet.getString(3), true),
-                        TransactionLog.this.deserializePrices(resultSet.getString(4)),
-                        resultSet.getInt(5),
-                        resultSet.getString(6),
-                        resultSet.getString(7)
-                     )
-                  );
-               }
-            }
-
-            if (table.multiple_items != null) {
-               resultSet = statement.executeQuery("SELECT * FROM " + table.multiple_items + ";");
-
-               while (resultSet.next()) {
-                  values.add(
-                     TransactionLog.this.new AdvancedTransaction(
-                        resultSet.getLong(1),
-                        resultSet.getString(2),
-                        TransactionLog.this.deserializeItems(resultSet.getString(3)),
-                        TransactionLog.this.deserializePrices(resultSet.getString(4)),
-                        resultSet.getInt(5),
-                        resultSet.getString(6),
-                        resultSet.getString(7)
-                     )
-                  );
-               }
-            }
-         } finally {
-            if (resultSet != null) {
-               resultSet.close();
-            }
-
-            if (statement != null) {
-               statement.close();
-            }
+         for (com.onyxshop.objects.TransactionEntry entry : TransactionLog.this.plugin.getProviderManager().getDatabase().loadTransactions(0L, Long.MAX_VALUE)) {
+            JsonObject data = new JsonParser().parse(entry.dataJson).getAsJsonObject();
+            Object items = data.has("items")
+               ? TransactionLog.this.deserializeItems(data.get("items").getAsString())
+               : TransactionLog.this.new SingleItem(data.get("item").getAsString(), true);
+            values.add(
+               TransactionLog.this.new AdvancedTransaction(
+                  entry.date,
+                  entry.playerUUID,
+                  items,
+                  TransactionLog.this.deserializePrices(data.get("prices").getAsString()),
+                  entry.amount,
+                  entry.action,
+                  entry.type
+               )
+            );
          }
 
          return values;
       }
 
-      private final Object pendingLock = new Object();
-
       private void saveUnsaved() {
-         List<TransactionLog.PendingEntry> values;
-         List<TransactionLog.PendingEntry> values2;
-         synchronized (this.pendingLock) {
-            values = new ArrayList<>(this.multiple_item_transactions);
-            this.multiple_item_transactions.clear();
-            values2 = new ArrayList<>(this.single_item_transactions);
-            this.single_item_transactions.clear();
-         }
-
-         this.executeBatch(values);
-         this.executeBatch(values2);
+         this.sqlBatch.drain();
       }
    }
 

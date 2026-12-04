@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import com.onyxshop.OnyxShop;
 import com.onyxshop.files.Lang;
+import com.onyxshop.methodes.ItemEditorInput;
 import com.onyxshop.methodes.SendMessage;
 import com.onyxshop.util.XMaterial;
 import org.bukkit.ChatColor;
@@ -53,12 +54,12 @@ public class Methods {
    }
 
    public Double getPrice(Object value, Object value2) {
-      try {
-         return Double.parseDouble(value2.toString());
-      } catch (NumberFormatException exception) {
+      Double amount = ItemEditorInput.parsePrice(value2 == null ? null : value2.toString());
+      if (amount == null) {
          SendMessage.sendMessage(value, Lang.NO_VALID_AMOUNT.get());
-         return null;
       }
+
+      return amount;
    }
 
    public String getShopItemLoc(Object value, String shopId, String itemId) {

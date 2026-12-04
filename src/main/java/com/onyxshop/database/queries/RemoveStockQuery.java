@@ -1,5 +1,7 @@
 package com.onyxshop.database.queries;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 import com.onyxshop.database.SQLQueries;
 
@@ -13,6 +15,11 @@ public class RemoveStockQuery implements Query {
    @Override
    public String format(String text) {
       return SQLQueries.REMOVE_STOCK.init(text, this.section);
+   }
+
+   @Override
+   public List<Object> getValues() {
+      return Collections.singletonList(this.section);
    }
 
    @Override

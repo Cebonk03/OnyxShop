@@ -3,6 +3,7 @@ package com.onyxshop.providers;
 import java.sql.SQLException;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.Map.Entry;
@@ -25,7 +26,7 @@ import org.bukkit.entity.Player;
 public class ModifierManager {
    private final OnyxShop plugin;
    private static SeasonProvider seasonProvider;
-   private final Map<UUID, PlayerPriceModifier> COMMAND_MODIFIERS = new HashMap<>();
+   private final Map<UUID, PlayerPriceModifier> COMMAND_MODIFIERS = new ConcurrentHashMap<>();
 
    public ModifierManager(OnyxShop plugin) {
       this.plugin = plugin;

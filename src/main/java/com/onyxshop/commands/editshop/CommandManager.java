@@ -113,7 +113,8 @@ public class CommandManager extends PluginCommands {
                if (values[0].equalsIgnoreCase("addhanditem")
                   || values[0].equalsIgnoreCase("update")
                   || values[0].equalsIgnoreCase("uploadLayout")
-                  || values[0].equalsIgnoreCase("installLayout")) {
+                  || values[0].equalsIgnoreCase("installLayout")
+                  || values[0].equalsIgnoreCase("database")) {
                   SendMessage.warnMessage(sender, Lang.REAL_PLAYER.get());
                   return true;
                }

@@ -204,6 +204,8 @@ public final class OnyxShop extends JavaPlugin {
    public MenuHandler menuHandler;
    private JoinEvent joinEvent;
    private final OnyxShopHook api = new OnyxShopHook(this);
+   private CommandMap commandMap;
+   private final List<org.bukkit.command.Command> registeredCommands = new ArrayList<>();
    public UpdateChecker updateChecker;
    private final TitleManager titleManager = new TitleManager();
    private final TransactionLog transactionLog = new TransactionLog(this);
@@ -323,6 +325,15 @@ public final class OnyxShop extends JavaPlugin {
    }
 
    public void onDisable() {
+      if (this.commandMap != null) {
+         for (org.bukkit.command.Command command : this.registeredCommands) {
+            command.unregister(this.commandMap);
+         }
+
+         this.registeredCommands.clear();
+      }
+
+      OnyxShopHook.clear();
       this.closeOpenGUIS();
       this.transactionLog.saveUnsaved();
       if (this.skullUtil != null) {
@@ -754,17 +765,23 @@ public final class OnyxShop extends JavaPlugin {
       try {
          Field field = Bukkit.getServer().getClass().getDeclaredField("commandMap");
          field.setAccessible(true);
-         CommandMap commandMap = (CommandMap)field.get(Bukkit.getServer());
+         this.commandMap = (CommandMap)field.get(Bukkit.getServer());
          if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.shopgive", true)) {
-            commandMap.register("onyxshop", new ShopGive(this, this.getDisabledWorlds("shopgive")));
+            ShopGive shopGive = new ShopGive(this, this.getDisabledWorlds("shopgive"));
+            this.commandMap.register("onyxshop", shopGive);
+            this.registeredCommands.add(shopGive);
          }
 
          if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.editshop", true)) {
-            commandMap.register("onyxshop", new CommandManager(this, this.getDisabledWorlds("editshop")));
+            CommandManager commandManager = new CommandManager(this, this.getDisabledWorlds("editshop"));
+            this.commandMap.register("onyxshop", commandManager);
+            this.registeredCommands.add(commandManager);
          }
 
          if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.sreload", true)) {
-            commandMap.register("onyxshop", new Sreload(this, this.getDisabledWorlds("sreload")));
+            Sreload sreload = new Sreload(this, this.getDisabledWorlds("sreload"));
+            this.commandMap.register("onyxshop", sreload);
+            this.registeredCommands.add(sreload);
          }
 
          if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.shop", true)) {
@@ -773,7 +790,9 @@ public final class OnyxShop extends JavaPlugin {
                shopIds.add("shop");
             }
 
-            commandMap.register("onyxshop", new Shop(this, (List<String>)shopIds, this.getDisabledWorlds("shop")));
+            Shop shop = new Shop(this, (List<String>)shopIds, this.getDisabledWorlds("shop"));
+            this.commandMap.register("onyxshop", shop);
+            this.registeredCommands.add(shop);
          }
 
          if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.sellall", true)) {
@@ -786,7 +805,9 @@ public final class OnyxShop extends JavaPlugin {
                this.overrideSellCommand(ConfigManager.getConfig().getBoolean("override-sell-command", true));
             }
 
-            commandMap.register("onyxshop", new Sellall(this, (List<String>)values, this.getDisabledWorlds("sellall")));
+            Sellall sellall = new Sellall(this, (List<String>)values, this.getDisabledWorlds("sellall"));
+            this.commandMap.register("onyxshop", sellall);
+            this.registeredCommands.add(sellall);
          }
 
          if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.sellgui", true)) {
@@ -795,7 +816,9 @@ public final class OnyxShop extends JavaPlugin {
                values.add("sellgui");
             }
 
-            commandMap.register("onyxshop", new SellGUI(this, (List<String>)values, this.getDisabledWorlds("sellgui")));
+            SellGUI sellGUI = new SellGUI(this, (List<String>)values, this.getDisabledWorlds("sellgui"));
+            this.commandMap.register("onyxshop", sellGUI);
+            this.registeredCommands.add(sellGUI);
          }
       } catch (IllegalAccessException | NoSuchFieldException exception) {
          SendMessage.errorMessage("Error registering commands.");

@@ -1,9 +1,9 @@
 package com.onyxshop.providers.priceModifiers;
 
-import java.util.ArrayList;
+import java.util.concurrent.CopyOnWriteArrayList;
 import com.onyxshop.providers.priceModifiers.seasons.SeasonModifier;
 
-public class Modifiers extends ArrayList<PriceModifier> {
+public class Modifiers extends CopyOnWriteArrayList<PriceModifier> {
    public Modifiers() {
    }
 

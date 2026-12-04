@@ -243,7 +243,7 @@ public class TransactionMenu extends ShopInventory {
 
       if (this.shopItem.isSellCommand() && !this.shopItem.isRequireItem()) {
          this.amount = value;
-         return this.shopItem.getSellPrice();
+         return SellCommandPayout.get(this.shopItem, value);
       } else {
          if (this.shopItem.isMaxSell(value)) {
             value = this.shopItem.getMaxSell();
@@ -300,7 +300,9 @@ public class TransactionMenu extends ShopInventory {
 
       if (this.shopItem.isSellCommand() && !this.shopItem.isRequireItem()) {
          this.amount = value;
-         return this.shopItem.getASellPrice().getSellPrices();
+         return this.shopItem
+            .getASellPrice()
+            .getSellPrices(null, this.player, value, this.shopItem.getSellModifiers());
       } else {
          if (this.shopItem.isMaxSell(value)) {
             value = this.shopItem.getMaxSell();

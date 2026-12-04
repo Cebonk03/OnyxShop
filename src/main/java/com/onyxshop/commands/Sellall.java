@@ -757,7 +757,7 @@ public class Sellall extends PluginCommands {
       // Listeners may adjust the payout, but a null/NaN/negative value must never reach the
       // economy provider: deposit(-x) withdraws money from the seller.
       for (Double amount : preTransactionEvent.getPrices().values()) {
-         if (amount == null || !(amount >= 0.0)) {
+         if (amount == null || !Double.isFinite(amount) || amount < 0.0) {
             return null;
          }
       }

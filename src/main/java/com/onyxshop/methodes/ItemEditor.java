@@ -898,9 +898,16 @@ public class ItemEditor {
                      try {
                         Object value2;
                         if (option != ItemEditor.Option.BUY_PRICE && option != ItemEditor.Option.SELL_PRICE) {
-                           value2 = Integer.parseInt(input);
+                           int max = option == ItemEditor.Option.SLOT
+                              ? this.plugin.maxShopSize * 45
+                              : (option == ItemEditor.Option.STACK_SIZE ? 64 : Integer.MAX_VALUE);
+                           value2 = ItemEditorInput.parseInt(input, 1, max);
                         } else {
-                           value2 = Double.parseDouble(input);
+                           value2 = ItemEditorInput.parsePrice(input);
+                        }
+
+                        if (value2 == null) {
+                           return AnvilGUI.Response.text(Lang.NO_VALID_AMOUNT.get().getLegacy());
                         }
 
                         ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), value2);
@@ -1115,7 +1122,12 @@ public class ItemEditor {
                new AnvilGUI.Builder()
                   .onComplete((player2, input) -> {
                      try {
-                        ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), Integer.parseInt(input));
+                        Integer value2 = ItemEditorInput.parseInt(input, -1, Integer.MAX_VALUE);
+                        if (value2 == null) {
+                           return AnvilGUI.Response.text(Lang.NO_VALID_AMOUNT.get().getLegacy());
+                        }
+
+                        ConfigManager.getShop(shopItem.section).set("pages." + shopItem.itemLoc + "." + option.getKey(), value2);
                         ConfigManager.saveShop(shopItem.section);
                         this.plugin.runTaskLaterFor(() -> new ConclusionScreen(player, shopItem, option, action, null), player, 1L);
                         return AnvilGUI.Response.close();

@@ -539,6 +539,10 @@ public final class OnyxShop extends JavaPlugin {
    }
 
    private void enableGeyserExtension() {
+      if (ConfigManager.getGui() == null) {
+         return;
+      }
+
       if (ConfigManager.getGui().getBoolean("pre-register-skulls", false)) {
          if (this.getServer().getPluginManager().getPlugin("Geyser-Spigot") == null) {
             SendMessage.errorMessage("Cannot enable Geyser hook: Failed to find Geyser-Spigot");
@@ -549,6 +553,10 @@ public final class OnyxShop extends JavaPlugin {
    }
 
    private void enableBedrockMenus() {
+      if (ConfigManager.getGui() == null) {
+         return;
+      }
+
       if (ConfigManager.getGui().getBoolean("bedrock-forms.enable", false)) {
          if (this.getServer().getPluginManager().getPlugin("Floodgate") != null) {
             this.bedrockInventorys = new BedrockInventorys(this);

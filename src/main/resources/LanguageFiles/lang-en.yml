@@ -599,6 +599,7 @@ error-setting-item-option: "Failed to set the %item-option% for item with error:
 #Item path
 items-path-in-shops-config: "Item path in shop config: %location%"
 items-path-in-config: "Item path in config.yml: %location%"
+items-location-in-shops: "In shops config /shops/%section%.yml at location: %location%"
 
 #Compatibility
 mineablespawners-compatibility-enabled: "Spawner provider set to MineableSpawners in config"

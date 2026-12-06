@@ -346,7 +346,7 @@ public class EditSection extends SubCommad {
                case "item.enchantment-glint":
                case "item.potion-glow":
                case "item.hideDefaultLore":
-                  case "display-item":
+               case "display-item":
                case "hidden":
                case "enable":
                   this.value = Boolean.valueOf(this.value.toString());

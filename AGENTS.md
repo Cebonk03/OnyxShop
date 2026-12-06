@@ -14,13 +14,17 @@ Preserve behaviour and binary layout over cosmetic cleanup — fix only what the
 
 ## Release Status
 
-- OnyxShop is **unreleased / pre-public**. Do not bump `version` (currently `1.0.0`) or write release
-  notes unless the task explicitly asks for a release.
-- There is no database/config migration path. Schema is created in place with idempotent
-  `CREATE TABLE IF NOT EXISTS` only; `config-version` is gone.
-- Do not add a versioned migration framework, changelog, backfill script, import/migrate subcommand, or
-  compatibility shim. New installs and existing databases must use the current schema/config shape.
-- Existing pre-release databases and configs must remain loadable; verify on a copy, never on live data.
+- OnyxShop is **unreleased / pre-public** and has no installed user base. Backward compatibility is a
+  non-goal: never add, keep, or request legacy support, migration/backfill code, compatibility shims,
+  config/schema versioning, import/migrate commands, or upgrade paths.
+- Existing databases and configs do not need to remain loadable. Breaking config keys, shop layout,
+  YAML shape, API signatures, and persisted data is allowed; change or delete the old shape instead of
+  bridging it. Schema is created in place with idempotent `CREATE TABLE IF NOT EXISTS` only.
+- During design and review, do not consider or raise backward-compatibility, legacy-support, migration,
+  or release-version concerns. Reviews must judge the current shape and behaviour only.
+- Do not bump `version` (currently `1.0.0`) unless the task explicitly asks for a release.
+- Changelog and release notes live **only** in `CHANGELOG.md`. Never add another changelog file or write
+  version history/release notes anywhere else unless asked.
 
 ## Architecture & Data Flow
 

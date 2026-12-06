@@ -59,7 +59,7 @@ public class GeyserModule implements EventRegistrar {
       this.getNavBarTextures(skullTextures, "buy-stacks-screen");
 
       for (String shopId : ConfigManager.getShops()) {
-         if (ConfigManager.getShop(shopId).getBoolean("enabled", true)) {
+         if (ConfigManager.getShop(shopId).getBoolean("enable", true)) {
             Config config = ConfigManager.getShop(shopId);
             if (config != null) {
                this.getShopNavBarTextures(skullTextures, shopId);

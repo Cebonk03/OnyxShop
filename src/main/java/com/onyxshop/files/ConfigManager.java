@@ -49,7 +49,7 @@ public class ConfigManager {
    private static Config config;
    private static Config gui;
    private final File shopsFolder;
-   /** Pre-merge split-install tree; only read once per shop to fold its keys into {@code shops/}. */
+   /** Pre-merge split-install tree; only probed for the one-time "legacy sections" warning. */
    private final File legacySectionsFolder;
    private static final Map<String, Config> shops = new HashMap<>();
 

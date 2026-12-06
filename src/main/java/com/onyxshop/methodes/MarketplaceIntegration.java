@@ -556,17 +556,23 @@ public class MarketplaceIntegration {
                Config config = new Config(tempConfigFile);
 
                boolean guiChanged = false;
+               boolean layoutShipsGui = simpleLayout.files.contains("gui.yml");
 
                for (String layoutEntry : config.getKeys(false)) {
                   if (!bannedOptions.contains(layoutEntry)) {
-                     Config targetConfig = guiOptions.contains(layoutEntry) ? ConfigManager.getGui() : ConfigManager.getConfig();
+                     boolean guiEntry = guiOptions.contains(layoutEntry);
+                     if (guiEntry && layoutShipsGui) {
+                        continue;
+                     }
+
+                     Config targetConfig = guiEntry ? ConfigManager.getGui() : ConfigManager.getConfig();
                      if (listOptions.contains(layoutEntry) && targetConfig.contains(layoutEntry)) {
                         this.addValues(targetConfig, config, layoutEntry);
                      } else {
                         targetConfig.set(layoutEntry, config.get(layoutEntry));
                      }
 
-                     guiChanged |= targetConfig == ConfigManager.getGui();
+                     guiChanged |= guiEntry;
                   }
                }
 

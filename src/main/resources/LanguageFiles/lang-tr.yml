@@ -3,11 +3,7 @@
 creating-latest-shops: "%version% sunucu sürümüyle eşleşen mevcut düzen bulunamadığından en son sürüm için varsayılan mağazalar oluşturuluyor. Lütfen desteklenen bir sunucu sürümünü kullanın."
 default-shops-created: "%path% konumunda oluşturulan %version% ile uyumlu varsayılan mağaza düzeni"
 loaded-shop-configurations: "/shops/ adresinden %total% mağaza yapılandırmasının yüklenmesi tamamlandı"
-default-sections-created: "%path% konumunda oluşturulan varsayılan bölüm düzeni"
-loaded-section-configurations: "/sections/ konumundan %total% bölüm yapılandırmalarının yüklenmesi tamamlandı"
 updating-shop-settings: "Mağaza ayarları güncelleniyor..."
-creating-new-shop-config: "'%section%' için yeni bir mağaza yapılandırması oluşturuluyor çünkü bir bölüm yapılandırması varken hiçbir mağaza yapılandırması bulunamadı. Doğru şekilde kaldırılmamış olabilir mi?"
-creating-new-section-config: "Mağazalar yapılandırması varken hiçbir bölüm yapılandırması bulunamadığından '%section%' için yeni bir bölüm yapılandırması oluşturuluyor. Doğru şekilde kaldırılmamış olabilir mi?"
 adding-new-shop-shops,yml: "Mağazalara %shopsection% adlı yeni bir mağaza eklemek."
 adding-new-shop-sections,yml: "Bölümlere %shopsection% adlı yeni bir bölüm eklemek"
 disabled-due-no-vault: "Vault eklentisi bulunamadığı için devre dışı bırakıldı, lütfen Vault eklentisini indirin."
@@ -16,7 +12,6 @@ database-connected: "%database-type% veritabanına başarıyla bağlanıldı..."
 update-available: "OnyxShop için mevcut bir güncelleme var, v%plugin_version% çalıştırıyorsunuz ancak v%latest_version% bulundu."
 done: "Başlatıldı - Tamamlanması %millis%ms sürdü"
 completed-delayed: "Gecikmeli yükleme tamamlandı"
-updating-sections-config: "Bölüm yapılandırması güncelleniyor..."
 debug-mode-enabled: "Hata ayıklama modu etkinleştirildi!"
 economy-provider-null: "Ekonomi Sağlayıcısı boş."
 successfully-hooked-into-vault: "Başarıyla Vault'a bağlandı."
@@ -139,7 +134,6 @@ option-firework-flicker: "titreme"
 option-firework-trail: "iz"
 option-firework-shape: "şekil"
 option-dynamic-pricing: "dinamik ücretlendirme"
-option-subsection: "alt bölüm"
 
 #ItemEditor choose index screen
 item-editor-choose-index-title: "&8&Düzenlemek için bir değer seçin:"
@@ -648,7 +642,6 @@ error-setting-item-option: "Hatalı öge için %item-option% ayarlanamadı:"
 
 #Item path
 items-path-in-shops-config: "Shops.yml dosyasındaki öge yolu yapılandırması: %location%"
-items-path-in-sections-config: "Sections.yml dosyasındaki öge yolu yapılandırması: %location%"
 items-path-in-config: "Config.yml dosyasındaki öge yolu yapılandırması: %location%"
 
 #Compatibility

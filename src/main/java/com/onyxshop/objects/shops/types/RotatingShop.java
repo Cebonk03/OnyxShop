@@ -39,7 +39,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Shop section whose displayed items rotate on a timer and are tracked per rotation window.
@@ -48,7 +47,6 @@ import org.jetbrains.annotations.Nullable;
 public class RotatingShop implements ShopSection {
    private final String section;
    public final ShopTitle title;
-   private final boolean subSection;
    private final boolean hidden;
    private final boolean dynamicLore;
    private final boolean navBar;
@@ -75,15 +73,14 @@ public class RotatingShop implements ShopSection {
       this.plugin = plugin;
       this.section = shopId;
       this.title = new ShopTitle(this.plugin.getSectionTitle(shopId), this.plugin.getBedrockSectionTitle(shopId));
-      this.subSection = ConfigManager.getSection(this.section).getBoolean("sub-section");
-      this.hidden = ConfigManager.getSection(this.section).getBoolean("hidden");
+      this.hidden = ConfigManager.getShop(this.section).getBoolean("hidden");
       this.dynamicLore = plugin.dynamicPricing;
       this.navBar = this.plugin.navBar.isEnabled(this.section);
       this.updateInterval = this.loadUpdateInterval();
       this.itemLocs.addAll(this.plugin.getConfigManager().getRotatingItemsRaw(this.section));
-      this.mappings = ConfigManager.getSection(this.section).contains("click-mappings") ? new ClickMappings(shopId) : plugin.getClickMappings();
-      if (!(this.clickCommands = ConfigManager.getSection(this.section).getStringList("click-commands")).isEmpty()) {
-         this.closeMenu = ConfigManager.getSection(this.section).getBoolean("close-menu");
+      this.mappings = ConfigManager.getShop(this.section).contains("click-mappings") ? new ClickMappings(shopId) : plugin.getClickMappings();
+      if (!(this.clickCommands = ConfigManager.getShop(this.section).getStringList("click-commands")).isEmpty()) {
+         this.closeMenu = ConfigManager.getShop(this.section).getBoolean("close-menu");
       } else {
          this.loadShopItems();
       }
@@ -142,11 +139,6 @@ public class RotatingShop implements ShopSection {
    @Override
    public long getUpdateInterval() {
       return this.updateInterval;
-   }
-
-   @Override
-   public boolean isSubSection() {
-      return this.subSection;
    }
 
    @Override
@@ -263,13 +255,13 @@ public class RotatingShop implements ShopSection {
          exception.printStackTrace();
       }
 
-      if (ConfigManager.getSection(this.section).get("fill-item") != null) {
+      if (ConfigManager.getShop(this.section).get("fill-item") != null) {
          this.loadFillItem();
       }
    }
 
    private long loadUpdateInterval() {
-      String intervalSetting = ConfigManager.getSection(this.section).getString("update-interval");
+      String intervalSetting = ConfigManager.getShop(this.section).getString("update-interval");
       if (intervalSetting == null) {
          return 0L;
       } else {
@@ -297,17 +289,7 @@ public class RotatingShop implements ShopSection {
    }
 
    @Override
-   public void openShopSection(Player player, boolean backButtonDisabled, String shopId) {
-      this.openShopSection(player, 1, backButtonDisabled, shopId);
-   }
-
-   @Override
    public void openShopSection(Player player, int page, boolean backButtonDisabled) {
-      this.openShopSection(player, page, backButtonDisabled, null);
-   }
-
-   @Override
-   public void openShopSection(Player player, int page, boolean backButtonDisabled, @Nullable String shopId) {
       ShopPageItems shopPageItems = this.provider.getPage(page);
       Map items = shopPageItems.getItems();
       if (this.staticItems.containsKey(page)) {
@@ -324,7 +306,7 @@ public class RotatingShop implements ShopSection {
       if (this.plugin.bedrock && this.plugin.bedrockMenus && user.isBedrock() && this.plugin.getBedrockInventorys().isEnabledFor(player)) {
          this.plugin
             .getBedrockInventorys()
-            .openShopSection(player, this, page, backButtonDisabled, shopId, items, shopPageItems.getItemOrder(), this.fillItem, this.getTitle(player, page), shopPageItems.getSize(), this.navBar);
+            .openShopSection(player, this, page, backButtonDisabled, items, shopPageItems.getItemOrder(), this.fillItem, this.getTitle(player, page), shopPageItems.getSize(), this.navBar);
       } else {
          int size = this.plugin.resizeGUI && user.isBedrock() ? 54 : shopPageItems.getSize();
          InventoryHolder holder = InventoryUtil.getTopHolder(player);
@@ -351,8 +333,7 @@ public class RotatingShop implements ShopSection {
                   this.provider.getPageSize(),
                   backButtonDisabled,
                   this.navBar,
-                  size,
-                  shopId
+                  size
                )
                .getInventory()
          );
@@ -371,12 +352,12 @@ public class RotatingShop implements ShopSection {
          if (holder instanceof ShopPage) {
             ShopPage shopPage = (ShopPage)holder;
             if (this.section.equals(shopPage.getSection())) {
-               this.openShopSection(player, shopPage.getPage(), shopPage.isDisabledBackButton(), shopPage.getRootSection());
+               this.openShopSection(player, shopPage.getPage(), shopPage.isDisabledBackButton());
             }
          } else {
             TransactionMenu transactionMenu = (TransactionMenu)holder;
             if (this.section.equals(transactionMenu.getShopItem().section)) {
-               this.openShopSection(player, 1, transactionMenu.isDisabledBackButton(), transactionMenu.getRootSection());
+               this.openShopSection(player, 1, transactionMenu.isDisabledBackButton());
             }
          }
       }

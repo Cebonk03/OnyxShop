@@ -12,7 +12,6 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import org.jetbrains.annotations.Nullable;
 
 /**
 * One page of a category shop: a rendered inventory plus the ordering of the items on it.
@@ -21,7 +20,6 @@ import org.jetbrains.annotations.Nullable;
 public class ShopPage extends ShopInventory {
    private final int allPages;
    private final boolean disabledBackButton;
-   private final String rootSection;
    private final Set<Integer> fillItems = new HashSet<>();
    private final Player player;
    private List<String> itemOrder;
@@ -59,8 +57,7 @@ public class ShopPage extends ShopInventory {
       int allPages,
       boolean backButtonDisabled,
       boolean navBarEnabled,
-      int size,
-      @Nullable String rootSectionId
+      int size
    ) {
       this.page = page;
       this.itemOrder = itemOrder;
@@ -68,7 +65,6 @@ public class ShopPage extends ShopInventory {
       this.section = shopSection;
       this.disabledBackButton = backButtonDisabled;
       this.size = size;
-      this.rootSection = rootSectionId;
       this.player = player;
       this.inventory = plugin.getMetaUtils().createInventory(this, size, title);
       this.init(plugin, player, pageContents, fillItem, navBarEnabled);
@@ -149,14 +145,6 @@ public class ShopPage extends ShopInventory {
 
    public int getSize() {
       return this.size;
-   }
-
-   public boolean isSubSection() {
-      return this.rootSection != null;
-   }
-
-   public String getRootSection() {
-      return this.rootSection;
    }
 
    @Override

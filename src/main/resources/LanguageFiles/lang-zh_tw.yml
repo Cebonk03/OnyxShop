@@ -3,20 +3,15 @@
 creating-latest-shops: "正在嘗試創建最新版的預設配置，你當前的版本 %version% 沒有存在的模板可供使用，請更換其他伺服器版本。"
 default-shops-created: "位於 %path% 的預設商店樣式兼容版本 %version%"
 loaded-shop-configurations: "成功載入位於 /shops/ 下的共 %total% 個商店"
-default-sections-created: "預設選區模板創建在了 %path%"
-loaded-section-configurations: "成功載入位於 /sections/ 下的共 %total% 個選區配置"
 updating-shop-settings: "正在更新商店設定……"
-creating-new-shop-config: "正在為“%section%”創建新商店配置，因為在載入選區配置的情況下未找到對應的商店配置。是否沒有正確刪除？"
-creating-new-section-config: "正在為“%section%”創建新選區配置，因為在載入商店配置的情况下未找到對應的選區配置。是否沒有正確刪除？"
 adding-new-shop-shops,yml: "正在新增 %shopsection% 商店分類至 shops.yml。"
-adding-new-shop-sections,yml: "已向 sections.yml 新增商店分類 %shopsection%。"
+adding-new-shop-sections,yml: "已向 shops/<shop>.yml 新增商店分類 %shopsection%。"
 disabled-due-no-vault: "已停用，未找到 Vault，請安裝 Vault。"
 disabled-due-no-economy: "已停用，未找到經濟插件，請安裝經濟插件（如 EssentialsX）。"
 database-connected: "&c成功連接到 %database-type% 資料庫..."
 update-available: "OnyxShop 有更新可用，您正使用版本 %plugin_version%，已發現最新版本 %latest_version%。"
 done: "初始化完畢，耗時 %millis% 毫秒"
 completed-delayed: "完成延時載入"
-updating-sections-config: "正在更新分類的設定檔案……"
 debug-mode-enabled: "已啟用除錯模式。"
 economy-provider-null: "無經濟前置（EconomyProvider）。"
 successfully-hooked-into-vault: "已連接到 Vault。"
@@ -139,7 +134,6 @@ option-firework-flicker: "閃爍"
 option-firework-trail: "軌跡"
 option-firework-shape: "形狀"
 option-dynamic-pricing: "動態價格"
-option-subsection: "款"
 
 #ItemEditor choose index screen
 item-editor-choose-index-title: "&8選擇一個值以編輯"
@@ -632,7 +626,6 @@ error-setting-item-option: "無法為項目設定 %item-option%，出現錯誤�
 
 #Item path
 items-path-in-shops-config: "Item path 於 shops.yml：%location%。"
-items-path-in-sections-config: "Item path 於 sections.yml：%location%。"
 items-path-in-config: "Item path 於 config.yml：%location%。"
 
 #Compatibility

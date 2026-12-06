@@ -35,10 +35,9 @@ import org.bukkit.inventory.meta.ItemMeta;
 */
 public class TransactionMenu extends ShopInventory {
    private static final TransactionMenu.VisualLimitAction visualLimitAction = TransactionMenu.VisualLimitAction.get();
-   private static final boolean checkInitialAmount = ConfigManager.getConfig().getBoolean("visual-transaction-limits.initial-amount");
+   private static final boolean checkInitialAmount = ConfigManager.getGui().getBoolean("visual-transaction-limits.initial-amount");
    private final ShopItem shopItem;
    private final boolean disabledBackButton;
-   private final String rootSection;
    private final TransactionMenu.SelectedItem selectedItem;
    private final List<ItemStack> CACHE = new ArrayList<>();
    private final Transaction.Mode transactionMode;
@@ -51,10 +50,9 @@ public class TransactionMenu extends ShopInventory {
    private int sellLimit;
    private int amount;
 
-   public TransactionMenu(Player player, ShopItem shopItem, String playerName, boolean backButtonDisabled, Transaction.Mode mode, Transaction.Type type, int unusedAmount) {
+   public TransactionMenu(Player player, ShopItem shopItem, boolean backButtonDisabled, Transaction.Mode mode, Transaction.Type type, int unusedAmount) {
       this.shopItem = shopItem;
       this.player = player;
-      this.rootSection = playerName;
       this.disabledBackButton = backButtonDisabled;
       this.transactionMode = mode;
       this.transactionType = type;
@@ -152,10 +150,6 @@ public class TransactionMenu extends ShopInventory {
 
    public int getLimitedStockMode() {
       return this.shopItem.getLimitedStockMode();
-   }
-
-   public String getRootSection() {
-      return this.rootSection;
    }
 
    public boolean isDisabledBackButton() {
@@ -922,10 +916,10 @@ public class TransactionMenu extends ShopInventory {
 
       public static TransactionMenu.VisualLimitAction get() {
          try {
-            return valueOf(ConfigManager.getConfig().getString("visual-transaction-limits.action").toUpperCase(Locale.ROOT));
+            return valueOf(ConfigManager.getGui().getString("visual-transaction-limits.action").toUpperCase(Locale.ROOT));
          } catch (IllegalArgumentException exception) {
             SendMessage.logDebugMessage(
-               "Failed to load transaction visual limit for " + ConfigManager.getConfig().getString("visual-transaction-limits.action")
+               "Failed to load transaction visual limit for " + ConfigManager.getGui().getString("visual-transaction-limits.action")
             );
             return REMOVE;
          }

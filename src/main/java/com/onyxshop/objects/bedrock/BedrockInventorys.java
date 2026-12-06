@@ -37,9 +37,9 @@ public class BedrockInventorys {
    }
 
    public void reload() {
-      this.gridForms = ConfigManager.getConfig().getBoolean("bedrock-forms.use-grid-forms", false);
-      this.onlyForToutch = ConfigManager.getConfig().getBoolean("bedrock-forms.only-enable-for-touch-devices", false);
-      this.doubleClickForToutch = ConfigManager.getConfig().getBoolean("bedrock-forms.use-double-click-for-touch-devices", true);
+      this.gridForms = ConfigManager.getGui().getBoolean("bedrock-forms.use-grid-forms", false);
+      this.onlyForToutch = ConfigManager.getGui().getBoolean("bedrock-forms.only-enable-for-touch-devices", false);
+      this.doubleClickForToutch = ConfigManager.getGui().getBoolean("bedrock-forms.use-double-click-for-touch-devices", true);
       BedrockItemIcons.init(this.plugin);
    }
 
@@ -68,7 +68,6 @@ public class BedrockInventorys {
       ShopSection section,
       int page,
       boolean backButtonDisabled,
-      String shopId,
       Map<Integer, ItemStack> map,
       List<String> sectionIds,
       ItemStack itemStack,
@@ -79,10 +78,10 @@ public class BedrockInventorys {
       FloodgatePlayer floodgatePlayer = this.api.getPlayer(player.getUniqueId());
       if (floodgatePlayer != null) {
          if (this.gridForms) {
-            new com.onyxshop.objects.bedrock.inventorys.ShopSection(true, section, page, backButtonDisabled, shopId, map, sectionIds, itemStack, title, size, navBarEnabled)
+            new com.onyxshop.objects.bedrock.inventorys.ShopSection(true, section, page, backButtonDisabled, map, sectionIds, itemStack, title, size, navBarEnabled)
                .openGridForm(this.plugin, player, floodgatePlayer, this.usesDoubleClick(floodgatePlayer));
          } else {
-            new com.onyxshop.objects.bedrock.inventorys.ShopSection(false, section, page, backButtonDisabled, shopId, map, sectionIds, itemStack, title, size, navBarEnabled)
+            new com.onyxshop.objects.bedrock.inventorys.ShopSection(false, section, page, backButtonDisabled, map, sectionIds, itemStack, title, size, navBarEnabled)
                .openForm(this.plugin, player, floodgatePlayer);
          }
       }

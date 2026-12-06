@@ -118,7 +118,7 @@ public class StandListener implements Listener {
                      return;
                   }
 
-                  new TransactionMenu(player, shopItem, null, true, Transaction.Mode.BUY, Transaction.Type.SHOPSTAND_BUY_SCREEN, 1).open(false);
+                  new TransactionMenu(player, shopItem, true, Transaction.Mode.BUY, Transaction.Type.SHOPSTAND_BUY_SCREEN, 1).open(false);
                } else {
                   SendMessage.chatToPlayer(player, Lang.CANNOT_PURCHASE_ITEM.get());
                }
@@ -149,7 +149,7 @@ public class StandListener implements Listener {
                      SendMessage.chatToPlayer(player, Lang.CANNOT_SELL_ITEM.get());
                   } else if (shopItem.canPurchase(player, "shop", false)) {
                      if (shopItem.meetsRequirements(player, false)) {
-                        new TransactionMenu(player, shopItem, null, true, Transaction.Mode.SELL, Transaction.Type.SHOPSTAND_SELL_SCREEN, 1).open(false);
+                        new TransactionMenu(player, shopItem, true, Transaction.Mode.SELL, Transaction.Type.SHOPSTAND_SELL_SCREEN, 1).open(false);
                      }
                   }
                }

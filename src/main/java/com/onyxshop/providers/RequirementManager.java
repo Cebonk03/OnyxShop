@@ -123,7 +123,7 @@ public class RequirementManager {
    private List<String> getLore(RequirementType requirementType, String requirementSpec, String valueSpec) {
       return requirementSpec.split("::").length >= 3
          ? Arrays.stream(requirementSpec.split("::")[2].split("\n")).map(ChatUtil::formatColors).collect(Collectors.toList())
-         : ConfigManager.getConfig().getStringList(requirementType.getLorePath(valueSpec));
+         : ConfigManager.getGui().getStringList(requirementType.getLorePath(valueSpec));
    }
 
    private String getCustomMSG(String requirementSpec) {

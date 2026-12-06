@@ -1,3 +1,17 @@
+enable: true
+slot: 26
+title: ''
+hidden: false
+display-item: false
+fill-item:
+  material: AIR
+nav-bar:
+  mode: INHERIT
+item:
+  material: COOKED_BEEF
+  displayname: '&6&lFood'
+  name: '&6&lFood'
+
 pages:
   page1:
     items:

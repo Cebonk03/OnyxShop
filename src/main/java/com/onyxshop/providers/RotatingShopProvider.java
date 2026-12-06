@@ -79,8 +79,8 @@ public class RotatingShopProvider extends RotatingShop {
       this.history = new RotateHistory(
          RotateHistory.getRequiredRotations(this.getDisplayItems().size(), this.totalSlots)
       );
-      this.repeatedRotation = ConfigManager.getSection(this.getSection()).getBoolean("rotating-shop-settings.can-repeat", true);
-      this.broadcast = ConfigManager.getSection(this.getSection()).getBoolean("rotating-shop-settings.broadcast", true);
+      this.repeatedRotation = ConfigManager.getShop(this.getSection()).getBoolean("rotating-shop-settings.can-repeat", true);
+      this.broadcast = ConfigManager.getShop(this.getSection()).getBoolean("rotating-shop-settings.broadcast", true);
       this.displayChances = this.getDisplayChances();
       if (this.totalSlots > this.getShopItems().size()) {
          SendMessage.warnMessage("RotatingShop " + this.getSection() + " has more display slots than there are shop items, disabling item chances...");
@@ -95,14 +95,14 @@ public class RotatingShopProvider extends RotatingShop {
                Lang.ENABLED_ROTATING_SHOP
                   .get()
                   .replace("%shop%", this.getSection())
-                  .replace("%interval%", ConfigManager.getSection(this.getSection()).getString("rotating-shop-settings.interval"))
+                  .replace("%interval%", ConfigManager.getShop(this.getSection()).getString("rotating-shop-settings.interval"))
             );
          } else if (this.task.schedule instanceof RotatingShopProvider.ScheduleTypeFrequency) {
             SendMessage.infoMessage(
                Lang.ENABLED_ROTATING_SHOP_FREQUENCY
                   .get()
                   .replace("%shop%", this.getSection())
-                  .replace("%frequency%", ConfigManager.getSection(this.getSection()).getString("rotating-shop-settings.frequency"))
+                  .replace("%frequency%", ConfigManager.getShop(this.getSection()).getString("rotating-shop-settings.frequency"))
                   .replace("%nextRotation%", Date.from(Instant.ofEpochMilli(this.task.schedule.getNextRotation())).toString())
             );
          } else if (this.task.schedule instanceof RotatingShopProvider.ScheduleTypeDatabaseSync) {
@@ -210,8 +210,8 @@ public class RotatingShopProvider extends RotatingShop {
 
    private String getShopName() {
       return ChatUtil.formatColors(
-         ConfigManager.getSection(this.getSection())
-            .getString("item.name", ConfigManager.getSection(this.getSection()).getString("item.displayname", this.getSection()))
+         ConfigManager.getShop(this.getSection())
+            .getString("item.name", ConfigManager.getShop(this.getSection()).getString("item.displayname", this.getSection()))
       );
    }
 
@@ -439,7 +439,7 @@ public class RotatingShopProvider extends RotatingShop {
    }
 
    private int getPageSize(String pageId) {
-      Config config = ConfigManager.getSection(this.getSection());
+      Config config = ConfigManager.getShop(this.getSection());
       if (config.contains("rotating-shop-settings.pages." + pageId + ".display-slots")) {
          try {
             int page = Integer.parseInt(config.getString("rotating-shop-settings.pages." + pageId + ".gui-rows"));
@@ -463,7 +463,7 @@ public class RotatingShopProvider extends RotatingShop {
 
    private List<String> initPages() {
       LinkedList pageIds = new LinkedList();
-      Config config = ConfigManager.getSection(this.getSection());
+      Config config = ConfigManager.getShop(this.getSection());
       if (config.contains("rotating-shop-settings.pages")) {
          int pageNumber = 1;
          ConfigurationSection section = config.getConfigurationSection("rotating-shop-settings.pages");
@@ -497,7 +497,7 @@ public class RotatingShopProvider extends RotatingShop {
 
    private Map<Integer, List<Integer>> getDisplaySlots() {
       HashMap pageSlots = new HashMap();
-      Config config = ConfigManager.getSection(this.getSection());
+      Config config = ConfigManager.getShop(this.getSection());
 
       for (int pageIndex = 0; pageIndex < this.pages.size(); pageIndex++) {
          String pageId = this.pages.get(pageIndex);
@@ -616,7 +616,7 @@ public class RotatingShopProvider extends RotatingShop {
    }
 
    private Long getInterval() throws ShopLoadException {
-      String intervalSpec = ConfigManager.getSection(this.getSection()).getString("rotating-shop-settings.interval");
+      String intervalSpec = ConfigManager.getShop(this.getSection()).getString("rotating-shop-settings.interval");
       if (intervalSpec == null) {
          return null;
       } else {
@@ -629,14 +629,14 @@ public class RotatingShopProvider extends RotatingShop {
    }
 
    private RotatingShopProvider.RotationSchedule getSchedule() throws ShopLoadException {
-      String intervalSpec = ConfigManager.getSection(this.getSection()).getString("rotating-shop-settings.interval");
-      String frequencySpec = ConfigManager.getSection(this.getSection()).getString("rotating-shop-settings.frequency");
+      String intervalSpec = ConfigManager.getShop(this.getSection()).getString("rotating-shop-settings.interval");
+      String frequencySpec = ConfigManager.getShop(this.getSection()).getString("rotating-shop-settings.frequency");
       if (!"SYNC".equalsIgnoreCase(intervalSpec) && !"SYNC".equalsIgnoreCase(frequencySpec)) {
          Long interval = this.getInterval();
          if (interval != null) {
             return new RotatingShopProvider.ScheduleTypeInterval(interval);
          } else {
-            String cronSpec = ConfigManager.getSection(this.getSection()).getString("rotating-shop-settings.frequency");
+            String cronSpec = ConfigManager.getShop(this.getSection()).getString("rotating-shop-settings.frequency");
             if (cronSpec == null) {
                throw new ShopLoadException("No rotation interval or frequency specified for rotating shop");
             } else {

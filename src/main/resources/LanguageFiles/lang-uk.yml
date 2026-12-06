@@ -3,20 +3,15 @@
 creating-latest-shops: "Створення магазинів за замовчуванням для останньої версії, оскільки не знайдено існуючого макета, що відповідає версії сервера %version%, будь ласка, використовуйте підтримувану версію сервера."
 default-shops-created: "Макет магазинів за замовчуванням, сумісний із %version%, створеним у %path%"
 loaded-shop-configurations: "Завершено завантаження %total% конфігурацій магазину з /shops/"
-default-sections-created: "Типовий макет розділів створено на %path%"
-loaded-section-configurations: "Завершено завантаження %total% конфігурацій розділу з /sections/"
 updating-shop-settings: "Оновлення налаштувань магазину..."
-creating-new-shop-config: "Створення нової конфігурації магазинів для «%section%», оскільки не знайдено конфігурації магазинів, хоча є конфігурація розділів. Не правильно видалено?"
-creating-new-section-config: "Створення нової конфігурації розділів для «%section%» оскільки конфігурація розділів не знайдена, хоча є конфігурація магазинів. Не правильно видалено?"
 adding-new-shop-shops,yml: "Додавання нового магазину під назвою %shopsection% shops.yml."
-adding-new-shop-sections,yml: "Додавання нового магазину під назвою %shopsection% sections.yml."
+adding-new-shop-sections,yml: "Додавання нового магазину під назвою %shopsection% shops/<shop>.yml."
 disabled-due-no-vault: "Вимкнено оскільки не знайдено залежності від Vault. Установіть Vault."
 disabled-due-no-economy: "Вимкнено оскільки не знайдено економічного плагіна, установіть такий плагін як EssentialsX."
 database-connected: "Успішно підключено до бази даних типу %database-type%..."
 update-available: "Доступне оновлення для OnyxShop, ви використовуєте v%plugin_version%, але знайдено v%latest_version%."
 done: "Ініціалізовано – завершення зайняло %millis%ms"
 completed-delayed: "Завершено відкладене завантаження"
-updating-sections-config: "Оновлення конфігурації розділів..."
 debug-mode-enabled: "Режим налагодження ввімкнено."
 economy-provider-null: "EconomyProvider має значення null."
 successfully-hooked-into-vault: "Успішно підключено до Vault."
@@ -139,7 +134,6 @@ option-firework-flicker: "мерехтіння"
 option-firework-trail: "слід"
 option-firework-shape: "форма"
 option-dynamic-pricing: "динамічне ціноутворення"
-option-subsection: "підрозділ"
 
 #ItemEditor choose index screen
 item-editor-choose-index-title: "&8&lВиберіть значення для редагування:"
@@ -642,7 +636,6 @@ error-setting-item-option: "Не вдалося встановити %item-optio
 
 #Item path
 items-path-in-shops-config: "Шлях предмета в shops.yml: %location%"
-items-path-in-sections-config: "Шлях елемента в sections.yml: %location%"
 items-path-in-config: "Шлях елемента в config.yml: %location%"
 
 #Compatibility

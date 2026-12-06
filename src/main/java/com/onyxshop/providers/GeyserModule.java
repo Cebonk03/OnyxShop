@@ -58,8 +58,8 @@ public class GeyserModule implements EventRegistrar {
       this.getNavBarTextures(skullTextures, "sell-screen");
       this.getNavBarTextures(skullTextures, "buy-stacks-screen");
 
-      for (String shopId : ConfigManager.getSections()) {
-         if (ConfigManager.getSection(shopId).getBoolean("enabled", true)) {
+      for (String shopId : ConfigManager.getShops()) {
+         if (ConfigManager.getShop(shopId).getBoolean("enabled", true)) {
             Config config = ConfigManager.getShop(shopId);
             if (config != null) {
                this.getShopNavBarTextures(skullTextures, shopId);
@@ -85,16 +85,16 @@ public class GeyserModule implements EventRegistrar {
    }
 
    private void getShopNavBarTextures(GeyserModule.SkullTextures skullTextures, String shopId) {
-      if (!ConfigManager.getSection(shopId).getString("nav-bar.mode", "INHERIT").equalsIgnoreCase("DISABLED")) {
-         ConfigurationSection section = ConfigManager.getSection(shopId).getConfigurationSection("nav-bar.items");
+      if (!ConfigManager.getShop(shopId).getString("nav-bar.mode", "INHERIT").equalsIgnoreCase("DISABLED")) {
+         ConfigurationSection section = ConfigManager.getShop(shopId).getConfigurationSection("nav-bar.items");
          if (section != null && !section.getKeys(false).isEmpty()) {
             for (String itemKey : section.getKeys(false)) {
                String itemPath = "nav-bar.items." + itemKey;
-               String owner = ConfigManager.getSection(shopId).getString(itemPath + ".skullowner");
+               String owner = ConfigManager.getShop(shopId).getString(itemPath + ".skullowner");
                if (owner != null && !owner.isEmpty() && owner.matches("[a-zA-Z0-9_]{3,16}")) {
                   skullTextures.addOwner(owner);
                } else {
-                  String texture = ConfigManager.getSection(shopId).getString(itemPath + ".skull-texture");
+                  String texture = ConfigManager.getShop(shopId).getString(itemPath + ".skull-texture");
                   if (texture != null && !texture.isEmpty() && Base64.isBase64(texture)) {
                      skullTextures.addTexture(texture);
                   }
@@ -105,16 +105,16 @@ public class GeyserModule implements EventRegistrar {
    }
 
    private void getNavBarTextures(GeyserModule.SkullTextures skullTextures, String navBarPath) {
-      if (ConfigManager.getConfig().getBoolean(navBarPath + ".enabled", true)) {
-         ConfigurationSection section = ConfigManager.getConfig().getConfigurationSection(navBarPath + ".items");
+      if (ConfigManager.getGui().getBoolean(navBarPath + ".enabled", true)) {
+         ConfigurationSection section = ConfigManager.getGui().getConfigurationSection(navBarPath + ".items");
          if (section != null && !section.getKeys(false).isEmpty()) {
             for (String itemKey : section.getKeys(false)) {
                String itemPath = navBarPath + ".items." + itemKey;
-               String owner = ConfigManager.getConfig().getString(itemPath + ".skullowner");
+               String owner = ConfigManager.getGui().getString(itemPath + ".skullowner");
                if (owner != null && !owner.isEmpty() && owner.matches("[a-zA-Z0-9_]{3,16}")) {
                   skullTextures.addOwner(owner);
                } else {
-                  String texture = ConfigManager.getConfig().getString(itemPath + ".skull-texture");
+                  String texture = ConfigManager.getGui().getString(itemPath + ".skull-texture");
                   if (texture != null && !texture.isEmpty() && Base64.isBase64(texture)) {
                      skullTextures.addTexture(texture);
                   }

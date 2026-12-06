@@ -3,20 +3,15 @@
 creating-latest-shops: "Alapértelmezett boltok létrehozása a legújabb verzióhoz, kérlek használd a legfrissebb verziót mert a(z) %version% verzióhoz nem találtunk megfelelő elrendezést."
 default-shops-created: "Alapértelmezett boltok elrendezése kompatibilis a(z) %version% verzióval ami létre lett hozva ide %path%"
 loaded-shop-configurations: "Sikeresen betöltődött %total% bolt config a /shops/ mappából"
-default-sections-created: "Alapértelmezett elrendezés létre lett hozva ide %path%"
-loaded-section-configurations: "Sikeresen betöltődött %total% kategória config a /sections/ mappából"
 updating-shop-settings: "Bolt Beállítások frissítése..."
-creating-new-shop-config: "Új bolt configok létrehozása a(z) '%section%' szekcióhoz mivel nem található bolt config pedig kategória config létezik. Talán nem törölték megfelelően?"
-creating-new-section-config: "Új kategória config létrehozása a(z) '%section%' szekcióhoz mivel nem található szekció config pedig bolt config létezik. Talán nem törölték megfelelően?"
 adding-new-shop-shops,yml: "A(z) %shopsection% bolt hozzáadása a shops.yml fájlhoz."
-adding-new-shop-sections,yml: "A(z) %shopsection% kategória hozzáaddása a sections.yml fájlhoz."
+adding-new-shop-sections,yml: "A(z) %shopsection% kategória hozzáaddása a shops/<shop>.yml fájlhoz."
 disabled-due-no-vault: "Letiltva mert nem található a Vault plugin, kérlek töltsd le a Vault plugint."
 disabled-due-no-economy: "Letiltva mert nem található Economy plugin, kérlek töltsd le az EssentialsX plugint."
 database-connected: "Sikeresen csatlakozott a(z) %database-type% adatbázishoz..."
 update-available: "Frissítés érhető el az OnyxShop pluginhoz, jelenleg a v%plugin_version% verziót használod a legújabb pedig a v%latest_version%."
 done: "Inicializálva - %millis%ms alatt"
 completed-delayed: "Sikeresen befejeződött a késleltetett betöltés"
-updating-sections-config: "Szekció config frissítése..."
 debug-mode-enabled: "Debug mód engedélyezve."
 economy-provider-null: "EconomyProvider null."
 successfully-hooked-into-vault: "Sikeresen összekapcsolva a Vaulttal."
@@ -139,7 +134,6 @@ option-firework-flicker: "flicker"
 option-firework-trail: "trail"
 option-firework-shape: "shape"
 option-dynamic-pricing: "dynamic pricing"
-option-subsection: "sub section"
 
 #ItemEditor choose index screen
 item-editor-choose-index-title: "&8&lVálassz egy értéket a szerkesztéshez:"
@@ -655,7 +649,6 @@ error-setting-item-option: "Nem sikerült beállítanod a(z) %item-option% opci�
 
 #Item path
 items-path-in-shops-config: "Tárgy elérési útvonala a shops.yml fájlban: %location%"
-items-path-in-sections-config: "Tárgy elérési útvonala a sections.yml fájlban: %location%"
 items-path-in-config: "Tárgy elérési útvonala a config.yml fájlban: %location%"
 
 #Compatibility

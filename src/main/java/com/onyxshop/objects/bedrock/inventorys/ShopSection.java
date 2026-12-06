@@ -30,7 +30,6 @@ public class ShopSection extends BedrockInventory {
    private final com.onyxshop.objects.shops.ShopSection section;
    private final int page;
    private final boolean disabledBackButton;
-   private final String rootSection;
    private final Map<Integer, ItemStack> pageContents;
    private final List<String> itemOrder;
    private final ItemStack fillItem;
@@ -44,7 +43,6 @@ public class ShopSection extends BedrockInventory {
       com.onyxshop.objects.shops.ShopSection section,
       int page,
       boolean disabledBackButton,
-      String rootSection,
       Map<Integer, ItemStack> map,
       List<String> itemOrder,
       ItemStack itemStack,
@@ -56,7 +54,6 @@ public class ShopSection extends BedrockInventory {
       this.section = section;
       this.page = page;
       this.disabledBackButton = disabledBackButton;
-      this.rootSection = rootSection;
       this.pageContents = map;
       this.itemOrder = itemOrder;
       this.fillItem = itemStack;
@@ -92,14 +89,6 @@ public class ShopSection extends BedrockInventory {
 
    public boolean isDisabledBackButton() {
       return this.disabledBackButton;
-   }
-
-   public boolean isSubSection() {
-      return this.rootSection != null;
-   }
-
-   public String getRootSection() {
-      return this.rootSection;
    }
 
    @Override
@@ -265,15 +254,7 @@ public class ShopSection extends BedrockInventory {
             }
 
             ShopItem shopItem = (ShopItem)displayItem;
-            if (shopItem.isLinked()) {
-               if (PermissionsCache.hasPermission(player, "OnyxShop.shop." + shopItem.getSubSection().toLowerCase())) {
-                  plugin.getSection(shopItem.getSubSection()).openShopSection(player, this.disabledBackButton, shopItem.section);
-               } else {
-                  SendMessage.chatToPlayer(player, Lang.NO_PERMISSIONS_TO_OPEN_SHOP.get(player));
-               }
-
-               return true;
-            } else if (!shopItem.isDisplayItem() && (shopItem.isBuyAble() || shopItem.isSellAble())) {
+            if (!shopItem.isDisplayItem() && (shopItem.isBuyAble() || shopItem.isSellAble())) {
                this.openItemActionForm(plugin, player, floodgatePlayer, shopItem);
                return true;
             } else {
@@ -322,7 +303,7 @@ public class ShopSection extends BedrockInventory {
          this.refresh(plugin, player);
       } else {
          new com.onyxshop.objects.TransactionMenu(
-               player, shopItem, this.rootSection, this.disabledBackButton, Transaction.Mode.BUY, Transaction.Type.BUY_SCREEN, 1
+               player, shopItem, this.disabledBackButton, Transaction.Mode.BUY, Transaction.Type.BUY_SCREEN, 1
             )
             .open(false);
       }
@@ -339,7 +320,7 @@ public class ShopSection extends BedrockInventory {
          this.refresh(plugin, player);
       } else {
          new com.onyxshop.objects.TransactionMenu(
-               player, shopItem, this.rootSection, this.disabledBackButton, Transaction.Mode.SELL, Transaction.Type.SELL_SCREEN, 1
+               player, shopItem, this.disabledBackButton, Transaction.Mode.SELL, Transaction.Type.SELL_SCREEN, 1
             )
             .open(false);
       }
@@ -356,6 +337,6 @@ public class ShopSection extends BedrockInventory {
    }
 
    private void refresh(OnyxShop plugin, Player player) {
-      plugin.getSection(this.getSection()).openShopSection(player, this.page, this.disabledBackButton, this.rootSection);
+      plugin.getSection(this.getSection()).openShopSection(player, this.page, this.disabledBackButton);
    }
 }

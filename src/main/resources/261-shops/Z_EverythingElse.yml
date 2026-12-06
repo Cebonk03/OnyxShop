@@ -1,3 +1,11 @@
+enable: true
+title: '&8<--- &8&lZ_EverythingElse &8--->'
+slot: 29
+hidden: false
+item:
+  displayname: '&8&lZ_EverythingElse'
+  material: BEDROCK
+
 pages:
   page1:
     items:

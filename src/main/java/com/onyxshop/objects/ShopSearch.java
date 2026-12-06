@@ -49,7 +49,7 @@ public class ShopSearch extends ShopInventory {
    }
 
    private static int resolveSize() {
-      int rows = ConfigManager.getConfig().getInt("shop-search-screen.gui-rows", -1);
+      int rows = ConfigManager.getGui().getInt("shop-search-screen.gui-rows", -1);
       return rows < 1 ? -1 : CalculateAmount.getScreenSlots(rows, OnyxShop.getInstance().navBar.isEnableSearchNav());
    }
 

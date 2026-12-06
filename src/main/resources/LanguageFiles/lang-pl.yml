@@ -3,18 +3,13 @@
 creating-latest-shops: "Tworzenie domyślnych sklepów dla najnowszej wersji... Nie znaleziono bowiem istniejącego układu pasującego do wersji serwera %version%. Użyj obsługiwanej wersji serwera."
 default-shops-created: "Domyślny układ sklepów zgodny z wersją %version% został utworzony w %path%"
 loaded-shop-configurations: "Zakończono ładowanie %total% konfiguracji sklepów z /shops/"
-default-sections-created: "Domyślny układ sekcji został utworzony w %path%"
-loaded-section-configurations: "Zakończono ładowanie %total% konfiguracji sekcji z /sections/"
 updating-shop-settings: "Aktualizacja ustawień sklepu..."
-creating-new-shop-config: "Tworzenie nowej konfiguracji sklepów dla sekcji %section%... Nie znaleziono bowiem konfiguracji sklepów, podczas gdy istnieje konfiguracja sekcji. Czy sekcja była prawidłowo usunięta?"
-creating-new-section-config: "Tworzenie nowej konfiguracji sekcji dla %section%... Nie znaleziono bowiem konfiguracji sekcji, podczas gdy istnieje konfiguracja sklepów. Czy konfiguracja sklepów była prawidłowo usunięta?"
 adding-new-shop-shops,yml: "Dodawanie nowego sklepu pod nazwą %shopsection% do pliku shops.yml."
-adding-new-shop-sections,yml: "Dodawanie nowego sklepu pod nazwą %shopsection% do pliku sections.yml."
+adding-new-shop-sections,yml: "Dodawanie nowego sklepu pod nazwą %shopsection% do pliku shops/<shop>.yml."
 disabled-due-no-vault: "Wyłączono ponieważ nie znaleziono pluginu &cVault&r. Zainstaluj go!"
 disabled-due-no-economy: "Wyłączono ponieważ plugin na ekonomie nie został znaleziony. Proszę zainstaluj &cEssentialsX&r!"
 update-available: "Dostępna jest aktualizacja dla OnyxShop, używasz v%plugin_version%, a znaleziono v%latest_version%."
 done: "Ukończono — Przeładowanie zajęło %millis%ms"
-updating-sections-config: "Aktualizowanie sekcji konfiguracji..."
 debug-mode-enabled: "Tryb debugowania jest włączony."
 economy-provider-null: "Nie znaleziono usługi EconomyProvider."
 successfully-hooked-into-vault: "Poprawnie podłączono do pluginu Vault."
@@ -138,7 +133,6 @@ option-firework-flicker: "migotanie"
 option-firework-trail: "ścieżka"
 option-firework-shape: "kształt"
 option-dynamic-pricing: "dynamiczne ceny"
-option-subsection: "podsekcja"
 
 #ItemEditor choose index screen
 item-editor-choose-index-title: "&8&lWybierz wartość do edycji:"
@@ -443,7 +437,7 @@ editshop-reset-dynamicpricing-subcommand-syntax: "&a/editshop dynamicpricing res
 #Edit-shop command messages
 editshop-adding-item: "&aDodawanie nowego przedmiotu do shops.yml..."
 editshop-add-item-successful: "&aPomyślnie dodano przedmiot do sklepu pod '%itemPath%'."
-editshop-adding-section: "&aDodawanie nowej sekcji do sections.yml..."
+editshop-adding-section: "&aDodawanie nowej sekcji do shops/<shop>.yml..."
 editshop-add-section-successful: "&aSekcja została pomyślnie dodana do sklepu pod '%itemPath%'."
 editshop-editing-item: "&aAktualizacja przedmiotu..."
 editshop-edit-item-successful: "&aPomyślnie zaktualizowano '%itemPath%'."
@@ -565,7 +559,6 @@ invalid-headdatabase-skull: "Niepoprawna główka z ID '%id%' w HeadDatabase"
 
 #Item path
 items-path-in-shops-config: "Ścieżka przedmiotu w shops.yml: %location%"
-items-path-in-sections-config: "Ścieżka przedmiotu w sections.yml: %location%"
 items-path-in-config: "Ścieżka przedmiotu w config.yml: %location%"
 
 #Compatibility

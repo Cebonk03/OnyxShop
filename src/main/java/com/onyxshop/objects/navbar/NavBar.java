@@ -21,7 +21,6 @@ import com.onyxshop.objects.bedrock.BedrockInventory;
 import com.onyxshop.objects.bedrock.inventorys.ShopSection;
 import com.onyxshop.providers.UserManager;
 import com.onyxshop.util.AnvilGUI;
-import com.onyxshop.util.BackButton;
 import com.onyxshop.util.CommandHelper;
 import com.onyxshop.util.EcoType;
 import com.onyxshop.util.LocalizedItemStack;
@@ -87,13 +86,8 @@ public class NavBar extends CreateItem {
       if (navItem != null) {
          switch (navItem.getAction(page, shopPage.getAllPages())) {
             case BACK:
-               if (!backButtonDisabled || shopPage.isSubSection() && !BackButton.SUB_SECTIONS) {
-                  if (shopPage.isSubSection()) {
-                     this.plugin.getSection(shopPage.getRootSection()).openShopSection(player, backButtonDisabled);
-                  } else {
-                     MainMenu.open(player);
-                  }
-
+               if (!backButtonDisabled) {
+                  MainMenu.open(player);
                   this.plugin.getSoundEffects().useBackButton(player);
                }
                break;
@@ -112,13 +106,13 @@ public class NavBar extends CreateItem {
                break;
             case PAGE_BACK:
                if (page > 1) {
-                  this.plugin.getSection(shopPage.getSection()).openShopSection(player, page - 1, backButtonDisabled, shopPage.getRootSection());
+                  this.plugin.getSection(shopPage.getSection()).openShopSection(player, page - 1, backButtonDisabled);
                   this.plugin.getSoundEffects().changePage(player);
                }
                break;
             case PAGE_NEXT:
                if (page != this.plugin.getSection(shopPage.getSection()).getPages()) {
-                  this.plugin.getSection(shopPage.getSection()).openShopSection(player, page + 1, backButtonDisabled, shopPage.getRootSection());
+                  this.plugin.getSection(shopPage.getSection()).openShopSection(player, page + 1, backButtonDisabled);
                   this.plugin.getSoundEffects().changePage(player);
                }
                break;
@@ -131,25 +125,20 @@ public class NavBar extends CreateItem {
    public void execute(Player player, ShopPage shopPage, ActionItem.Action action, int page, boolean backButtonDisabled) {
       switch (action) {
          case BACK:
-            if (!backButtonDisabled || shopPage.isSubSection() && !BackButton.SUB_SECTIONS) {
-               if (shopPage.isSubSection()) {
-                  this.plugin.getSection(shopPage.getRootSection()).openShopSection(player, backButtonDisabled);
-               } else {
-                  MainMenu.open(player);
-               }
-
+            if (!backButtonDisabled) {
+               MainMenu.open(player);
                this.plugin.getSoundEffects().useBackButton(player);
             }
             break;
          case PAGE_BACK:
             if (page > 1) {
-               this.plugin.getSection(shopPage.getSection()).openShopSection(player, page - 1, backButtonDisabled, shopPage.getRootSection());
+               this.plugin.getSection(shopPage.getSection()).openShopSection(player, page - 1, backButtonDisabled);
                this.plugin.getSoundEffects().changePage(player);
             }
             break;
          case PAGE_NEXT:
             if (page != this.plugin.getSection(shopPage.getSection()).getPages()) {
-               this.plugin.getSection(shopPage.getSection()).openShopSection(player, page + 1, backButtonDisabled, shopPage.getRootSection());
+               this.plugin.getSection(shopPage.getSection()).openShopSection(player, page + 1, backButtonDisabled);
                this.plugin.getSoundEffects().changePage(player);
             }
             break;
@@ -181,13 +170,8 @@ public class NavBar extends CreateItem {
       } else {
          switch (navItem.getAction(page, section.getAllPages())) {
             case BACK:
-               if (!section.isDisabledBackButton() || section.isSubSection() && !BackButton.SUB_SECTIONS) {
-                  if (section.isSubSection()) {
-                     this.plugin.getSection(section.getRootSection()).openShopSection(player, section.isDisabledBackButton());
-                  } else {
-                     MainMenu.open(player);
-                  }
-
+               if (!section.isDisabledBackButton()) {
+                  MainMenu.open(player);
                   this.plugin.getSoundEffects().useBackButton(player);
                   return true;
                } else {
@@ -204,7 +188,7 @@ public class NavBar extends CreateItem {
                return false;
             case PAGE_BACK:
                if (page > 1) {
-                  this.plugin.getSection(section.getSection()).openShopSection(player, page - 1, section.isDisabledBackButton(), section.getRootSection());
+                  this.plugin.getSection(section.getSection()).openShopSection(player, page - 1, section.isDisabledBackButton());
                   this.plugin.getSoundEffects().changePage(player);
                   return true;
                }
@@ -212,7 +196,7 @@ public class NavBar extends CreateItem {
                return false;
             case PAGE_NEXT:
                if (page != this.plugin.getSection(section.getSection()).getPages()) {
-                  this.plugin.getSection(section.getSection()).openShopSection(player, page + 1, section.isDisabledBackButton(), section.getRootSection());
+                  this.plugin.getSection(section.getSection()).openShopSection(player, page + 1, section.isDisabledBackButton());
                   this.plugin.getSoundEffects().changePage(player);
                   return true;
                }
@@ -228,13 +212,8 @@ public class NavBar extends CreateItem {
    public boolean execute(ShopSection section, Player player, ActionItem.Action action, int page) {
       switch (action) {
          case BACK:
-            if (!section.isDisabledBackButton() || section.isSubSection() && !BackButton.SUB_SECTIONS) {
-               if (section.isSubSection()) {
-                  this.plugin.getSection(section.getRootSection()).openShopSection(player, section.isDisabledBackButton());
-               } else {
-                  MainMenu.open(player);
-               }
-
+            if (!section.isDisabledBackButton()) {
+               MainMenu.open(player);
                this.plugin.getSoundEffects().useBackButton(player);
                return true;
             } else {
@@ -242,7 +221,7 @@ public class NavBar extends CreateItem {
             }
          case PAGE_BACK:
             if (page > 1) {
-               this.plugin.getSection(section.getSection()).openShopSection(player, page - 1, section.isDisabledBackButton(), section.getRootSection());
+               this.plugin.getSection(section.getSection()).openShopSection(player, page - 1, section.isDisabledBackButton());
                this.plugin.getSoundEffects().changePage(player);
                return true;
             }
@@ -250,7 +229,7 @@ public class NavBar extends CreateItem {
             return false;
          case PAGE_NEXT:
             if (page != this.plugin.getSection(section.getSection()).getPages()) {
-               this.plugin.getSection(section.getSection()).openShopSection(player, page + 1, section.isDisabledBackButton(), section.getRootSection());
+               this.plugin.getSection(section.getSection()).openShopSection(player, page + 1, section.isDisabledBackButton());
                this.plugin.getSoundEffects().changePage(player);
                return true;
             }
@@ -321,7 +300,7 @@ public class NavBar extends CreateItem {
    }
 
    public void execute(
-      TransactionMenu transactionMenu, Player player, ShopItem shopItem, int navSlot, String playerName, boolean backButtonDisabled, Transaction.Mode mode, Transaction.Type type, int amount
+      TransactionMenu transactionMenu, Player player, ShopItem shopItem, int navSlot, boolean backButtonDisabled, Transaction.Mode mode, Transaction.Type type, int amount
    ) {
       NavItem navItem = this.transactionNavBar.get(navSlot);
       if (navItem != null) {
@@ -329,10 +308,10 @@ public class NavBar extends CreateItem {
             case BACK:
                if (type != Transaction.Type.BUY_STACKS_SCREEN) {
                   com.onyxshop.objects.shops.ShopSection section = this.plugin.getSection(shopItem.section);
-                  section.openShopSection(player, section.getPageForShopItem(shopItem.itemLoc), backButtonDisabled, playerName);
+                  section.openShopSection(player, section.getPageForShopItem(shopItem.itemLoc), backButtonDisabled);
                   this.plugin.getSoundEffects().useBackButton(player);
                } else {
-                  new TransactionMenu(player, shopItem, playerName, backButtonDisabled, Transaction.Mode.getFromType(type), Transaction.Type.BUY_SCREEN, amount).open(false);
+                  new TransactionMenu(player, shopItem, backButtonDisabled, Transaction.Mode.getFromType(type), Transaction.Type.BUY_SCREEN, amount).open(false);
                }
                break;
             case CLOSE:
@@ -351,7 +330,6 @@ public class NavBar extends CreateItem {
                   new TransactionMenu(
                         player,
                         shopItem,
-                        playerName,
                         backButtonDisabled,
                         mode == Transaction.Mode.BUY ? Transaction.Mode.SELL : Transaction.Mode.BUY,
                         mode == Transaction.Mode.BUY ? Transaction.Type.SELL_SCREEN : Transaction.Type.BUY_SCREEN,
@@ -395,7 +373,6 @@ public class NavBar extends CreateItem {
                   new TransactionMenu(
                         player,
                         shopItem,
-                        null,
                         false,
                         mode == Transaction.Mode.BUY ? Transaction.Mode.SELL : Transaction.Mode.BUY,
                         mode == Transaction.Mode.BUY ? Transaction.Type.SHOPSTAND_SELL_SCREEN : Transaction.Type.SHOPSTAND_BUY_SCREEN,
@@ -482,13 +459,13 @@ public class NavBar extends CreateItem {
    }
 
    public void loadNavBars() {
-      this.mainMenuNavBar = new NavBar.InventoryNavBar(ConfigManager.getConfig().getConfigurationSection("main-menu-nav-bar"));
-      this.transactionNavBar = new NavBar.InventoryNavBar(ConfigManager.getConfig().getConfigurationSection("transaction-screens-nav-bar"));
-      this.sellGUINavBar = new NavBar.InventoryNavBar(ConfigManager.getConfig().getConfigurationSection("sellgui-nav-bar"));
-      this.searchNavBar = new NavBar.InventoryNavBar(ConfigManager.getConfig().getConfigurationSection("shop-search-nav-bar"));
+      this.mainMenuNavBar = new NavBar.InventoryNavBar(ConfigManager.getGui().getConfigurationSection("main-menu-nav-bar"));
+      this.transactionNavBar = new NavBar.InventoryNavBar(ConfigManager.getGui().getConfigurationSection("transaction-screens-nav-bar"));
+      this.sellGUINavBar = new NavBar.InventoryNavBar(ConfigManager.getGui().getConfigurationSection("sellgui-nav-bar"));
+      this.searchNavBar = new NavBar.InventoryNavBar(ConfigManager.getGui().getConfigurationSection("shop-search-nav-bar"));
       this.loadShopNavBars();
       if (this.plugin.shopStands) {
-         this.shopStandsNavBar = new NavBar.InventoryNavBar(ConfigManager.getConfig().getConfigurationSection("shopstands-transaction-screens-nav-bar"));
+         this.shopStandsNavBar = new NavBar.InventoryNavBar(ConfigManager.getGui().getConfigurationSection("shopstands-transaction-screens-nav-bar"));
       }
    }
 
@@ -497,29 +474,29 @@ public class NavBar extends CreateItem {
          this.shopNavBars.clear();
       }
 
-      this.shopsNavBar = new NavBar.InventoryNavBar(ConfigManager.getConfig().getConfigurationSection("shops-nav-bar"));
+      this.shopsNavBar = new NavBar.InventoryNavBar(ConfigManager.getGui().getConfigurationSection("shops-nav-bar"));
       this.plugin.getShopSections().forEach(this::loadShopNavBar);
    }
 
    private void loadShopNavBar(String shopId) {
-      if (!ConfigManager.getSection(shopId).getString("nav-bar.mode", "INHERIT").equalsIgnoreCase("INHERIT")) {
+      if (!ConfigManager.getShop(shopId).getString("nav-bar.mode", "INHERIT").equalsIgnoreCase("INHERIT")) {
          this.shopNavBars.put(shopId, new NavBar.InventoryNavBar(shopId));
       }
    }
 
    private NavItem getDefaultItem(String itemId, ItemStack itemStack) throws ItemLoadException {
       try {
-         return this.getNavBarItem(ConfigManager.getConfig().getConfigurationSection(itemId), itemStack);
+         return this.getNavBarItem(ConfigManager.getGui().getConfigurationSection(itemId), itemStack);
       } catch (ItemLoadException exception) {
          SendMessage.logDebugMessage(exception.getMessage());
          SendMessage.errorItemConfig(itemId);
-         return new NavBarItem(ConfigManager.getConfig().getDef().getConfigurationSection(itemId), itemStack);
+         return new NavBarItem(ConfigManager.getGui().getDef().getConfigurationSection(itemId), itemStack);
       }
    }
 
    private NavItem getShopItem(String shopId, String itemId, ItemStack itemStack) {
       try {
-         return this.getNavBarItem(ConfigManager.getSection(shopId).getConfigurationSection(itemId), itemStack);
+         return this.getNavBarItem(ConfigManager.getShop(shopId).getConfigurationSection(itemId), itemStack);
       } catch (ItemLoadException exception) {
          SendMessage.logDebugMessage(exception.getMessage());
          SendMessage.errorSections(shopId, itemId);
@@ -577,10 +554,10 @@ public class NavBar extends CreateItem {
    }
 
    public void createCustomPlayerProfile() {
-      if (!ConfigManager.getConfig().getBoolean("custom-bedrock-player-profile.enabled", true)) {
+      if (!ConfigManager.getGui().getBoolean("custom-bedrock-player-profile.enabled", true)) {
          this.customPlayerProfile = null;
       } else {
-         ConfigurationSection section = ConfigManager.getConfig().getConfigurationSection("custom-bedrock-player-profile.item");
+         ConfigurationSection section = ConfigManager.getGui().getConfigurationSection("custom-bedrock-player-profile.item");
          if (section != null && !section.getKeys(false).isEmpty()) {
             this.customPlayerProfile = this.createFillItem(section, null);
          } else {
@@ -600,13 +577,13 @@ public class NavBar extends CreateItem {
       }
 
       public InventoryNavBar(String sectionId) {
-         this.enabled = !ConfigManager.getSection(sectionId).getString("nav-bar.mode", "INHERIT").equalsIgnoreCase("DISABLED");
+         this.enabled = !ConfigManager.getShop(sectionId).getString("nav-bar.mode", "INHERIT").equalsIgnoreCase("DISABLED");
          if (this.enabled) {
-            LocalizedItemStack localizedItemStack = ConfigManager.getSection(sectionId).contains("nav-bar.fill-item")
-               ? NavBar.this.plugin.createItem.createFillItem(ConfigManager.getSection(sectionId).getConfigurationSection("nav-bar.fill-item"), sectionId)
+            LocalizedItemStack localizedItemStack = ConfigManager.getShop(sectionId).contains("nav-bar.fill-item")
+               ? NavBar.this.plugin.createItem.createFillItem(ConfigManager.getShop(sectionId).getConfigurationSection("nav-bar.fill-item"), sectionId)
                : null;
             this.fillItem = localizedItemStack == null ? null : localizedItemStack.getItem();
-            ConfigurationSection section = ConfigManager.getSection(sectionId).getConfigurationSection("nav-bar.items");
+            ConfigurationSection section = ConfigManager.getShop(sectionId).getConfigurationSection("nav-bar.items");
             if (section != null && !section.getKeys(false).isEmpty()) {
                int autoSlot = 1;
 
@@ -619,8 +596,8 @@ public class NavBar extends CreateItem {
                   int slot = 0;
 
                   try {
-                     if (ConfigManager.getSection(sectionId).contains("nav-bar.items." + itemKey + ".slot")) {
-                        slot = ConfigManager.getSection(sectionId).getInt("nav-bar.items." + itemKey + ".slot");
+                     if (ConfigManager.getShop(sectionId).contains("nav-bar.items." + itemKey + ".slot")) {
+                        slot = ConfigManager.getShop(sectionId).getInt("nav-bar.items." + itemKey + ".slot");
                      } else {
                         try {
                            slot = Integer.parseInt(itemKey);
@@ -643,7 +620,7 @@ public class NavBar extends CreateItem {
                            + "' at 'nav-bar.items."
                            + itemKey
                            + "' because the slot is not a valid integer. Got '"
-                           + ConfigManager.getSection(sectionId).getInt("nav-bar.items." + itemKey + ".slot")
+                           + ConfigManager.getShop(sectionId).getInt("nav-bar.items." + itemKey + ".slot")
                            + "'"
                      );
                   }

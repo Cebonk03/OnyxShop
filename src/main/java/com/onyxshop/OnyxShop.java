@@ -254,6 +254,7 @@ public final class OnyxShop extends JavaPlugin {
       instance = this;
       this.loadMetaUtils();
       this.getConfigManager().loadConfig();
+      this.getConfigManager().loadGui();
       Lang.CONFIGS_RELOADED.reload();
       this.metaUtils.update();
       this.getConfigManager().init();
@@ -538,7 +539,7 @@ public final class OnyxShop extends JavaPlugin {
    }
 
    private void enableGeyserExtension() {
-      if (ConfigManager.getConfig().getBoolean("pre-register-skulls", false)) {
+      if (ConfigManager.getGui().getBoolean("pre-register-skulls", false)) {
          if (this.getServer().getPluginManager().getPlugin("Geyser-Spigot") == null) {
             SendMessage.errorMessage("Cannot enable Geyser hook: Failed to find Geyser-Spigot");
          } else {
@@ -548,7 +549,7 @@ public final class OnyxShop extends JavaPlugin {
    }
 
    private void enableBedrockMenus() {
-      if (ConfigManager.getConfig().getBoolean("bedrock-forms.enable", false)) {
+      if (ConfigManager.getGui().getBoolean("bedrock-forms.enable", false)) {
          if (this.getServer().getPluginManager().getPlugin("Floodgate") != null) {
             this.bedrockInventorys = new BedrockInventorys(this);
          }

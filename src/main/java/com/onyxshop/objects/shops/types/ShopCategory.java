@@ -43,16 +43,14 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
-import org.jetbrains.annotations.Nullable;
 
 /**
- * Shop section organized as pages of items and optional sub-sections, with the usual
+ * Shop section organized as pages of items, with the usual
  * navigation, pricing, and requirement handling.
  */
 public class ShopCategory implements ShopSection {
    private final String section;
    private final ShopTitle title;
-   private final boolean subSection;
    private final boolean hidden;
    private final boolean dynamicLore;
    private final boolean navBar;
@@ -76,16 +74,15 @@ public class ShopCategory implements ShopSection {
       this.plugin = plugin;
       this.section = shopId;
       this.title = new ShopTitle(this.plugin.getSectionTitle(shopId), this.plugin.getBedrockSectionTitle(shopId));
-      this.subSection = ConfigManager.getSection(this.section).getBoolean("sub-section");
-      this.hidden = ConfigManager.getSection(this.section).getBoolean("hidden");
+      this.hidden = ConfigManager.getShop(this.section).getBoolean("hidden");
       this.dynamicLore = plugin.dynamicPricing;
       this.pages = this.plugin.getConfigManager().getPages(this.section, false);
       this.navBar = this.plugin.navBar.isEnabled(this.section);
       this.updateInterval = this.loadUpdateInterval();
       this.itemLocs.addAll(this.plugin.getConfigManager().getItemsRaw(this.section));
-      this.mappings = ConfigManager.getSection(this.section).contains("click-mappings") ? new ClickMappings(shopId) : plugin.getClickMappings();
-      if (!(this.clickCommands = ConfigManager.getSection(this.section).getStringList("click-commands")).isEmpty()) {
-         this.closeMenu = ConfigManager.getSection(this.section).getBoolean("close-menu");
+      this.mappings = ConfigManager.getShop(this.section).contains("click-mappings") ? new ClickMappings(shopId) : plugin.getClickMappings();
+      if (!(this.clickCommands = ConfigManager.getShop(this.section).getStringList("click-commands")).isEmpty()) {
+         this.closeMenu = ConfigManager.getShop(this.section).getBoolean("close-menu");
       } else {
          this.loadShopItems();
          this.staticTitle = this.isStaticTitle();
@@ -141,11 +138,6 @@ public class ShopCategory implements ShopSection {
    @Override
    public long getUpdateInterval() {
       return this.updateInterval;
-   }
-
-   @Override
-   public boolean isSubSection() {
-      return this.subSection;
    }
 
    @Override
@@ -229,7 +221,7 @@ public class ShopCategory implements ShopSection {
          exception.printStackTrace();
       }
 
-      if (ConfigManager.getSection(this.section).get("fill-item") != null) {
+      if (ConfigManager.getShop(this.section).get("fill-item") != null) {
          this.loadFillItem();
       }
    }
@@ -281,7 +273,7 @@ public class ShopCategory implements ShopSection {
    }
 
    private ItemLayout getItemLayout(String itemId, int slotCount) {
-      List stringList = ConfigManager.getSection(this.section).getStringList("item-layout");
+      List stringList = ConfigManager.getShop(this.section).getStringList("item-layout");
       if (stringList.isEmpty()) {
          return null;
       } else if (stringList.size() < slotCount / 9) {
@@ -339,7 +331,7 @@ public class ShopCategory implements ShopSection {
    }
 
    private long loadUpdateInterval() {
-      String intervalSetting = ConfigManager.getSection(this.section).getString("update-interval");
+      String intervalSetting = ConfigManager.getShop(this.section).getString("update-interval");
       if (intervalSetting == null) {
          return 0L;
       } else {
@@ -403,17 +395,7 @@ public class ShopCategory implements ShopSection {
    }
 
    @Override
-   public void openShopSection(Player player, boolean backButtonDisabled, String shopId) {
-      this.openShopSection(player, 1, backButtonDisabled, shopId);
-   }
-
-   @Override
    public void openShopSection(Player player, int page, boolean backButtonDisabled) {
-      this.openShopSection(player, page, backButtonDisabled, null);
-   }
-
-   @Override
-   public void openShopSection(Player player, int page, boolean backButtonDisabled, @Nullable String shopId) {
       ShopPageItems shopPageItems = this.shopPages.get(page);
       Map items = shopPageItems.getItems();
       User user = UserManager.getUser(player);
@@ -432,7 +414,6 @@ public class ShopCategory implements ShopSection {
                this,
                page,
                backButtonDisabled,
-               shopId,
                items,
                shopPageItems.getItemOrder(),
                this.fillItem,
@@ -469,8 +450,7 @@ public class ShopCategory implements ShopSection {
                   this.pages.size(),
                   backButtonDisabled,
                   this.navBar,
-                  size,
-                  shopId
+                  size
                )
                .getInventory()
          );

@@ -77,7 +77,7 @@ public class Shop extends PluginCommands {
                   } else {
                      SendMessage.chatToPlayer(player, Lang.NO_PERMISSIONS.get(player));
                   }
-               } else if (this.plugin.getShopSections().contains(args[0]) && !this.plugin.getSection(args[0]).isSubSection()) {
+               } else if (this.plugin.getShopSections().contains(args[0])) {
                   if (PermissionsCache.hasPermission(player, "OnyxShop.shop." + args[0])) {
                      if (args.length == 2) {
                         try {
@@ -157,7 +157,6 @@ public class Shop extends PluginCommands {
                                  new TransactionMenu(
                                        player,
                                        this.plugin.getShopItem(args[0], args[2]),
-                                       null,
                                        BackButton.DIRECT_CONSOLE,
                                        mode,
                                        mode == Transaction.Mode.BUY ? Transaction.Type.BUY_SCREEN : Transaction.Type.SELL_SCREEN,
@@ -201,7 +200,7 @@ public class Shop extends PluginCommands {
             .values()
             .stream()
             .filter(
-               shopSection -> !shopSection.isSubSection() && !shopSection.isCommandItem() && PermissionsCache.hasPermission(sender, "OnyxShop.shop." + shopSection.getSection())
+               shopSection -> !shopSection.isCommandItem() && PermissionsCache.hasPermission(sender, "OnyxShop.shop." + shopSection.getSection())
             )
             .map(ShopSection::getSection)
             .collect(Collectors.toList());

@@ -122,14 +122,14 @@ public class AddSection extends SubCommad {
 
    private void addSectionToSectionsConfig(Object sender) {
       SendMessage.sendMessage(sender, Lang.EDITSHOP_ADDING_SECTION.get().replace("%section%", this.section));
-      this.plugin.getConfigManager().createSectionConfig(this.section);
-      ConfigManager.getSection(this.section).set("enable", true);
-      ConfigManager.getSection(this.section).set("item.material", this.material);
-      ConfigManager.getSection(this.section).set("slot", this.slot);
-      ConfigManager.getSection(this.section).set("item.displayname", this.displayname);
-      ConfigManager.saveSection(this.section);
+      this.plugin.getConfigManager().createShopConfig(this.section);
+      ConfigManager.getShop(this.section).set("enable", true);
+      ConfigManager.getShop(this.section).set("item.material", this.material);
+      ConfigManager.getShop(this.section).set("slot", this.slot);
+      ConfigManager.getShop(this.section).set("item.displayname", this.displayname);
+      ConfigManager.saveShop(this.section);
       this.reloadPerms();
-      SendMessage.sendMessage(sender, Lang.EDITSHOP_ADD_SECTION_SUCCESSFUL.get().replace("%path%", "/sections/" + this.section + ".yml"));
+      SendMessage.sendMessage(sender, Lang.EDITSHOP_ADD_SECTION_SUCCESSFUL.get().replace("%path%", "/shops/" + this.section + ".yml"));
       SendMessage.sendMessage(sender, Lang.EDITSHOP_RELOAD_SHOP_TO_SEE_CHANGES.get());
    }
 

@@ -43,7 +43,7 @@ public class SellGUI extends ShopInventory {
    private Inventory inv;
    private final OnyxShop plugin = OnyxShop.getInstance();
    private static final Map<Integer, LocalizedItemStack> staticItems = new HashMap<>();
-   private static final int size = Math.max(1, Math.min(6, ConfigManager.getConfig().getInt("sellgui-screen.gui-rows", 6))) * 9;
+   private static final int size = Math.max(1, Math.min(6, ConfigManager.getGui().getInt("sellgui-screen.gui-rows", 6))) * 9;
    private static boolean staticItemsLoaded;
 
    public SellGUI() {
@@ -66,7 +66,7 @@ public class SellGUI extends ShopInventory {
       }
 
       staticItemsLoaded = true;
-      if (!ConfigManager.getConfig().contains("sellgui-screen.items")) {
+      if (!ConfigManager.getGui().contains("sellgui-screen.items")) {
          return;
       }
 
@@ -459,17 +459,17 @@ public class SellGUI extends ShopInventory {
    }
 
    private static void loadItems(int contentSize) {
-      for (String sectionId : ConfigManager.getConfig().getConfigurationSection("sellgui-screen.items").getKeys(false)) {
+      for (String sectionId : ConfigManager.getGui().getConfigurationSection("sellgui-screen.items").getKeys(false)) {
          ArrayList slots = OnyxShop.getInstance()
             .calculateAmount
-            .getSlots(ConfigManager.getConfig().getString("sellgui-screen.items." + sectionId + ".slot", null));
+            .getSlots(ConfigManager.getGui().getString("sellgui-screen.items." + sectionId + ".slot", null));
          if (slots == null) {
             SendMessage.warnMessage("Invalid slot for item, skipping...");
             SendMessage.errorItemConfig("sellgui-screen.items." + sectionId);
          } else {
             LocalizedItemStack localizedItemStack = OnyxShop.getInstance()
                .createItem
-               .createFillItem(ConfigManager.getConfig().getConfigurationSection("sellgui-screen.items." + sectionId), null);
+               .createFillItem(ConfigManager.getGui().getConfigurationSection("sellgui-screen.items." + sectionId), null);
 
             for (int slotListIndex = slots.size() - 1; slotListIndex > -1; slotListIndex--) {
                int slot = (Integer)slots.get(slotListIndex);

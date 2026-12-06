@@ -1,13 +1,12 @@
 updating-shop-settings: Обновление настроек магазина...
 adding-new-shop-shops,yml: Добавление нового магазина под названием %shopsection% в shops.yml.
-adding-new-shop-sections,yml: Добавление нового магазина %shopsection% в sections.yml.
+adding-new-shop-sections,yml: Добавление нового магазина %shopsection% в shops/<shop>.yml.
 disabled-due-no-vault: Отключено из-за отсутствия зависимости Vault, установите Vault.
 disabled-due-no-economy: Отключено из-за отсутствия зависимости Vault, установите Vault.
 update-available: Доступно обновление для OnyxShop, ваша версия v%plugin_version%. Новая версия
   v%latest_version%.
 done: Перезагружены конфиграции - за %millis%мс
 completed-delayed: Завершена отложенная загрузка
-updating-sections-config: Обновление конфигурации разделов...
 debug-mode-enabled: Режим отладки включен.
 economy-provider-null: EconomyProvider не установлен.
 successfully-hooked-into-vault: Успешно подключено к Vault.
@@ -208,7 +207,7 @@ editshop-remove-section-subcommand-syntax: '&a/editshop deletesection <разд�
 #Edit-shop command messages
 editshop-adding-item: '&aДобавляем новый предмет в shops.yml...'
 editshop-add-item-successful: '&aУспешно добавлен предмет - ''%itemPath%''.'
-editshop-adding-section: '&aДобавляем новый раздел в sections.yml...'
+editshop-adding-section: '&aДобавляем новый раздел в shops/<shop>.yml...'
 editshop-add-section-successful: '&aРаздел был успешно добавлен по пути ''%itemPath%''.'
 editshop-editing-item: '&aОбновление предмета...'
 editshop-edit-item-successful: '&aУспешно обновлено - ''%itemPath%''.'
@@ -320,7 +319,6 @@ cannot-get-nbtdata: Не удалось добавить данные NBT к п�
 
 #Item path
 items-path-in-shops-config: 'Путь к предмету в shops.yml: %location%'
-items-path-in-sections-config: 'Путь к предмету в sections.yml: %location%'
 items-path-in-config: 'Путь к предмету в config.yml: %location%'
 rosestacker-compatibility-enabled: Поставщик спавнера установлен в RoseStacker в конфигурации
 rosestacker-not-found: RoseStacker не был найден

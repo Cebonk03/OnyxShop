@@ -3,19 +3,14 @@
 creating-latest-shops: "Création de boutiques par défaut pour la dernière version car aucun agencement correspondant à la version du serveur %version% n'a été trouvé. Veuillez utiliser une version du serveur prise en charge."
 default-shops-created: "Agencement des boutiques par défaut compatible avec la version %version% créé à %path%"
 loaded-shop-configurations: "Chargement terminé pour %total% configurations de boutiques depuis /shops/"
-default-sections-created: "Agencement par défaut des sections créé à %path%"
-loaded-section-configurations: "Chargement terminé pour %total% configurations de sections depuis /sections/"
 updating-shop-settings: "Mise à jour des paramètres de la boutique ..."
-creating-new-shop-config: "Création d'une nouvelle configuration de boutiques pour '%section%' car aucune configuration de boutiques n'a été trouvée alors qu'il existe une configuration de sections. Est-ce que la suppression a été effectuée correctement ?"
-creating-new-section-config: "Création d'une nouvelle configuration de sections pour '%section%' car aucune configuration de sections n'a été trouvée alors qu'il existe une configuration de boutiques. La suppression n'a pas été effectuée correctement ?"
 adding-new-shop-shops,yml: "Ajouter un nouveau magasin appelé %shopsection% à shops.yml."
-adding-new-shop-sections,yml: "Ajouter un nouveau magasin appelé %shopsection% à sections.yml."
+adding-new-shop-sections,yml: "Ajouter un nouveau magasin appelé %shopsection% à shops/<shop>.yml."
 disabled-due-no-vault: "Désactivé car aucune dépendance au coffre-fort n'a été trouvée."
 disabled-due-no-economy: "Désactivé car aucun plugin économique n'a été trouvé, veuillez installer un plugin tel que EssentialsX."
 update-available: "Une mise à jour est disponible pour OnyxShop, vous exécutez v%plugin_version% mais la v%latest_version% a été trouvé."
 done: "Initialisation - A pris %millis%ms pour terminer"
 completed-delayed: "Chargement différé terminé"
-updating-sections-config: "Mise à jour de la configuration des sections ..."
 debug-mode-enabled: "Le mode débogage est activé."
 economy-provider-null: "EconomyProvider est null."
 successfully-hooked-into-vault: "Succesvol connecté à Vault."
@@ -131,7 +126,6 @@ option-firework-flicker: "vaciller"
 option-firework-trail: "traînée"
 option-firework-shape: "forme"
 option-dynamic-pricing: "prix dynamique"
-option-subsection: "sous-section"
 
 #ItemEditor choose index screen
 item-editor-choose-index-title: "&8&lChoisissez une valeur à modifier:"
@@ -592,7 +586,6 @@ invalid-headdatabase-skull: "Tête invalide avec l'ID '%id%' dans HeadDatabase"
 
 #Item path
 items-path-in-shops-config: "Emplacement de l'article dans shops.yml: %location%"
-items-path-in-sections-config: "Emplacement de l'article dans sections.yml: %location%"
 items-path-in-config: "Emplacement de l'article dans config.yml: %location%"
 
 #Compatibility

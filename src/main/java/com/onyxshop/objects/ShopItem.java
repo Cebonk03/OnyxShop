@@ -113,7 +113,6 @@ public class ShopItem implements DisplayItem {
    private final int maxSell;
    private final int minBuy;
    private final int minSell;
-   private final String subSection;
    private final String itemPath;
    public final String section;
    public final String itemLoc;
@@ -128,14 +127,9 @@ public class ShopItem implements DisplayItem {
       this.itemPath = this.section + "." + this.itemLoc;
       ConfigurationSection sectionConfig = ConfigManager.getShop(this.section).getConfigurationSection((this.rotates ? "" : "pages.") + this.itemLoc);
       this.hidden = sectionConfig.getBoolean("hidden");
-      this.subSection = sectionConfig.getString("section");
       this.permission = sectionConfig.getString("permission", "");
       if (!this.permission.isEmpty()) {
          this.permRequirement = sectionConfig.getBoolean("permission-requirement", true);
-      }
-
-      if (this.subSection != null) {
-         this.displayItem = true;
       }
 
       this.priorLore = sectionConfig.getBoolean("prior-lore", ConfigManager.getConfig().getBoolean("prioritize-item-lore", false));
@@ -152,7 +146,7 @@ public class ShopItem implements DisplayItem {
          .map(rawTag -> NBTMaps.getTag(rawTag, this.section, this.itemLoc + ".ignored-tags"))
          .collect(Collectors.toList());
       this.enchantedVariants = sectionConfig.getBoolean(
-         "enchanted-variants", ConfigManager.getSection(this.section).getBoolean("enchanted-variants", plugin.allowEnchanted)
+         "enchanted-variants", ConfigManager.getShop(this.section).getBoolean("enchanted-variants", plugin.allowEnchanted)
       );
       if (this.enchantedVariants) {
          this.iTags.add(NBTMaps.ENCHANTMENTS.getTag());
@@ -163,11 +157,11 @@ public class ShopItem implements DisplayItem {
       this.matchMeta = sectionConfig.getBoolean("matchMeta", true) && plugin.matchMeta;
       this.allowDamaged = sectionConfig.getBoolean(
          "pages." + this.itemLoc + ".damaged-items.enabled",
-         ConfigManager.getSection(this.section).getBoolean("damaged-items.enabled", ConfigManager.getConfig().getBoolean("damaged-items.enabled", true))
+         ConfigManager.getShop(this.section).getBoolean("damaged-items.enabled", ConfigManager.getConfig().getBoolean("damaged-items.enabled", true))
       );
       this.damagedPriceDifference = sectionConfig.getDouble(
          "pages." + this.itemLoc + ".damaged-items.price-difference",
-         ConfigManager.getSection(this.section)
+         ConfigManager.getShop(this.section)
             .getDouble("damaged-items.price-difference", ConfigManager.getConfig().getDouble("damaged-items.price-difference", 0.85))
       );
       this.fixedStackSize = sectionConfig.getInt("fixed-stack-size", 0);
@@ -267,7 +261,7 @@ public class ShopItem implements DisplayItem {
 
             this.dynamicPricing = sectionConfig.getBoolean(
                   "dynamic-pricing.enabled",
-                  !this.buyCommand && !this.sellCommand && ConfigManager.getSection(this.section).getBoolean("dynamic-pricing.enabled", plugin.dynamicPricing)
+                  !this.buyCommand && !this.sellCommand && ConfigManager.getShop(this.section).getBoolean("dynamic-pricing.enabled", plugin.dynamicPricing)
                )
                && plugin.dynamicPricing
                && (
@@ -294,7 +288,7 @@ public class ShopItem implements DisplayItem {
 
             List itemIds = this.shopItem.hasItemMeta() ? plugin.getMetaUtils().getRawLore(this.shopItem.getItemMeta()) : null;
             this.lore = this.getDynamicLore(plugin, itemIds);
-            if (!sectionConfig.getBoolean("hideDecorationLore") && !this.isLinked() && (this.isBuyAble() || this.isSellAble())) {
+            if (!sectionConfig.getBoolean("hideDecorationLore") && (this.isBuyAble() || this.isSellAble())) {
                this.decorationLore = true;
             }
 
@@ -329,7 +323,6 @@ public class ShopItem implements DisplayItem {
 
    public ShopItem(ShopItem shopItem) {
       this.itemPath = shopItem.itemPath;
-      this.subSection = shopItem.subSection;
       this.section = shopItem.section;
       this.itemLoc = shopItem.itemLoc;
       this.permission = shopItem.permission;
@@ -529,14 +522,6 @@ public class ShopItem implements DisplayItem {
    @Override
    public void removeItemRequirements(Collection<? extends ItemRequirement> itemRequirements) {
       this.requirements.removeAll(itemRequirements);
-   }
-
-   public boolean isLinked() {
-      return this.subSection != null;
-   }
-
-   public String getSubSection() {
-      return this.subSection;
    }
 
    public int getStackSize() {

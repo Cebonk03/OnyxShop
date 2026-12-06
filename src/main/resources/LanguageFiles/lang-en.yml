@@ -3,20 +3,15 @@
 creating-latest-shops: "Creating default shops for the latest version because there was no existing layout found matching server version %version%, please use a supported server version."
 default-shops-created: "Default shops layout compatible with %version% created at %path%"
 loaded-shop-configurations: "Completed loading %total% shop configs from /shops/"
-default-sections-created: "Default sections layout created at %path%"
-loaded-section-configurations: "Completed loading %total% section configs from /sections/"
 updating-shop-settings: "Validating shop settings"
-creating-new-shop-config: "Creating a new shops config for '%section%' because no shops config was found while there is a sections config. Not removed correctly?"
-creating-new-section-config: "Creating a new sections config for '%section%' because no sections config was found while there is a shops config. Not removed correctly?"
 adding-new-shop-shops,yml: "Adding a new shop called %shopsection% to shops.yml."
-adding-new-shop-sections,yml: "Adding a new shop called %shopsection% to sections.yml."
+adding-new-shop-sections,yml: "Adding a new shop called %shopsection% to shops/<shop>.yml."
 disabled-due-no-vault: "Disabled due to no Vault dependency found, please install Vault."
 disabled-due-no-economy: "Disabled due to no economy plugin was found, please install a plugin such as EssentialsX."
 database-connected: "Successfully connected to %database-type% database..."
 update-available: "There is an update available for OnyxShop, you are running v%plugin_version% but found v%latest_version%."
 done: "Initialized - Took %millis%ms to complete"
 completed-delayed: "Completed delayed loading"
-updating-sections-config: "Updating sections config..."
 debug-mode-enabled: "Debug mode is enabled."
 economy-provider-null: "EconomyProvider is null."
 successfully-hooked-into-vault: "Successfully hooked up into Vault."
@@ -150,7 +145,6 @@ option-firework-flicker: "flicker"
 option-firework-trail: "trail"
 option-firework-shape: "shape"
 option-dynamic-pricing: "dynamic pricing"
-option-subsection: "sub section"
 
 #ItemEditor choose index screen
 item-editor-choose-index-title: "&8&lChoose a value to edit:"
@@ -603,8 +597,7 @@ invalid-ominous-bottle-strength: "Invalid strength for ominous bottle, should be
 error-setting-item-option: "Failed to set the %item-option% for item with error:"
 
 #Item path
-items-path-in-shops-config: "Item path in shops.yml: %location%"
-items-path-in-sections-config: "Item path in sections.yml: %location%"
+items-path-in-shops-config: "Item path in shop config: %location%"
 items-path-in-config: "Item path in config.yml: %location%"
 
 #Compatibility

@@ -192,7 +192,10 @@ public class FileUploader extends ShopInventory {
 
                   for (String shopName : FileUploader.this.shops) {
                      FileUploader.this.files.add("shops/" + shopName + ".yml");
-                     FileUploader.this.files.add("sections/" + shopName + ".yml");
+                  }
+
+                  if (new File(FileUploader.this.plugin.getDataFolder(), "gui.yml").exists() && !FileUploader.this.files.contains("gui.yml")) {
+                     FileUploader.this.files.add("gui.yml");
                   }
 
                   FileUploader.this.onComplete.accept(FileUploader.this.files);

@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Guards the config-directory scan: an unreadable directory must surface as a ConfigLoadException
+ * Guards the shop-directory scan: an unreadable directory must surface as a ConfigLoadException
  * instead of an NPE escaping init(), and every sibling subdirectory must contribute its YAML files.
  */
 class ConfigManagerLoadTest {
@@ -28,16 +28,6 @@ class ConfigManagerLoadTest {
    @Test
    void schedulerTimezoneDefaultsToUtcWithoutConfig() {
       assertEquals("UTC", ConfigManager.getSchedulerTimeZone().getID(), "a missing config must default to UTC, not the GMT fallback");
-   }
-
-   @Test
-   void unreadableSectionsDirectoryIsReported() throws Exception {
-      ConfigManager manager = allocate(ConfigManager.class);
-      String path = "/audit/sections";
-      setField(manager, "sectionsFolder", unlistableFolder(path));
-
-      ConfigLoadException exception = assertThrows(ConfigLoadException.class, () -> invoke(method("loadSections"), manager));
-      assertTrue(exception.getMessage().contains(path), exception.getMessage());
    }
 
    @Test
@@ -53,7 +43,7 @@ class ConfigManagerLoadTest {
    @Test
    void unreadableSubdirectoryIsReported() throws Exception {
       ConfigManager manager = allocate(ConfigManager.class);
-      String path = "/audit/sections/nested";
+      String path = "/audit/shops/nested";
 
       ConfigLoadException exception = assertThrows(
          ConfigLoadException.class, () -> invoke(method("loadFromDir", File.class, boolean.class, int.class), manager, unlistableFolder(path), false, 1)

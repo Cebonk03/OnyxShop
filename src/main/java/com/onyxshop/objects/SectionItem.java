@@ -42,14 +42,14 @@ public class SectionItem {
          this.item = plugin.createItem.getInvalidItem(exception);
       }
 
-      this.bedrockTexture = ConfigManager.getSection(sectionId).getString("item.bedrock-texture");
+      this.bedrockTexture = ConfigManager.getShop(sectionId).getString("item.bedrock-texture");
       this.placeholders = PlaceholderAPIHook.getPlaceholders(this.item);
-      this.hideIfNoPerms = ConfigManager.getSection(sectionId).getBoolean("hide-if-no-perms");
+      this.hideIfNoPerms = ConfigManager.getShop(sectionId).getBoolean("hide-if-no-perms");
       if (this.rotating = plugin.getConfigManager().getShopType(this.section) == ShopType.ROTATING) {
          this.tickLine = this.getPlaceholder(this.item, "%nextRotation%");
       }
 
-      if (ConfigManager.getSection(this.section).getBoolean("display-item")) {
+      if (ConfigManager.getShop(this.section).getBoolean("display-item")) {
          plugin.removeShopSection(sectionId);
       }
    }

@@ -1,3 +1,17 @@
+enable: true
+slot: 22
+title: ''
+hidden: false
+display-item: false
+fill-item:
+  material: AIR
+nav-bar:
+  mode: INHERIT
+item:
+  material: GUNPOWDER
+  displayname: '&7&lMobs'
+  name: '&7&lMobs'
+
 pages:
   page1:
     items:

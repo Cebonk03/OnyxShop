@@ -64,12 +64,12 @@ public class BedrockItemIcons {
 
    public static void init(OnyxShop plugin) {
       BedrockItemIcons.plugin = plugin;
-      if (ConfigManager.getConfig().getBoolean("bedrock-forms.enable", true)) {
+      if (ConfigManager.getGui().getBoolean("bedrock-forms.enable", true)) {
          cacheDir = new File(plugin.getDataFolder(), "cache");
-         cacheExpiryHours = ConfigManager.getConfig().getLong("bedrock-forms.item-ids.cache", 48L);
-         forceUpdate = ConfigManager.getConfig().getBoolean("bedrock-forms.item-ids.force-update", false);
-         configPaletteVersion = ConfigManager.getConfig().getString("bedrock-forms.item-ids.geyser-palette-version", "").trim();
-         gridForms = ConfigManager.getConfig().getBoolean("bedrock-forms.use-grid-forms", false);
+         cacheExpiryHours = ConfigManager.getGui().getLong("bedrock-forms.item-ids.cache", 48L);
+         forceUpdate = ConfigManager.getGui().getBoolean("bedrock-forms.item-ids.force-update", false);
+         configPaletteVersion = ConfigManager.getGui().getString("bedrock-forms.item-ids.geyser-palette-version", "").trim();
+         gridForms = ConfigManager.getGui().getBoolean("bedrock-forms.use-grid-forms", false);
          plugin.runKillableTask(BedrockItemIcons::load);
       }
    }
@@ -92,8 +92,8 @@ public class BedrockItemIcons {
 
    private static void disableForceUpdate() {
       OnyxShop.getInstance().runTask(() -> {
-         ConfigManager.getConfig().set("bedrock-forms.item-ids.force-update", false);
-         ConfigManager.saveConfig();
+         ConfigManager.getGui().set("bedrock-forms.item-ids.force-update", false);
+         ConfigManager.saveGui();
       });
    }
 

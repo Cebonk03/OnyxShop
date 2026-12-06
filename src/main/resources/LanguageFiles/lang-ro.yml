@@ -3,19 +3,14 @@
 creating-latest-shops: "Crearea magazinelor implicite pentru cea mai recentă versiune deoarece nu s-a găsit niciun aspect existent care să corespundă cu versiunea serverului %version%, vă rugăm să utilizați o versiune de server suportată."
 default-shops-created: "Aspectul magazinelor implicite compatibil cu %version% a fost creat la %path%"
 loaded-shop-configurations: "Încărcarea completă a %total% configurații de magazine din /shops/"
-default-sections-created: "Aspectul secțiunilor implicite creat la %path%"
-loaded-section-configurations: "Încărcarea completă a %total% configurații de secțiuni din /sections/"
 updating-shop-settings: "Actualizarea setărilor magazinului..."
-creating-new-shop-config: "Crearea unei noi configurații pentru magazine pentru '%section%' deoarece nu s-a găsit nicio configurație pentru magazine în timp ce există o configurație pentru secțiuni. Nu a fost eliminată corect?"
-creating-new-section-config: "Crearea unei noi configurații pentru secțiuni pentru '%section%' deoarece nu s-a găsit nicio configurație pentru secțiuni în timp ce există o configurație pentru magazine. Nu a fost eliminată corect?"
 adding-new-shop-shops,yml: "Adăugarea unui nou magazin numit %shopsection% în shops.yml."
-adding-new-shop-sections,yml: "Adăugarea unui nou magazin numit %shopsection% în sections.yml."
+adding-new-shop-sections,yml: "Adăugarea unui nou magazin numit %shopsection% în shops/<shop>.yml."
 disabled-due-no-vault: "Dezactivat deoarece nu s-a găsit nicio dependență Vault, vă rugăm să instalați Vault."
 disabled-due-no-economy: "Dezactivat deoarece nu s-a găsit niciun plugin de economie, vă rugăm să instalați un plugin precum EssentialsX."
 update-available: "Este disponibil un update pentru OnyxShop, rulați versiunea v%plugin_version%, dar s-a găsit versiunea v%latest_version%."
 done: "Inițializat - A durat %millis%ms pentru a finaliza"
 completed-delayed: "Încărcare întârziată completată"
-updating-sections-config: "Actualizarea configurației secțiunilor..."
 debug-mode-enabled: "Modul de depanare este activat."
 economy-provider-null: "EconomyProvider este nul."
 successfully-hooked-into-vault: "Conectare reușită la Vault."
@@ -125,7 +120,6 @@ option-firework-flicker: "pâlpâire"
 option-firework-trail: "urmă"
 option-firework-shape: "formă"
 option-dynamic-pricing: "preț dinamic"
-option-subsection: "subsecțiune"
 
 #ItemEditor choose index screen
 item-editor-choose-index-title: "&8&lAlegeți o valoare de editat:"
@@ -565,7 +559,6 @@ error-setting-item-option: "Nu s-a reușit setarea %item-option% pentru articol 
 
 #Item path
 items-path-in-shops-config: "Calea articolului în shops.yml: %location%"
-items-path-in-sections-config: "Calea articolului în sections.yml: %location%"
 items-path-in-config: "Calea articolului în config.yml: %location%"
 
 #Compatibility

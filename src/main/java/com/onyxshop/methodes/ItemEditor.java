@@ -584,17 +584,6 @@ public class ItemEditor {
          optionItems.add(dynamicPricingBuilder.build());
       }
 
-      ItemBuilder subSectionBuilder = new ItemBuilder(shopItem.isLinked() ? XMaterial.ENDER_EYE.parseItem() : XMaterial.ENDER_PEARL.parseItem());
-      subSectionBuilder.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.OPTION_SUBSECTION.get()));
-      if (shopItem.isLinked()) {
-         subSectionBuilder.setCLore(
-            Arrays.asList(
-               Lang.CURRENT_VALUE.get().replace("%option%", Lang.OPTION_SUBSECTION.get()).builder().append(ChatColor.WHITE + shopItem.getSubSection()).build()
-            )
-         );
-      }
-
-      optionItems.add(this.setEditOption(subSectionBuilder.build(), ItemEditor.Option.SUB_SECTION));
       return optionItems;
    }
 
@@ -1039,7 +1028,6 @@ public class ItemEditor {
          case RECIPES:
          case FIREWORK_COLORS:
          case FIREWORK_FADE_COLORS:
-         case SUB_SECTION:
             if (action == ItemEditor.Action.ADD) {
                new ChooseValue(player, shopItem, option, action, index, 1);
                return;
@@ -1241,7 +1229,6 @@ public class ItemEditor {
       FIREWORK_FLICKER("flicker", Lang.OPTION_FIREWORK_FLICKER.get()),
       FIREWORK_TRAIL("trail", Lang.OPTION_FIREWORK_TRAIL.get()),
       FIREWORK_SHAPE("shape", Lang.OPTION_FIREWORK_SHAPE.get()),
-      SUB_SECTION("section", Lang.OPTION_SUBSECTION.get()),
       NBTDATA("NBTData", Lang.OPTION_NBTDATA.get()),
       COMPONENTS("components", null),
       BUY_COMMANDS("buy-commands", Lang.OPTION_BUY_COMMANDS.get()),

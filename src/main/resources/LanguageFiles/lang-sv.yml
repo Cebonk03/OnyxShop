@@ -3,20 +3,15 @@
 creating-latest-shops: "Skapar standardbutiker för den senaste versionen eftersom det inte fanns någon befintlig layout som matchar serverversionen %version%. Vänligen använd en stödd serverversion."
 default-shops-created: "Standardbutikslayout kompatibel med %version% skapad på %path%"
 loaded-shop-configurations: "Slutförde inläsning av %total% butikskonfigurationer från /shops/"
-default-sections-created: "Standardsektioner skapade på %path%"
-loaded-section-configurations: "Slutförde inläsning av %total% sektionskonfigurationer från /sections/"
 updating-shop-settings: "Uppdaterar butikens inställningar..."
-creating-new-shop-config: "Skapar en ny butikskonfiguration för '%section%' eftersom ingen butikskonfiguration hittades trots att det finns en sektionskonfiguration. Har den inte tagits bort korrekt?"
-creating-new-section-config: "Skapar en ny sektionskonfiguration för '%section%' eftersom ingen sektionskonfiguration hittades trots att det finns en butikskonfiguration. Har den inte tagits bort korrekt?"
 adding-new-shop-shops,yml: "Lägger till en ny butik med namnet %shopsection% i shops.yml."
-adding-new-shop-sections,yml: "Lägger till en ny butik med namnet %shopsection% i sections.yml."
+adding-new-shop-sections,yml: "Lägger till en ny butik med namnet %shopsection% i shops/<shop>.yml."
 disabled-due-no-vault: "Inaktiverad eftersom Vault inte hittades. Installera Vault."
 disabled-due-no-economy: "Inaktiverad eftersom inget ekonomiplugin hittades. Installera ett, t.ex. EssentialsX."
 database-connected: "Framgångsrikt ansluten till %database-type% databas..."
 update-available: "Det finns en tillgänglig uppdatering för OnyxShop. Du använder version v%plugin_version% men v%latest_version% hittades."
 done: "Initialiserad - Tog %millis%ms att genomföra."
 completed-delayed: "Slutförd fördröjd inläsning"
-updating-sections-config: "Uppdaterar sektionskonfiguration..."
 debug-mode-enabled: "Felsökningsläge är aktiverat."
 economy-provider-null: "EconomyProvider är null."
 successfully-hooked-into-vault: "Ansluten till Vault."
@@ -139,7 +134,6 @@ option-firework-flicker: "gnista"
 option-firework-trail: "spår"
 option-firework-shape: "form"
 option-dynamic-pricing: "dynamisk prissättning"
-option-subsection: "undersektion"
 
 #ItemEditor choose index screen
 item-editor-choose-index-title: "&8&lVälj ett värde att redigera:"
@@ -668,7 +662,6 @@ error-setting-item-option: "Misslyckades med att ställa in %item-option% för f
 
 #Item path
 items-path-in-shops-config: "Föremålsökväg i shops.yml: %location%"
-items-path-in-sections-config: "Föremålsökväg i sections.yml: %location%"
 items-path-in-config: "Föremålsökväg i config.yml: %location%"
 
 #Compatibility

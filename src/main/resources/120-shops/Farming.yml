@@ -1,3 +1,17 @@
+enable: true
+slot: 21
+title: ''
+hidden: false
+display-item: false
+fill-item:
+  material: AIR
+nav-bar:
+  mode: INHERIT
+item:
+  material: WHEAT
+  displayname: '&a&lFarming'
+  name: '&a&lFarming'
+
 pages:
   page1:
     items:

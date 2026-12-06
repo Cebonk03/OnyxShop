@@ -38,7 +38,6 @@ public class QueryBuilder {
    private final Map<String, List<ShopItem>> itemsByType = new HashMap<>();
    private final Map<String, List<ShopItem>> itemsByName = new TreeMap<>();
    private List<String> bannedShops = new ArrayList<>();
-   private boolean includeSubShops = true;
    private boolean includeHidden = false;
 
    public QueryBuilder(OnyxShop plugin) {
@@ -55,9 +54,8 @@ public class QueryBuilder {
       }
 
       if (this.plugin.shopSearch) {
-         this.bannedShops = ConfigManager.getConfig().getStringList("shop-search.excluded-shops");
-         this.includeSubShops = ConfigManager.getConfig().getBoolean("shop-search.sub-shops");
-         this.includeHidden = ConfigManager.getConfig().getBoolean("shop-search.hidden-shops");
+         this.bannedShops = ConfigManager.getGui().getStringList("shop-search.excluded-shops");
+         this.includeHidden = ConfigManager.getGui().getBoolean("shop-search.hidden-shops");
          this.cacheItemsByType();
          this.cacheItemsByName();
       }
@@ -67,7 +65,7 @@ public class QueryBuilder {
    public void rotate(RotatingShopProvider rotatingShopProvider) {
       this.itemsByType.values().forEach(entry -> entry.removeIf(element -> element.section.equals(rotatingShopProvider.getSection())));
       this.itemsByName.values().forEach(entry -> entry.removeIf(element -> element.section.equals(rotatingShopProvider.getSection())));
-      if (!this.bannedShops.contains(rotatingShopProvider.getSection()) && (this.includeHidden || !rotatingShopProvider.isHidden()) && (this.includeSubShops || !rotatingShopProvider.isSubSection())) {
+      if (!this.bannedShops.contains(rotatingShopProvider.getSection()) && (this.includeHidden || !rotatingShopProvider.isHidden())) {
          for (ShopItem shopItem : rotatingShopProvider.getItemsInRotation()) {
             String shopId = shopItem.getShopItem().getType().name();
             this.itemsByType.computeIfAbsent(shopId, key -> new ArrayList<>()).add(shopItem);
@@ -81,7 +79,7 @@ public class QueryBuilder {
          ShopSection section = this.plugin.getSection(sectionName);
          if ((section.getType() != ShopType.ROTATING || ((RotatingShop)section).getItemsInRotation() != null)
             && (this.includeHidden || !section.isHidden())
-            && (this.includeSubShops || !section.isSubSection())
+
             && !this.bannedShops.contains(section.getSection())) {
             for (ShopItem shopItem : section.getType() == ShopType.ROTATING ? ((RotatingShop)section).getItemsInRotation() : section.getShopItems()) {
                if (!shopItem.hasItemError() && !shopItem.isDisplayItem()) {
@@ -99,7 +97,7 @@ public class QueryBuilder {
          ShopSection section = this.plugin.getSection(sectionName);
          if ((section.getType() != ShopType.ROTATING || ((RotatingShop)section).getItemsInRotation() != null)
             && (this.includeHidden || !section.isHidden())
-            && (this.includeSubShops || !section.isSubSection())
+
             && !this.bannedShops.contains(section.getSection())) {
             for (ShopItem shopItem : section.getType() == ShopType.ROTATING ? ((RotatingShop)section).getItemsInRotation() : section.getShopItems()) {
                if (!shopItem.hasItemError() && !shopItem.isDisplayItem()) {

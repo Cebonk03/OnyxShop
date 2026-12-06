@@ -3,20 +3,15 @@
 creating-latest-shops: "\"최신 버전에 대한 기본 상점을 생성하는 중입니다. 기존 레이아웃이 없으므로, %version%에 맞는 지원되는 서버 버전을 사용하세요.\""
 default-shops-created: "버전 %version%과 호환되는 기본 상점 레이아웃이 %path%에 생성되었습니다."
 loaded-shop-configurations: "/shops/에서 %total% 상점 구성을 완료했습니다."
-default-sections-created: "기본 섹션 레이아웃이 %path%에 생성되었습니다."
-loaded-section-configurations: "/sections/에서 %total% 섹션 구성을 완료했습니다."
 updating-shop-settings: "상점 설정을 업데이트하는 중입니다..."
-creating-new-shop-config: "'%section%'에 대한 새로운 상점 구성을 생성합니다. 상점 구성 파일이 없고 섹션 구성 파일은 존재합니다. 제대로 삭제되지 않았습니까?"
-creating-new-section-config: "'%section%'에 대한 새로운 섹션 구성을 생성합니다. 섹션 구성 파일이 없고 상점 구성 파일은 존재합니다. 제대로 삭제되지 않았습니까?"
 adding-new-shop-shops,yml: "%shopsection%이라는 새 상점을 shops.yml에 추가합니다."
-adding-new-shop-sections,yml: "%shopsection%이라는 새 상점을 sections.yml에 추가합니다."
+adding-new-shop-sections,yml: "%shopsection%이라는 새 상점을 shops/<shop>.yml에 추가합니다."
 disabled-due-no-vault: "Vault 플러그인을 찾을 수가 없습니다, Vault 플러그인을 설치하세요."
 disabled-due-no-economy: "이코노미 역할을 하는 플러그인을 찾을 수 없습니다, EssentialsX와 같은 플러그인을 설치하세요."
 database-connected: "성공적으로 %database-type% 데이터베이스에 연결되었습니다..."
 update-available: "현재 OnyxShop %plugin_version%을 실행 중이나 %latest_version%로 업데이트 가능합니다."
 done: "%millis%"
 completed-delayed: "지연된 로딩 완료"
-updating-sections-config: "섹션 구성을 업데이트하는 중입니다..."
 debug-mode-enabled: "디버그 모드가 활성화되었습니다."
 economy-provider-null: "EconomyProvider를 찾을 수 없습니다."
 successfully-hooked-into-vault: "Vault 플러그인과 성공적으로 연결되었습니다."
@@ -139,7 +134,6 @@ option-firework-flicker: "flicker"
 option-firework-trail: "trail"
 option-firework-shape: "shape"
 option-dynamic-pricing: "dynamic pricing"
-option-subsection: "서브 섹션"
 
 #ItemEditor choose index screen
 item-editor-choose-index-title: "&8&l수정할 값을 선택하세요:"
@@ -524,7 +518,7 @@ editshop-shopstands-browse-subcommand-syntax: "&a/onyx shopstands browse"
 #Edit-shop command messages
 editshop-adding-item: "&a상점에 새 항목을 추가하는 중입니다..."
 editshop-add-item-successful: "&a품목을 '%itemPath%' 아래의 상점에 추가했습니다."
-editshop-adding-section: "&a 새로운 구역을 sections.yml에 추가하고 있습니다..."
+editshop-adding-section: "&a 새로운 구역을 shops/<shop>.yml에 추가하고 있습니다..."
 editshop-add-section-successful: "&a구역이 성공적으로 %itemPath%아래의 상점에 추가되었습니다."
 editshop-editing-item: "&a품목을 업데이트하는 중입니다..."
 editshop-edit-item-successful: "&a'%itemPath%'를 성공적으로 업데이트했습니다."
@@ -659,7 +653,6 @@ error-setting-item-option: "%item-option%을(를) 설정하는 동안 오류가 
 
 #Item path
 items-path-in-shops-config: "shops.yml 구성의 경로: %location%"
-items-path-in-sections-config: "sections.yml 구성의 경로: %location%"
 items-path-in-config: "config.yml의 아이템 경로: %location%"
 
 #Compatibility

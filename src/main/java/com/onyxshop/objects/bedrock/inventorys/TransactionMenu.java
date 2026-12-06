@@ -256,13 +256,12 @@ public class TransactionMenu extends BedrockInventory {
             case BACK:
                if (this.type != Transaction.Type.BUY_STACKS_SCREEN) {
                   com.onyxshop.objects.shops.ShopSection section = plugin.getSection(this.shopItem.section);
-                  section.openShopSection(player, section.getPageForShopItem(this.shopItem.itemLoc), this.menu.isDisabledBackButton(), this.menu.getRootSection());
+                  section.openShopSection(player, section.getPageForShopItem(this.shopItem.itemLoc), this.menu.isDisabledBackButton());
                   plugin.getSoundEffects().useBackButton(player);
                } else {
                   new com.onyxshop.objects.TransactionMenu(
                         player,
                         this.shopItem,
-                        this.menu.getRootSection(),
                         this.menu.isDisabledBackButton(),
                         this.menu.getTransactionMode(),
                         Transaction.Type.BUY_SCREEN,
@@ -293,7 +292,6 @@ public class TransactionMenu extends BedrockInventory {
                   new com.onyxshop.objects.TransactionMenu(
                         player,
                         this.shopItem,
-                        this.menu.getRootSection(),
                         this.menu.isDisabledBackButton(),
                         Transaction.Mode.BUY,
                         Transaction.Type.BUY_STACKS_SCREEN,

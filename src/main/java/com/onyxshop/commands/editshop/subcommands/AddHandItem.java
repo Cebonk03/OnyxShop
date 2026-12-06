@@ -145,7 +145,7 @@ public class AddHandItem extends SubCommad {
             LinkedList sectionIds = new LinkedList(pages.getKeys(false));
             String lastShopId = (String)sectionIds.get(size - 1);
             int pageSlots = CalculateAmount.getPageContentSlots(config.getInt("pages." + lastShopId + ".gui-rows", 6), this.plugin.navBar.isEnabled(this.section));
-            List stringList = ConfigManager.getSection(this.section).getStringList("item-layout");
+            List stringList = ConfigManager.getShop(this.section).getStringList("item-layout");
             if (!stringList.isEmpty()) {
                ArrayList<Boolean> slotFilled = new ArrayList<>();
 

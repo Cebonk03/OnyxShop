@@ -2,7 +2,6 @@ package com.onyxshop.inventorys.editor.items;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
@@ -11,7 +10,6 @@ import com.onyxshop.files.ConfigManager;
 import com.onyxshop.files.Lang;
 import com.onyxshop.inventorys.editor.ItemEditor;
 import com.onyxshop.methodes.CalculateAmount;
-import com.onyxshop.objects.SectionItem;
 import com.onyxshop.objects.ShopItem;
 import com.onyxshop.providers.TitleManager;
 import com.onyxshop.providers.enchantments.SimpleEnchantment;
@@ -28,7 +26,7 @@ import org.bukkit.potion.PotionEffect;
 /**
  * Paged chooser for the value of an item option, filtered by the player's current search
  * query. Renders one page of candidate values (materials, recipes, enchantments, potion
- * types, spawner types, firework colors or sub-sections) and tags each with its index.
+ * types, spawner types or firework colors) and tags each with its index.
  */
 public class ChooseValue extends ItemEditor {
    private final ShopItem item;
@@ -187,20 +185,6 @@ public class ChooseValue extends ItemEditor {
                }
             }
             break;
-         case SUB_SECTION:
-            Collection<SectionItem> sections = OnyxShop.getInstance().getSectionItems().values();
-            if (!playerName.isEmpty()) {
-               sections = sections.stream().filter(section -> section.section.toLowerCase(Locale.ROOT).contains(playerName)).collect(Collectors.toList());
-            }
-
-            totalEntries = sections.size() - (this.item.isLinked() ? 1 : 0);
-            visibleEntries = totalEntries;
-
-            for (SectionItem sectionItem : sections) {
-               displayItems.add(
-                  OnyxShop.getInstance().versionHandler.setNBTString(new ItemBuilder(sectionItem.getItem(player)).removeLore().build(), "section", sectionItem.section)
-               );
-            }
       }
 
       this.allPages = (int)Math.ceil(totalEntries / 45.0);

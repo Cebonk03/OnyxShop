@@ -3,19 +3,14 @@
 creating-latest-shops: "Creando tiendas predeterminadas para la última versión porque no se encontró ningún diseño existente que coincidiera con la versión del servidor %version%, utilice una versión de servidor compatible."
 default-shops-created: "Diseño de tiendas predeterminado compatible con %version% created at %path%"
 loaded-shop-configurations: "Completada la carga de la configuración de %total% tiendas desde /shops/"
-default-sections-created: "Diseño de secciones predeterminado creado en %path%"
-loaded-section-configurations: "Carga completada %total% configuraciones de la sección de /secciones/"
 updating-shop-settings: "Actualizando la configuración de la tienda..."
-creating-new-shop-config: "Creando una nueva configuración de tiendas para '%section%' porque no se encontró ninguna configuración de tiendas mientras hay una configuración de secciones. No se eliminó correctamente?"
-creating-new-section-config: "Creando una nueva configuración de secciones para '%section%' porque no se encontró ninguna configuración de secciones mientras hay una configuración de tiendas. No se eliminó correctamente?"
 adding-new-shop-shops,yml: "Agregar una nueva tienda llamada %shopsection% a shops.yml."
-adding-new-shop-sections,yml: "Agregar una nueva tienda llamada %shopsection% a sections.yml."
+adding-new-shop-sections,yml: "Agregar una nueva tienda llamada %shopsection% a shops/<shop>.yml."
 disabled-due-no-vault: "Deshabilitado debido a que no se encontró dependencia de Vault."
 disabled-due-no-economy: "Desactivado debido a que no se encontró ningún complemento económico, instale un complemento  como  EssentialsX."
 update-available: "Hay una actualización disponible para OnyxShop, estás corriendo la versión %plugin_version% pero se encontró la versión %latest_version%."
 done: "Iniciado - Tomó %millis%ms para completar"
 completed-delayed: "Carga atrasada completada"
-updating-sections-config: "Actualizando la configuración de sections..."
 debug-mode-enabled: "El modo de depuración está habilitado."
 economy-provider-null: "EconomyProvider es nulo."
 successfully-hooked-into-vault: "Succesvol conectado a Vault."
@@ -133,7 +128,6 @@ option-firework-flicker: "parpadeo"
 option-firework-trail: "ruta"
 option-firework-shape: "forma"
 option-dynamic-pricing: "precio dinamico"
-option-subsection: "subsección"
 
 #ItemEditor choose index screen
 item-editor-choose-index-title: "&8&lElija un valor para editar:"
@@ -456,7 +450,7 @@ editshop-shopstands-browse-subcommand-syntax: "&a/onyx shopstands browse"
 #Edit-shop command messages
 editshop-adding-item: "&aAñadiendo el nuevo item a shops.yml..."
 editshop-add-item-successful: "&aSe agregó correctamente el artículo a la tienda en '%itemPath%'."
-editshop-adding-section: "&aAñadiendo la nueva sección a sections.yml..."
+editshop-adding-section: "&aAñadiendo la nueva sección a shops/<shop>.yml..."
 editshop-add-section-successful: "&aLa sección fue añadida exitosamente a la tienda bajo '%itemPath%'."
 editshop-editing-item: "&aActualizando el artículo..."
 editshop-edit-item-successful: "&a'%itemPath%' actualizado con éxito."
@@ -584,7 +578,6 @@ invalid-headdatabase-skull: "Cabeza no válida con ID de '%id%' dentro de HeadDa
 
 #Item path
 items-path-in-shops-config: "Ruta del artículo en shops.yml: %location%"
-items-path-in-sections-config: "Ruta del artículo en sections.yml: %location%"
 items-path-in-config: "Ruta del artículo en config.yml: %location%"
 
 #Compatibility

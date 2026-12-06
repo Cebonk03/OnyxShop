@@ -59,9 +59,9 @@ public class StartupReload {
       HashMap bedrockSectionTitles = new HashMap();
 
       for (String shopId : this.plugin.getShopSections()) {
-         String title = ConfigManager.getSection(shopId).getString("title");
+         String title = ConfigManager.getShop(shopId).getString("title");
          if (title == null || title.isEmpty()) {
-            title = ConfigManager.getSection(shopId).getString("item.name");
+            title = ConfigManager.getShop(shopId).getString("item.name");
          }
 
          if (title != null && !title.isEmpty()) {
@@ -70,7 +70,7 @@ public class StartupReload {
             sectionTitles.put(shopId, Lang.DISPLAYNAME_NULL.get());
          }
 
-         String bedrockTitle = ConfigManager.getSection(shopId).getString("bedrock-title");
+         String bedrockTitle = ConfigManager.getShop(shopId).getString("bedrock-title");
          if (bedrockTitle != null && !bedrockTitle.isEmpty()) {
             bedrockSectionTitles.put(shopId, SendMessage.fromConfig(this.plugin.getInvTitle(bedrockTitle)));
          }
@@ -144,7 +144,7 @@ public class StartupReload {
       this.plugin.createItem.reloadPrices();
       this.plugin.boughtItemsLore = ConfigManager.getConfig().getBoolean("bought-items-lore");
       this.plugin.allowUnsafeEnchants = ConfigManager.getConfig().getBoolean("allow-unsafe-enchants");
-      this.plugin.shopSearch = ConfigManager.getConfig().getBoolean("shop-search.enabled", true);
+      this.plugin.shopSearch = ConfigManager.getGui().getBoolean("shop-search.enabled", true);
       this.plugin.discountsActive = ConfigManager.getConfig().getBoolean("enable-discounts");
       this.plugin.multipliers = ConfigManager.getConfig().getBoolean("enable-sell-multipliers");
       this.plugin.ignoredNBTData = ConfigManager.getConfig()
@@ -171,15 +171,15 @@ public class StartupReload {
       this.plugin.navBar.loadNavBars();
       this.plugin.navBar.createCustomPlayerProfile();
       this.plugin.mainMenuSize = CalculateAmount.getScreenSlots(
-         ConfigManager.getConfig().getInt("main-menu.gui-rows", 6), this.plugin.navBar.isEnableMainNav()
+         ConfigManager.getGui().getInt("main-menu.gui-rows", 6), this.plugin.navBar.isEnableMainNav()
       );
       this.plugin.setMainMenuItemSlots(this.plugin.calculateAmount.getMainMenuItemSlots());
       this.plugin.itemStockLore = ConfigManager.getConfig().getBoolean("item-stock-lore");
       this.plugin.seasonalLore = ConfigManager.getConfig().getBoolean("seasonal-lore.enabled");
       this.plugin.getTransactionLog().saveUnsaved();
       this.plugin.bedrock = this.plugin.getServer().getPluginManager().getPlugin("floodgate") != null;
-      this.plugin.resizeGUI = ConfigManager.getConfig().getBoolean("resize-gui-for-bedrock", true);
-      this.plugin.bedrockMenus = ConfigManager.getConfig().getBoolean("bedrock-forms.enable", false);
+      this.plugin.resizeGUI = ConfigManager.getGui().getBoolean("resize-gui-for-bedrock", true);
+      this.plugin.bedrockMenus = ConfigManager.getGui().getBoolean("bedrock-forms.enable", false);
       this.plugin.perPlayerLanguages = ConfigManager.getConfig().getBoolean("per-player-languages", true);
       this.plugin.bannedGamemodes = ConfigManager.getConfig().getStringList("banned-gamemodes").stream().filter(element -> {
          try {
@@ -211,7 +211,7 @@ public class StartupReload {
       BackButton.init();
       this.plugin.sellShulkers = ConfigManager.getConfig().getBoolean("sell-shulker-boxes", true);
       this.plugin.setLoreFormatter(new LoreFormatter(this.plugin));
-      String defaultSearchMode = ConfigManager.getConfig().getString("shop-search.default-mode", "BY_NAME");
+      String defaultSearchMode = ConfigManager.getGui().getString("shop-search.default-mode", "BY_NAME");
 
       try {
          this.plugin.defaultSearchMode = ShopSearch.QueryMethod.valueOf(defaultSearchMode);
@@ -239,7 +239,7 @@ public class StartupReload {
       HashSet invalidSections = new HashSet();
 
       for (String shopId : this.plugin.getShopSections()) {
-         ShopType shopType = ShopType.valueOf(ConfigManager.getSection(shopId).getString("shop-type", "CATEGORY"));
+         ShopType shopType = ShopType.valueOf(ConfigManager.getShop(shopId).getString("shop-type", "CATEGORY"));
 
          try {
             this.plugin
@@ -257,8 +257,8 @@ public class StartupReload {
       }
 
       this.plugin.getShopSections().removeAll(invalidSections);
-      if (ConfigManager.getConfig().getBoolean("main-menu.fill-item.enable", true)) {
-         LocalizedItemStack localizedItemStack = this.plugin.createItem.createFillItem(ConfigManager.getConfig().getConfigurationSection("main-menu.fill-item"), null);
+      if (ConfigManager.getGui().getBoolean("main-menu.fill-item.enable", true)) {
+         LocalizedItemStack localizedItemStack = this.plugin.createItem.createFillItem(ConfigManager.getGui().getConfigurationSection("main-menu.fill-item"), null);
          if (localizedItemStack != null) {
             this.plugin.createItem.fillItem = localizedItemStack.getItem();
          } else {
@@ -391,7 +391,7 @@ public class StartupReload {
          return true;
       } else {
          for (String shopId : ConfigManager.getShops()) {
-            if (ConfigManager.getSection(shopId).getBoolean("enchanted-variants")) {
+            if (ConfigManager.getShop(shopId).getBoolean("enchanted-variants")) {
                return true;
             }
 

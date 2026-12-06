@@ -413,13 +413,7 @@ public class SendMessage {
       warnMessage(Lang.ITEMS_PATH_IN_CONFIG.get().replace("%location%", itemId));
    }
 
-   public static void errorItemSections(String itemId) {
-      if (debug) {
-         warnMessage(Lang.ITEMS_PATH_IN_SECTIONS_CONFIG.get().replace("%location%", itemId));
-      }
-   }
-
    public static void errorSections(String section, String location) {
-      warnMessage(Lang.ITEMS_LOCATION_IN_SECTIONS.get().replace("%section%", section).replace("%location%", location));
+      warnMessage(Lang.ITEMS_LOCATION_IN_SHOPS.get().replace("%section%", section).replace("%location%", location));
    }
 }

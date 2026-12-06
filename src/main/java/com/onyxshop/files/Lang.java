@@ -32,14 +32,6 @@ public enum Lang {
    ),
    DEFAULT_SHOPS_CREATED("Default shops layout compatible with %version% created at %path%"),
    LOADED_SHOP_CONFIGURATIONS("Completed loading %total% shop configs from /shops/"),
-   DEFAULT_SECTIONS_CREATED("Default sections layout created at %path%"),
-   LOADED_SECTION_CONFIGURATIONS("Completed loading %total% section configs from /sections/"),
-   CREATING_NEW_SHOP_CONFIG(
-      "Creating a new shops config for '%section%' because no shops config was found while there is a sections config. Not removed correctly?"
-   ),
-   CREATING_NEW_SECTION_CONFIG(
-      "Creating a new sections config for '%section%' because no sections config was found while there is a shops config. Not removed correctly?"
-   ),
    DISABLED_DUE_NO_VAULT("Disabled due to no Vault dependency found, please install Vault."),
    DISABLED_DUE_NO_ECONOMY("Disabled due to no economy plugin was found, please install a plugin such as EssentialsX!"),
    DISCOUNTS_FEATURE_UNAVAILABLE("Discounts feature cannot be enabled because no permissions plugin was found."),
@@ -47,7 +39,6 @@ public enum Lang {
    UPDATE_AVAILABLE("There is an update available for OnyxShop, you are running v%plugin_version% but found v%latest_version%."),
    DONE("Done - Took %millis%ms to complete"),
    COMPLETED_DELAYED("Completed delayed loading"),
-   UPDATING_SECTIONS_CONFIG("Updating sections config..."),
    DEBUG_MODE_ENABLED("Debug mode is enabled."),
    ECONOMY_PROVIDER_NULL("EconomyProvider is null."),
    LANGUAGE_FILE_USING("Using %languagefile% as language file."),
@@ -169,7 +160,6 @@ public enum Lang {
    OPTION_DYNAMIC_PRICING("dynamic pricing"),
    OPTION_DYNAMIC_PRICING_ENABLE("dynamic pricing"),
    OPTION_DYNAMIC_PRICING_MAX_STOCK("max stock"),
-   OPTION_SUBSECTION("sub section"),
    ITEM_EDITOR_CHOOSE_INDEX_TITLE("&8&lChoose a value to edit:"),
    ITEM_EDITOR_AVAILABLE_OPTIONS_TITLE("&8&lChoose an option:"),
    EDIT_OPTION_OF_ITEM("&6Edit %option%"),
@@ -572,11 +562,9 @@ public enum Lang {
    ERROR_SETTING_ITEM_OPTION("Failed to set the %item-option% for item with error:"),
    INVALID_ITEM_ACTION("Invalid item action for '%action%'"),
    CANNOT_DO_THAT_ACTION_ITEM("&cCannot do that for a action item"),
-   ITEMS_PATH_IN_SHOPS_CONFIG("Item path in shops.yml: %location%"),
-   ITEMS_PATH_IN_SECTIONS_CONFIG("Item path in sections.yml: %location%"),
+   ITEMS_PATH_IN_SHOPS_CONFIG("Item path in shop config: %location%"),
    ITEMS_PATH_IN_CONFIG("Item path in config.yml: %location%"),
    ITEMS_LOCATION_IN_SHOPS("In shops config /shops/%section%.yml at location: %location%"),
-   ITEMS_LOCATION_IN_SECTIONS("In sections config /sections/%section%.yml at location: %location%"),
    SPAWNER_COMPATIBILITY_ENABLED("Spawner provider set to %provider% in config"),
    SPAWNER_PROVIDER_FOUND("%provider% found, integrating..."),
    SPAWNER_PROVIDER_NOT_FOUND("%provider% was not found"),

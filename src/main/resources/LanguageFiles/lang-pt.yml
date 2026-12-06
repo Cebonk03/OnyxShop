@@ -3,20 +3,15 @@
 creating-latest-shops: "Criando lojas padrão para a versão mais recente porque não foi encontrado um layout existente correspondente à versão do servidor %version%; por favor, use uma versão do servidor suportada."
 default-shops-created: "Layout de lojas padrão compatível com %version% criado em %path%"
 loaded-shop-configurations: "Concluído o carregamento de %total% configurações de loja de /shops/"
-default-sections-created: "Layout de seções padrão criado em %path%"
-loaded-section-configurations: "Concluído o carregamento de %total% configurações de seção de /sections/"
 updating-shop-settings: "Validando configurações da loja"
-creating-new-shop-config: "Criando uma nova configuração de lojas para '%section%' porque não foi encontrada configuração de lojas enquanto existe uma configuração de seções. Não foi removida corretamente?"
-creating-new-section-config: "Criando uma nova configuração de seções para '%section%' porque não foi encontrada configuração de seções enquanto existe uma configuração de lojas. Não foi removida corretamente?"
 adding-new-shop-shops,yml: "Adicionando uma nova loja chamada %shopsection% ao shops.yml."
-adding-new-shop-sections,yml: "Adicionando uma nova loja chamada %shopsection% ao sections.yml."
+adding-new-shop-sections,yml: "Adicionando uma nova loja chamada %shopsection% ao shops/<shop>.yml."
 disabled-due-no-vault: "Desativado porque a dependência Vault não foi encontrada; instale o Vault."
 disabled-due-no-economy: "Desativado porque nenhum plugin de economia foi encontrado; instale um plugin como o EssentialsX."
 database-connected: "Conexão bem-sucedida ao banco de dados %database-type%..."
 update-available: "Há uma atualização disponível para o OnyxShop; você está usando a v%plugin_version%, mas foi encontrada a v%latest_version%."
 done: "Inicializado - Levou %millis%ms para concluir"
 completed-delayed: "Carregamento tardio concluído"
-updating-sections-config: "Atualizando configuração de seções..."
 debug-mode-enabled: "Modo de depuração ativado."
 economy-provider-null: "EconomyProvider é nulo."
 successfully-hooked-into-vault: "Integrado com sucesso ao Vault."
@@ -130,7 +125,6 @@ option-firework-flicker: "cintilar"
 option-firework-trail: "trilha"
 option-firework-shape: "formato"
 option-dynamic-pricing: "precificação dinâmica"
-option-subsection: "subseção"
 
 #ItemEditor choose index screen
 item-editor-choose-index-title: "&8&lEscolha um valor para editar:"
@@ -589,7 +583,6 @@ error-setting-item-option: "Falha ao definir %item-option% para o item com erro:
 
 #Item path
 items-path-in-shops-config: "Caminho do item em shops.yml: %location%"
-items-path-in-sections-config: "Caminho do item em sections.yml: %location%"
 items-path-in-config: "Caminho do item em config.yml: %location%"
 
 #Compatibility

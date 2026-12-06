@@ -76,9 +76,8 @@ public class DeleteSection extends SubCommad {
 
    private void deleteSection(Object sender) {
       SendMessage.sendMessage(sender, Lang.EDITSHOP_REMOVING_SECTION.get());
-      this.plugin.getConfigManager().deleteSection(this.section);
-      this.plugin.getConfigManager().deleteShopsConfig(this.section);
-      SendMessage.sendMessage(sender, Lang.EDITSHOP_REMOVED_SECTION.get().replace("%itemPath%", "ShopSections." + this.section));
+      this.plugin.getConfigManager().deleteShop(this.section);
+      SendMessage.sendMessage(sender, Lang.EDITSHOP_REMOVED_SECTION.get().replace("%itemPath%", "/shops/" + this.section + ".yml"));
       SendMessage.sendMessage(sender, Lang.EDITSHOP_RELOAD_SHOP_TO_SEE_CHANGES.get());
    }
 }

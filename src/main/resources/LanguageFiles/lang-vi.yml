@@ -3,19 +3,14 @@
 creating-latest-shops: "Đang tạo các cửa hàng mặc định cho phiên bản mới nhất vì hiện không tìm thấy bố cục nào phù hợp với phiên bản %version%, vui lòng sử dụng một phiên bản được hỗ trợ."
 default-shops-created: "Bố cục cửa hàng mặc định tương thích với %version% đã được tạo tại %path%"
 loaded-shop-configurations: "Đã hoàn tất tải %total% cấu hình cửa hàng từ /shops/"
-default-sections-created: "Bố cục phần mặc định được tạo tại %path%"
-loaded-section-configurations: "Đã hoàn tất tải cấu hình mục %total% từ /sections/"
 updating-shop-settings: "Đang cập nhật cài đặt Cửa hàng..."
-creating-new-shop-config: "Tạo cấu hình cửa hàng mới cho '%section%' vì không tìm thấy cấu hình cửa hàng nào trong khi có cấu hình mục. Loại bỏ một cách không chính xác?"
-creating-new-section-config: "Đang tạo cấu hình mục mới cho '%section%' vì không tìm thấy cấu hình phần nào trong khi có cấu hình cửa hàng. Loại bỏ một cách không chính xác?"
 adding-new-shop-shops,yml: "Đang thêm cửa hàng mới có tên %shopsection% vào shops.yml."
-adding-new-shop-sections,yml: "Đang thêm cửa hàng mới có tên %shopsection% vào sections.yml."
+adding-new-shop-sections,yml: "Đang thêm cửa hàng mới có tên %shopsection% vào shops/<shop>.yml."
 disabled-due-no-vault: "Đã tắt do không tìm thấy phần phụ thuộc Vault, vui lòng cài đặt Vault."
 disabled-due-no-economy: "Đã tắt do không có plugin nền kinh tế, vui lòng cài một plugin như EssentialsX."
 database-connected: "..."
 update-available: "Có một bản cập nhật cho OnyxShop, bạn đang chạy v%plugin_version% nhung tìm thấy v%latest_version%."
 done: "Đã khởi tạo - mất %millis%ms để hoàn thành"
-updating-sections-config: "Đang cập nhật cấu hình các phần..."
 debug-mode-enabled: "Chế độ gỡ lỗi được bật."
 economy-provider-null: "Nhà cung cấp kinh tế không có giá trị."
 successfully-hooked-into-vault: "Đã kết nối thành công vào Vault."
@@ -129,7 +124,6 @@ option-firework-flicker: "nhấp nháy"
 option-firework-trail: "đường mòn"
 option-firework-shape: "hình dạng"
 option-dynamic-pricing: "định giá động"
-option-subsection: "mục phụ"
 
 #ItemEditor choose index screen
 item-editor-choose-index-title: "&8&lChọn thứ muốn tuỳ chọn:"
@@ -409,7 +403,7 @@ editshop-shopstands-browse-subcommand-syntax: "&a/onyx shopstands browse"
 #Edit-shop command messages
 editshop-adding-item: "&aAdding the new item to shops.yml..."
 editshop-add-item-successful: "&aSuccessfully added the item to the shop under '%itemPath%'."
-editshop-adding-section: "&aAdding the new section to sections.yml..."
+editshop-adding-section: "&aAdding the new section to shops/<shop>.yml..."
 editshop-add-section-successful: "&aThe section was added successfully to the shop under '%itemPath%'."
 editshop-editing-item: "&aUpdating the item..."
 editshop-edit-item-successful: "&aSuccessfully updated '%itemPath%'."
@@ -531,7 +525,6 @@ invalid-item-requirement-type: "Loại yêu cầu vật phẩm không hợp lệ
 
 #Item path
 items-path-in-shops-config: "Đường dẫn mục trong shops.yml: %location%"
-items-path-in-sections-config: "Item path in sections.yml: %location%"
 items-path-in-config: "Item path in config.yml: %location%"
 
 #Compatibility

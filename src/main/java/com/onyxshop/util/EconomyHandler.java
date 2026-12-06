@@ -150,7 +150,7 @@ public class EconomyHandler {
    }
 
    private EcoType getEconomyType(String sectionName) {
-      String economyName = ConfigManager.getSection(sectionName).getString("economy");
+      String economyName = ConfigManager.getShop(sectionName).getString("economy");
       if (economyName != null && !economyName.isEmpty()) {
          EcoType ecoType = EconomyType.getFromString(economyName);
          if (ecoType == null) {

@@ -3,20 +3,15 @@
 creating-latest-shops: "Erstellt Standard Laden für die neueste Version, weil kein existierendes Layout für die passende Server Version %version% gefunden wurde, bitte benutze eine unterstützte Serverversion."
 default-shops-created: "Standard-Shop-Layout, kompatibel mit %version%, erstellt unter %path%"
 loaded-shop-configurations: "Laden der %total% Shop Konfigurationen aus /Shops/ abgeschlossen"
-default-sections-created: "Standard-Shopbereichlayout erstellt unter %path%"
-loaded-section-configurations: "Laden der %total%-Shopbereichkonfigurationen aus /sections/ ist abgeschlossen"
 updating-shop-settings: "Die Shop-Einstellungen werden geladen ..."
-creating-new-shop-config: "Es wird eine neue Shop-Konfiguration für „%section%“ erstellt, da keine Shop-Konfiguration gefunden wurde, während eine Abschnittskonfiguration vorhanden ist. Nicht richtig entfernt?"
-creating-new-section-config: "Es wird eine neue Abschnittskonfiguration für „%section%“ erstellt, da keine Abschnittskonfiguration gefunden wurde, obwohl eine Shop-Konfiguration vorhanden ist. Nicht richtig entfernt?"
 adding-new-shop-shops,yml: "Die Shopseite %shopsection% wird zu shops.yml hinzugefügt."
-adding-new-shop-sections,yml: "Die Shopseite %shopsection% wird zu sections.yml hinzugefügt."
+adding-new-shop-sections,yml: "Die Shopseite %shopsection% wird zu shops/<shop>.yml hinzugefügt."
 disabled-due-no-vault: "Vault konnte nicht gefunden werden! Bitte installiere das Plugin Vault und ein Wirtschaftssystem!"
 disabled-due-no-economy: "Deaktiviert, weil du kein Wirtschaftsplugin installiert hast. Bitte installiere ein Wirschaftsplugin wie z.B. EssentialsX"
 database-connected: "Erfolgreich mit der %database-type% Datenbank verbunden..."
 update-available: "Es ist ein Update für OnyxShop verfügbar, du verwendest die Version %plugin_version%. Neuste Version: %latest_version%."
 done: "Initialisiert - Hat %millis%ms gedauert"
 completed-delayed: "Verzögertes laden fertiggestellt"
-updating-sections-config: "Aktualisiere die Konfiguration der Shopseiten ..."
 debug-mode-enabled: "Der Debug Modus ist aktiv."
 economy-provider-null: "EconomyProvider ist nicht vorhanden. Du musst ein Wirtschaftssystem, z.B. EssentialsX, installieren."
 successfully-hooked-into-vault: "Das Vault Plugin wurde erkannt."
@@ -139,7 +134,6 @@ option-firework-flicker: "Flacker"
 option-firework-trail: "Spur"
 option-firework-shape: "Form"
 option-dynamic-pricing: "dynamic pricing"
-option-subsection: "Unterabschnitt"
 
 #ItemEditor choose index screen
 item-editor-choose-index-title: "&8&lWähle einen Wert zum editieren:"
@@ -639,7 +633,6 @@ error-setting-item-option: "Fehler beim Festlegen von %item-option% für den Art
 
 #Item path
 items-path-in-shops-config: "Item Pfad in der shops.yml: %location%"
-items-path-in-sections-config: "Item Pfad in der sections.yml: %location%"
 items-path-in-config: "Item Pfad in der config.yml: %location%"
 
 #Compatibility

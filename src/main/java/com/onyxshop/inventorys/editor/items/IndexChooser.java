@@ -20,7 +20,7 @@ import org.bukkit.inventory.ItemStack;
 
 /**
  * Paged chooser for the index of a list option (enchantments, potion types, recipes, lore
- * lines, commands, firework colors or sub-sections).
+ * lines, commands or firework colors).
  */
 public class IndexChooser extends ItemEditor {
    private final ShopItem item;

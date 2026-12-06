@@ -3,20 +3,15 @@
 creating-latest-shops: "サーバーバージョン %version% に一致する既存のレイアウトが見つかりませんでした。最新バージョンのデフォルトショップを作成します。"
 default-shops-created: "互換性のある %version% のデフォルトショップレイアウトが %path% に作成されました"
 loaded-shop-configurations: "/shops/から %total% のショップ設定の読み込みが完了しました"
-default-sections-created: "デフォルトのセクションレイアウトが %path% に作成されました"
-loaded-section-configurations: "/sections/から %total% のセクション設定の読み込みが完了しました"
 updating-shop-settings: "ショップ設定を更新しています..."
-creating-new-shop-config: "'%section%' の新しいショップ設定を作成中です。セクション設定は存在するのにショップ設定が見つからなかったためです。適切に削除されていますか？"
-creating-new-section-config: "'%section%' の新しいセクション設定を作成中です。ショップ設定は存在するのにセクション設定が見つからなかったためです。適切に削除されていますか？"
 adding-new-shop-shops,yml: "%shopsection% という名前の新しいショップを shops.yml に追加中..."
-adding-new-shop-sections,yml: "%shopsection% という名前の新しいショップを sections.yml に追加中..."
+adding-new-shop-sections,yml: "%shopsection% という名前の新しいショップを shops/<shop>.yml に追加中..."
 disabled-due-no-vault: "Vaultプラグインが見つからないため、無効化されました。Vaultをインストールしてください。"
 disabled-due-no-economy: "economyプラグインが見つからないため、無効化されました。EssentialsXのようなプラグインをインストールしてください。"
 database-connected: "%database-type% データベースに正常に接続しました..."
 update-available: "OnyxShop のアップデート (v%latest_version%) が利用可能です。(現在のバージョン: v%plugin_version%)"
 done: "初期化 - %millis% ミリ秒で完了しました。"
 completed-delayed: "読み込みが遅れて完了しました"
-updating-sections-config: "セクション設定を更新しています..."
 debug-mode-enabled: "デバッグモードが有効になりました。"
 economy-provider-null: "EconomyProviderが無効です。"
 successfully-hooked-into-vault: "Vaultに接続しました。"
@@ -139,7 +134,6 @@ option-firework-flicker: "点滅"
 option-firework-trail: "軌跡"
 option-firework-shape: "形状"
 option-dynamic-pricing: "動的価格設定"
-option-subsection: "サブセクション"
 
 #ItemEditor choose index screen
 item-editor-choose-index-title: "&8&l編集する値を選択してください。"
@@ -620,7 +614,6 @@ error-setting-item-option: "%item-option% の設定に失敗しました。エ�
 
 #Item path
 items-path-in-shops-config: "ショップの設定でのアイテムパス：%location%"
-items-path-in-sections-config: "セクションの設定でのアイテムパス：%location%"
 items-path-in-config: "設定ファイルでのアイテムパス：%location%"
 
 #Compatibility

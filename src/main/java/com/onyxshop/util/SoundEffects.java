@@ -39,10 +39,10 @@ public class SoundEffects {
 
    private void loadEffects() {
       try {
-         this.soundVolume = Float.parseFloat(ConfigManager.getConfig().getString("sound-effects.volume", "1"));
-         this.soundPitch = Float.parseFloat(ConfigManager.getConfig().getString("sound-effects.pitch", "1"));
+         this.soundVolume = Float.parseFloat(ConfigManager.getGui().getString("sound-effects.volume", "1"));
+         this.soundPitch = Float.parseFloat(ConfigManager.getGui().getString("sound-effects.pitch", "1"));
       } catch (NumberFormatException exception) {
-         SendMessage.warnMessage("Failed to load sound volume settings in config.yml, should be a number");
+         SendMessage.warnMessage("Failed to load sound volume settings in gui.yml, should be a number");
       }
 
       this.purchaseItem = this.getSound("sound-effects.purchase-item");
@@ -59,14 +59,14 @@ public class SoundEffects {
    }
 
    private Sound getSound(String configKey) {
-      String configuredName = ConfigManager.getConfig().getString(configKey);
+      String configuredName = ConfigManager.getGui().getString(configKey);
       if (configuredName != null && !configuredName.isEmpty()) {
          try {
             return this.getSoundByName(configuredName);
          } catch (NullPointerException | IllegalArgumentException exception) {
             try {
                SendMessage.warnMessage("Failed to find a sound effect with name '" + configuredName + "', using default...");
-               return this.getSoundByName(ConfigManager.getConfig().getDef().getString(configuredName));
+               return this.getSoundByName(ConfigManager.getGui().getDef().getString(configuredName));
             } catch (NullPointerException | IllegalArgumentException fallbackException) {
                SendMessage.warnMessage("Failed to load default sound effect '" + configuredName + "', using none...");
                return null;

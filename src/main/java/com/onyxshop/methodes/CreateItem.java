@@ -182,7 +182,7 @@ public class CreateItem {
    }
 
    public ItemStack loadSectionItem(String sectionId, String itemId) throws ItemLoadException {
-      ConfigurationSection section = ConfigManager.getSection(sectionId).getConfigurationSection(itemId);
+      ConfigurationSection section = ConfigManager.getShop(sectionId).getConfigurationSection(itemId);
       if (section != null && !section.getKeys(false).isEmpty()) {
          ItemStack itemStack = CreateItemMethodes.createItemMaterialFromString(null, section.getString("material"));
          if (itemStack.getType() == Material.AIR) {
@@ -208,7 +208,7 @@ public class CreateItem {
             }
 
             itemStack = this.itemMethodes.setSectionItemOption(itemStack, sectionId, section);
-            String nbt = NBTUtils.getNBT(itemStack, section, new ConfigManager.CFile(ConfigManager.CFile.Type.SECTION, sectionId), itemId, true);
+            String nbt = NBTUtils.getNBT(itemStack, section, new ConfigManager.CFile(ConfigManager.CFile.Type.SHOP, sectionId), itemId, true);
             if (nbt != null) {
                itemStack = CreateItemMethodes.setNBTData(itemStack, nbt, false);
             }
@@ -577,7 +577,7 @@ public class CreateItem {
             String nbtData = NBTUtils.getNBT(
                itemStack,
                section,
-               new ConfigManager.CFile(itemId != null ? ConfigManager.CFile.Type.SECTION : ConfigManager.CFile.Type.CONFIG, itemId != null ? itemId : "config"),
+               new ConfigManager.CFile(itemId != null ? ConfigManager.CFile.Type.SHOP : ConfigManager.CFile.Type.GUI, itemId != null ? itemId : "gui"),
                section.getCurrentPath(),
                true
             );
@@ -815,9 +815,9 @@ public class CreateItem {
    public TransactionScreen getTransactionScreen(Transaction.Type type) {
       ArrayList<TransactionItem> menuItems = new ArrayList<>();
       String name = type.name().toLowerCase().replace("_", "-");
-      int invSlots = CalculateAmount.getInvSlots(ConfigManager.getConfig().getInt(name + ".menu-size", 5));
-      if (ConfigManager.getConfig().contains(name + ".fill-item")) {
-         LocalizedItemStack localizedItemStack = this.createFillItem(ConfigManager.getConfig().getConfigurationSection(name + ".fill-item"), null);
+      int invSlots = CalculateAmount.getInvSlots(ConfigManager.getGui().getInt(name + ".menu-size", 5));
+      if (ConfigManager.getGui().contains(name + ".fill-item")) {
+         LocalizedItemStack localizedItemStack = this.createFillItem(ConfigManager.getGui().getConfigurationSection(name + ".fill-item"), null);
          menuItems.add(
             new TransactionItem(
                CreateItem.TransactionItemAction.NONE,
@@ -826,17 +826,17 @@ public class CreateItem {
                localizedItemStack.getItem(),
                new ArrayList<>(),
                false,
-               ConfigManager.getConfig().getString(name + ".fill-item.bedrock-texture")
+               ConfigManager.getGui().getString(name + ".fill-item.bedrock-texture")
             )
          );
       }
 
-      for (String sectionId : ConfigManager.getConfig().getConfigurationSection(name + ".items").getKeys(false)) {
+      for (String sectionId : ConfigManager.getGui().getConfigurationSection(name + ".items").getKeys(false)) {
          CreateItem.TransactionItemAction transactionItemAction = new CreateItem.TransactionItemAction(
-            ConfigManager.getConfig().getString(name + ".items." + sectionId + ".action", "NONE")
+            ConfigManager.getGui().getString(name + ".items." + sectionId + ".action", "NONE")
          );
          CreateItem.TransactionItemType transactionItemType = CreateItem.TransactionItemType.getFromString(
-            transactionItemAction, ConfigManager.getConfig().getString(name + ".items." + sectionId + ".type", "NORMAL")
+            transactionItemAction, ConfigManager.getGui().getString(name + ".items." + sectionId + ".type", "NORMAL")
          );
          if (transactionItemType != CreateItem.TransactionItemType.NORMAL
             && transactionItemType != CreateItem.TransactionItemType.DECREASE_AMOUNT
@@ -852,12 +852,12 @@ public class CreateItem {
             );
             SendMessage.errorItemConfig(name + ".items." + sectionId);
          } else {
-            boolean isSelectedItem = ConfigManager.getConfig().getString(name + ".items." + sectionId + ".material", "").equalsIgnoreCase("%SELECTED_ITEM%")
+            boolean isSelectedItem = ConfigManager.getGui().getString(name + ".items." + sectionId + ".material", "").equalsIgnoreCase("%SELECTED_ITEM%")
                || transactionItemType == CreateItem.TransactionItemType.SELECTED_ITEM;
             ItemStack itemStack = this.getTransactionItem(transactionItemType, name + ".items." + sectionId, isSelectedItem);
             List slots = this.getSlots(
-               ConfigManager.getConfig()
-                  .getString(name + ".items." + sectionId + ".slot", ConfigManager.getConfig().getDef().getString(name + ".items." + sectionId + ".slot", null))
+               ConfigManager.getGui()
+                  .getString(name + ".items." + sectionId + ".slot", ConfigManager.getGui().getDef().getString(name + ".items." + sectionId + ".slot", null))
             );
             if (slots == null) {
                SendMessage.warnMessage("Invalid slot for item, skipping...");
@@ -876,11 +876,11 @@ public class CreateItem {
                   new TransactionItem(
                      transactionItemAction,
                      transactionItemType,
-                     ConfigManager.getConfig().getStringList(name + ".items." + sectionId + ".commands"),
+                     ConfigManager.getGui().getStringList(name + ".items." + sectionId + ".commands"),
                      itemStack,
                      slots,
                      isSelectedItem,
-                     ConfigManager.getConfig().getString(name + ".items." + sectionId + ".bedrock-texture")
+                     ConfigManager.getGui().getString(name + ".items." + sectionId + ".bedrock-texture")
                   )
                );
             }
@@ -963,66 +963,66 @@ public class CreateItem {
 
    private ItemStack getTransactionItem(CreateItem.TransactionItemType transactionItemType, String itemId, boolean forceBarrier) {
       try {
-         ItemStack itemStack = CreateItemMethodes.createItemMaterialFromString(null, forceBarrier ? "BARRIER" : ConfigManager.getConfig().getString(itemId + ".material"));
+         ItemStack itemStack = CreateItemMethodes.createItemMaterialFromString(null, forceBarrier ? "BARRIER" : ConfigManager.getGui().getString(itemId + ".material"));
          if (itemStack.getType() == Material.AIR) {
             return null;
          } else {
-            int size = ConfigManager.getConfig().getInt(itemId + ".stack-size", 1);
+            int size = ConfigManager.getGui().getInt(itemId + ".stack-size", 1);
             ItemBuilder itemBuilder = new ItemBuilder(itemStack);
             if (size >= 1) {
                itemBuilder.setAmount(size);
             }
 
-            if (ConfigManager.getConfig().contains(itemId + ".name")) {
-               itemBuilder.withDisplayName(this.getTransactionItemName(ConfigManager.getConfig().getString(itemId + ".name")));
+            if (ConfigManager.getGui().contains(itemId + ".name")) {
+               itemBuilder.withDisplayName(this.getTransactionItemName(ConfigManager.getGui().getString(itemId + ".name")));
             }
 
-            if (ConfigManager.getConfig().contains(itemId + ".lore")) {
-               itemBuilder.withCLore(this.getTransactionItemLore(ConfigManager.getConfig().getStringList(itemId + ".lore")));
+            if (ConfigManager.getGui().contains(itemId + ".lore")) {
+               itemBuilder.withCLore(this.getTransactionItemLore(ConfigManager.getGui().getStringList(itemId + ".lore")));
             }
 
-            if (transactionItemType == CreateItem.TransactionItemType.SELECTED_ITEM && !ConfigManager.getConfig().contains(itemId + ".lore")) {
+            if (transactionItemType == CreateItem.TransactionItemType.SELECTED_ITEM && !ConfigManager.getGui().contains(itemId + ".lore")) {
                itemBuilder.setCLore(Lang.TRANSACTION_SCREEN_TOTAL_AMOUNT.get().getLines());
             }
 
-            if (ConfigManager.getConfig().getBoolean(itemId + ".enchantment-glint")) {
+            if (ConfigManager.getGui().getBoolean(itemId + ".enchantment-glint")) {
                itemBuilder.withEnchantGlint();
             }
 
-            if (ConfigManager.getConfig().getBoolean(itemId + ".hideDefaultLore")) {
+            if (ConfigManager.getGui().getBoolean(itemId + ".hideDefaultLore")) {
                itemBuilder.hideFlags();
             }
 
-            if (ConfigManager.getConfig().getBoolean(itemId + ".item-flags")) {
-               itemBuilder.withItemFlags(ConfigManager.getConfig().getStringList(itemId + ".item-flags"));
+            if (ConfigManager.getGui().getBoolean(itemId + ".item-flags")) {
+               itemBuilder.withItemFlags(ConfigManager.getGui().getStringList(itemId + ".item-flags"));
             }
 
-            if (ConfigManager.getConfig().contains(itemId + ".skullowner")) {
+            if (ConfigManager.getGui().contains(itemId + ".skullowner")) {
                if (XMaterial.matchXMaterial(itemStack).equals(XMaterial.PLAYER_HEAD)) {
-                  itemBuilder.withSkullOwner(ConfigManager.getConfig().getString(itemId + ".skullowner"));
+                  itemBuilder.withSkullOwner(ConfigManager.getGui().getString(itemId + ".skullowner"));
                }
 
                throw new ItemLoadException(Lang.MATERIAL_NEEDS_TO_BE_SKULL.get());
             } else {
-               if (ConfigManager.getConfig().contains(itemId + ".skull-texture")) {
+               if (ConfigManager.getGui().contains(itemId + ".skull-texture")) {
                   if (!XMaterial.matchXMaterial(itemStack).equals(XMaterial.PLAYER_HEAD)) {
                      throw new ItemLoadException(Lang.MATERIAL_NEEDS_TO_BE_SKULL.get());
                   }
 
-                  itemBuilder.withSkullTexture(ConfigManager.getConfig().getString(itemId + ".skull-texture"));
+                  itemBuilder.withSkullTexture(ConfigManager.getGui().getString(itemId + ".skull-texture"));
                }
 
                itemStack = itemBuilder.build();
-               if (ConfigManager.getConfig().contains(itemId + ".CustomModelData")) {
-                  itemStack = CreateItemMethodes.setCustomModelData(itemStack, ConfigManager.getConfig().getConfigurationSection(itemId));
+               if (ConfigManager.getGui().contains(itemId + ".CustomModelData")) {
+                  itemStack = CreateItemMethodes.setCustomModelData(itemStack, ConfigManager.getGui().getConfigurationSection(itemId));
                }
 
-               if (ConfigManager.getConfig().contains(itemId + ".hide-tooltip") && ServerInfo.getVersion().newerOrEqualAs(ServerInfo.Version.v1_21_R3)) {
+               if (ConfigManager.getGui().contains(itemId + ".hide-tooltip") && ServerInfo.getVersion().newerOrEqualAs(ServerInfo.Version.v1_21_R3)) {
                   itemStack = new ItemBuilder(itemStack).hideToolTip().build();
                }
 
                String nbt = NBTUtils.getNBT(
-                  itemStack, ConfigManager.getConfig().getConfigurationSection(itemId), new ConfigManager.CFile(ConfigManager.CFile.Type.CONFIG, "config"), itemId, true
+                  itemStack, ConfigManager.getGui().getConfigurationSection(itemId), new ConfigManager.CFile(ConfigManager.CFile.Type.GUI, "gui"), itemId, true
                );
                if (nbt != null) {
                   itemStack = CreateItemMethodes.setNBTData(itemStack, nbt, false);
@@ -1034,14 +1034,14 @@ public class CreateItem {
       } catch (ItemLoadException exception) {
          SendMessage.warnMessage(exception.getMessage());
          SendMessage.errorItemConfig(itemId);
-         if (!ConfigManager.getConfig().getDef().contains(itemId)) {
+         if (!ConfigManager.getGui().getDef().contains(itemId)) {
             return null;
          } else {
-            ItemStack itemStack = XMaterial.matchXMaterial(ConfigManager.getConfig().getDef().getString(itemId + ".material")).get().parseItem();
+            ItemStack itemStack = XMaterial.matchXMaterial(ConfigManager.getGui().getDef().getString(itemId + ".material")).get().parseItem();
             return new ItemBuilder(itemStack)
-               .setAmount(ConfigManager.getConfig().getDef().getInt(itemId + ".stack-size", 1))
-               .withDisplayName(this.getTransactionItemName(ConfigManager.getConfig().getDef().getString(itemId + ".name")))
-               .withCLore(this.getTransactionItemLore(ConfigManager.getConfig().getDef().getStringList(itemId + ".lore")))
+               .setAmount(ConfigManager.getGui().getDef().getInt(itemId + ".stack-size", 1))
+               .withDisplayName(this.getTransactionItemName(ConfigManager.getGui().getDef().getString(itemId + ".name")))
+               .withCLore(this.getTransactionItemLore(ConfigManager.getGui().getDef().getStringList(itemId + ".lore")))
                .build();
          }
       }

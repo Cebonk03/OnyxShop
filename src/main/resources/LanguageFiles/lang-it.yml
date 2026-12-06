@@ -1,14 +1,12 @@
 updating-shop-settings: "Aggiornamento delle impostazioni del Negozio..."
-creating-new-section-config: "Creazione di una nuova configurazione per la sezione '%section%' perché non è stata trovata alcuna configurazione delle sezioni, nonostante esista una configurazione dei negozi. Forse non è stata rimossa correttamente?"
 adding-new-shop-shops,yml: "Aggiunta di un nuovo negozio chiamato %shopsection% in shops.yml."
-adding-new-shop-sections,yml: "Aggiunta di una nuova sezione chiamata %shopsection% in sections.yml."
+adding-new-shop-sections,yml: "Aggiunta di una nuova sezione chiamata %shopsection% in shops/<shop>.yml."
 disabled-due-no-vault: "Disabilitato per mancanza di dipendenza Vault, per favore installa Vault."
 disabled-due-no-economy: "Disabilitato per mancanza di un plugin economy, per favore installa un plugin come EssentialsX."
 database-connected: "Connessione al database %database-type% avvenuta con successo..."
 update-available: "C'è un aggiornamento disponibile per OnyxShop, stai usando la versione %plugin_version% ma esiste la %latest_version%."
 done: "Inizializzato - Completato in %millis%ms"
 completed-delayed: "Caricamento ritardato completato"
-updating-sections-config: "-> aggiornando-sections-config..."
 debug-mode-enabled: "-> abilitata-debug-mode."
 economy-provider-null: "-> provider-dell'economia-nullo."
 successfully-hooked-into-vault: "-> agganciato-economicamente-a-vault."
@@ -122,7 +120,6 @@ option-firework-flicker: "scintillio"
 option-firework-trail: "scia"
 option-firework-shape: "forma"
 option-dynamic-pricing: "prezzi dinamici"
-option-subsection: "sottosezione"
 
 #ItemEditor choose index screen
 item-editor-choose-index-title: "&8&|Scegli un valore da modificare:"
@@ -440,7 +437,7 @@ editshop-reset-dynamicpricing-subcommand-syntax: "&a/editshop dynamicpricing res
 #Edit-shop command messages
 editshop-adding-item: "&aAggiunta del nuovo oggetto a shops.yml..."
 editshop-add-item-successful: "&aOggetto aggiunto con successo al negozio nel persorso '%itemPath%'."
-editshop-adding-section: "&aAggiunta di una nuova sezione su sections.yml..."
+editshop-adding-section: "&aAggiunta di una nuova sezione su shops/<shop>.yml..."
 editshop-add-section-successful: "&aLa sezione è stata aggiunta con successo al negozio nel percorso '%itemPath%'."
 editshop-editing-item: "&aAggiornamento dell'oggetto..."
 editshop-edit-item-successful: "&aAggiornato con successo '%itemPath%'."
@@ -564,7 +561,6 @@ error-creating-third-party-item: "Impossibile creare un articolo con ID '%id%' d
 
 #Item path
 items-path-in-shops-config: "Percorso oggetto in shops.yml: %location%"
-items-path-in-sections-config: "Percorso oggetto in sections.yml: %location%"
 items-path-in-config: "Percorso oggetto in config.yml: %location%"
 
 #Compatibility

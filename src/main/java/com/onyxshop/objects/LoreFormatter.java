@@ -54,11 +54,11 @@ public final class LoreFormatter {
    }
 
    private void init() {
-      List<String> stringList = ConfigManager.getConfig().getStringList("lore-arrangement");
+      List<String> stringList = ConfigManager.getGui().getStringList("lore-arrangement");
       int index = stringList.indexOf("item-lore");
       if (index == -1) {
          SendMessage.warnMessage("Failed to load lore arrangement, cannot find 'item-lore' which is required!");
-         stringList = ConfigManager.getConfig().getDef().getStringList("lore-arrangement");
+         stringList = ConfigManager.getGui().getDef().getStringList("lore-arrangement");
          index = stringList.indexOf("item-lore");
       }
 
@@ -69,10 +69,10 @@ public final class LoreFormatter {
          int arrangementPosition = stringList.indexOf(loreKey);
          ConfigurationSection section = null;
          if (!loreKey.equals("item-lore")) {
-            section = ConfigManager.getConfig().getConfigurationSection(lore + loreKey);
+            section = ConfigManager.getGui().getConfigurationSection(lore + loreKey);
             if (section == null) {
                SendMessage.warnMessage("Cannot find lore format for %part% inside config.yml, using default...".replace("%part%", loreKey));
-               section = ConfigManager.getConfig().getDef().getConfigurationSection(lore + loreKey);
+               section = ConfigManager.getGui().getDef().getConfigurationSection(lore + loreKey);
             }
          }
 
@@ -111,10 +111,10 @@ public final class LoreFormatter {
       ArrayList staticLores = new ArrayList();
 
       for (String loreKey : stringList) {
-         ConfigurationSection section = ConfigManager.getConfig().getConfigurationSection(lore + loreKey);
+         ConfigurationSection section = ConfigManager.getGui().getConfigurationSection(lore + loreKey);
          if (section == null && !loreKey.equals("item-lore")) {
             SendMessage.warnMessage("Cannot find lore format for %part% inside config.yml, using default...".replace("%part%", loreKey));
-            section = ConfigManager.getConfig().getDef().getConfigurationSection(lore + loreKey);
+            section = ConfigManager.getGui().getDef().getConfigurationSection(lore + loreKey);
          }
 
          switch (loreKey) {
@@ -128,8 +128,8 @@ public final class LoreFormatter {
                }
                break;
             case "decoration-lore":
-               for (String sectionId : ConfigManager.getConfig().getConfigurationSection(lore + loreKey).getKeys(false)) {
-                  List decorationLoreLines = ConfigManager.getConfig().getStringList(lore + loreKey + "." + sectionId);
+               for (String sectionId : ConfigManager.getGui().getConfigurationSection(lore + loreKey).getKeys(false)) {
+                  List decorationLoreLines = ConfigManager.getGui().getStringList(lore + loreKey + "." + sectionId);
                   if (!decorationLoreLines.isEmpty()) {
                      switch (sectionId) {
                         case "extra-lore":
@@ -155,7 +155,7 @@ public final class LoreFormatter {
       }
 
       this.itemLore = staticLores;
-      this.actionAdminLore = new LoreFormatter.ActionAdminLore(ConfigManager.getConfig().getConfigurationSection(lore + ".admin-lore"), false);
+      this.actionAdminLore = new LoreFormatter.ActionAdminLore(ConfigManager.getGui().getConfigurationSection(lore + ".admin-lore"), false);
    }
 
    public ItemStack format(

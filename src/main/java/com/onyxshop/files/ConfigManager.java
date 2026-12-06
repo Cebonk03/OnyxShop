@@ -37,8 +37,8 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 /**
- * Owns {@code config.yml} plus the per-section and per-shop YAML trees under {@code sections/}
- * and {@code shops/}. Files are read into memory once and served as {@link Config} handles;
+ * Owns {@code config.yml}, {@code gui.yml} and the shop YAML tree under {@code shops/}.
+ * Files are read into memory once and served as {@link Config} handles;
  * writes go through the {@code save*} methods so the in-memory copy stays in sync. Mutations and
  * reloads happen on the server thread, while the transaction-cleanup ticker calls
  * {@link #getDuration(String, String)} from an async scheduler; the static maps are unsynchronized.
@@ -51,19 +51,21 @@ public class ConfigManager {
     */
    public static String badYaml = null;
    private static Config config;
-   private final File sectionsFolder;
+   private static Config gui;
    private final File shopsFolder;
-   private static final Map<String, Config> sections = new HashMap<>();
    private static final Map<String, Config> shops = new HashMap<>();
 
    public ConfigManager(OnyxShop plugin) {
       this.plugin = plugin;
-      this.sectionsFolder = new File(this.plugin.getDataFolder() + "/sections/");
       this.shopsFolder = new File(this.plugin.getDataFolder() + "/shops/");
    }
 
    public static Config getConfig() {
       return config;
+   }
+
+   public static Config getGui() {
+      return gui;
    }
 
    /** Parses a duration such as {@code 6mo}, {@code 30d}, {@code 12h}, {@code 10m} or {@code 5s}. */
@@ -166,61 +168,19 @@ public class ConfigManager {
       }
    }
 
-   public static Config getSection(String sectionId) {
-      return sections.get(sectionId);
-   }
-
-   public static Set<String> getSections() {
-      return sections.keySet();
-   }
-
-   /** Persists a section config; unknown ids or I/O failures are reported through {@link #badYaml}. */
-   public static void saveSection(String sectionId) {
+   /** Saves and reloads gui.yml; on failure records it in {@link #badYaml}. */
+   public static void saveGui() {
       try {
-         Config config = sections.get(sectionId);
-         if (config == null) {
-            SendMessage.errorMessage("Cannot save unknown section '" + sectionId + "'");
-            badYaml = sectionId + ".yml";
-            return;
-         }
-
-         config.save();
-         config.reload();
+         gui.save();
+         gui.reload();
       } catch (ConfigLoadException | ConfigSaveException exception) {
          SendMessage.errorMessage(exception.getMessage());
-         badYaml = sectionId + ".yml";
-      }
-   }
-
-   public Config createSectionConfig(String sectionId) {
-      File file = new File(this.plugin.getDataFolder() + File.separator + "sections" + File.separator, sectionId + ".yml");
-
-      try {
-         if (!file.exists()) {
-            file.createNewFile();
-         }
-
-         sections.put(sectionId, this.loadConf(file, false));
-         return sections.get(sectionId);
-      } catch (IOException exception) {
-         SendMessage.warnMessage("A unknown IOE exception occurred while creating a new section config at " + file.getAbsolutePath());
-         return null;
-      }
-   }
-
-   public void deleteSection(String sectionId) {
-      try {
-         Config config = sections.remove(sectionId);
-         ConfigUtil.createBackup(config.getFilePath());
-         Files.deleteIfExists(config.getFilePath());
-      } catch (IOException exception) {
-         SendMessage.errorMessage("Failed to delete '" + sectionId + "' sections config");
-         exception.printStackTrace();
+         badYaml = "gui.yml";
       }
    }
 
    public ShopType getShopType(String shopId) {
-      Config config = sections.get(shopId);
+      Config config = shops.get(shopId);
       return config.getString("shop-type", "CATEGORY").equals("ROTATING") ? ShopType.ROTATING : ShopType.CATEGORY;
    }
 
@@ -318,17 +278,6 @@ public class ConfigManager {
       }
    }
 
-   public void deleteShopsConfig(String shopId) {
-      try {
-         Config config = shops.remove(shopId);
-         ConfigUtil.createBackup(config.getFilePath());
-         Files.deleteIfExists(config.getFilePath());
-      } catch (IOException exception) {
-         SendMessage.errorMessage("Failed to delete '" + shopId + "' shops config");
-         exception.printStackTrace();
-      }
-   }
-
    public static String getBadYaml() {
       return badYaml;
    }
@@ -336,10 +285,10 @@ public class ConfigManager {
    public boolean init() {
       if (badYaml == null) {
          config.setDef(YamlConfiguration.loadConfiguration(new InputStreamReader(this.plugin.getResource("config.yml"))));
+         gui.setDef(YamlConfiguration.loadConfiguration(new InputStreamReader(this.plugin.getResource("gui.yml"))));
       }
 
       try {
-         this.loadSections();
          this.loadShops();
          return true;
       } catch (ConfigSaveException | ConfigLoadException exception) {
@@ -379,7 +328,29 @@ public class ConfigManager {
       }
 
       try {
-         this.loadSections();
+         if (gui != null) {
+            File file = gui.getFilePath().toFile();
+            if (!file.exists()) {
+               this.plugin.saveResource(file.getName(), false);
+               gui.reload();
+            } else {
+               gui.reload();
+               gui.save();
+            }
+         } else {
+            this.loadGui();
+         }
+
+         if (badYaml != null && badYaml.equals("gui.yml")) {
+            badYaml = null;
+         }
+      } catch (ConfigLoadException | ConfigSaveException exception) {
+         SendMessage.errorMessage(exception.getMessage());
+         badYaml = "gui.yml";
+         return false;
+      }
+
+      try {
          this.loadShops();
          return true;
       } catch (ConfigSaveException | ConfigLoadException exception) {
@@ -413,6 +384,25 @@ public class ConfigManager {
       }
    }
 
+   /** Creates {@code gui.yml} from the packaged default when missing, then loads and saves it. */
+   public void loadGui() {
+      File file = new File(this.plugin.getDataFolder(), "gui.yml");
+      if (!file.exists()) {
+         this.plugin.saveResource("gui.yml", false);
+      }
+
+      gui = this.loadConf(file, true);
+      if (gui != null) {
+         try {
+            gui.reload();
+            gui.save();
+         } catch (ConfigLoadException | ConfigSaveException exception) {
+            SendMessage.errorMessage(exception.getMessage());
+            badYaml = "gui.yml";
+         }
+      }
+   }
+
    private void initIgnoredTags() {
       if (ServerInfo.supportsComponents()) {
          List ignoredTags = config.getStringList("sold-items-ignored-NBTtags");
@@ -424,73 +414,6 @@ public class ConfigManager {
 
          config.set("sold-items-ignored-NBTtags", ignoredTags);
          saveConfig();
-      }
-   }
-
-   /** Loads all section files, creating the versioned default tree on first run. */
-   private void loadSections() throws ConfigLoadException, ConfigSaveException {
-      int loadedCount = 0;
-      if (!this.sectionsFolder.exists() || !this.sectionsFolder.isDirectory()) {
-         String layoutVersion = ServerInfo.getVersion().newerOrEqualAs(ServerInfo.Version.v26_1) ? "2" : "1";
-         this.saveResources(this.sectionsFolder, layoutVersion + "-sections");
-         this.createExampleSection();
-
-         try {
-            Files.move(new File(this.plugin.getDataFolder() + File.separator + layoutVersion + "-sections" + File.separator).toPath(), this.sectionsFolder.toPath());
-         } catch (IOException exception) {
-            throw new ConfigLoadException("A unknown IOE occurred while renaming sections directory.\n" + this.stackTraceToString(exception));
-         }
-      }
-
-      File[] files = this.sectionsFolder.listFiles();
-      if (files == null) {
-         throw new ConfigLoadException("Cannot list section configuration directory " + this.sectionsFolder.getPath());
-      }
-
-      Map<String, Config> loaded = new HashMap<>();
-      for (File file : files) {
-         if (file.isDirectory()) {
-            Map<String, Config> map = this.loadFromDir(file, false, 1);
-            loadedCount += map.size();
-            loaded.putAll(map);
-         } else if (file.getName().toLowerCase(java.util.Locale.ENGLISH).endsWith(".yml")) {
-            Config config = this.loadConf(file, false);
-            if (config != null) {
-               loadedCount++;
-               loaded.put(file.getName().substring(0, file.getName().length() - 4), config);
-            }
-         } else {
-            SendMessage.logDebugMessage("Skipping non-config file " + file.getName());
-         }
-      }
-
-      sections.clear();
-      sections.putAll(loaded);
-      SendMessage.infoMessage(Lang.LOADED_SECTION_CONFIGURATIONS.get().replace("%total%", String.valueOf(loadedCount)));
-   }
-
-   /** Copies the packaged example section layout into the plugin data folder. */
-   private void saveSections() throws ConfigSaveException {
-      try {
-         InputStream inputStream = this.getClass().getClassLoader().getResourceAsStream("example.yml");
-         FileOutputStream fileOutputStream = new FileOutputStream(this.plugin.getDataFolder().getAbsolutePath() + "/example.yml");
-         byte[] buffer = new byte[1024];
-
-         int readBytes;
-         while ((readBytes = inputStream.read(buffer)) > 0) {
-            fileOutputStream.write(buffer, 0, readBytes);
-         }
-
-         fileOutputStream.close();
-         inputStream.close();
-         SendMessage.infoMessage(Lang.DEFAULT_SECTIONS_CREATED.get().replace("%path%", this.sectionsFolder.getAbsolutePath()));
-      } catch (IOException exception) {
-         throw new ConfigSaveException(
-            "A unknown IOE exception occurred while creating the default sections folder at "
-               + this.sectionsFolder.getPath()
-               + ":\n"
-               + this.stackTraceToString(exception)
-         );
       }
    }
 
@@ -576,128 +499,19 @@ public class ConfigManager {
    }
 
    /**
-    * Reconciles section and shop configs: creates the missing counterpart, removes orphans and
-    * rejects disabled sections, then publishes the final section list back to the plugin.
+    * Rejects disabled shops and publishes the final list of loaded shops to the plugin.
     */
    public void validate() {
       SendMessage.infoMessage(Lang.UPDATING_SHOP_SETTINGS.get());
-      ArrayList<String> shopIds = new ArrayList<>(getShops());
-      ArrayList<String> sectionIds = new ArrayList<>(getSections());
-      Set<String> displayOnlySectionIds = sectionIds.stream().filter(sectionId -> sections.get(sectionId).getBoolean("display-item")).collect(Collectors.toSet());
-      if (!displayOnlySectionIds.isEmpty()) {
-         sectionIds.removeAll(displayOnlySectionIds);
-         shopIds.removeAll(displayOnlySectionIds);
-      }
+      ArrayList<String> enabledShopIds = new ArrayList<>();
 
-      if (shopIds.size() != sectionIds.size()) {
-         if (shopIds.size() < sectionIds.size()) {
-            for (String sectionId : sectionIds) {
-               if (!shopIds.contains(sectionId)) {
-                  SendMessage.warnMessage(Lang.CREATING_NEW_SHOP_CONFIG.get().replace("%section%", sectionId));
-                  Config config = this.createShopConfig(sectionId);
-                  if (config != null) {
-                     config.set("pages.page1.items.example-item", this.getExampleItem(sectionId));
-                     saveShop(sectionId);
-                     shopIds.add(sectionId);
-                     shops.put(sectionId, config);
-                  }
-               }
-            }
-         } else {
-            for (String sectionId : shopIds) {
-               if (!sectionIds.contains(sectionId)) {
-                  SendMessage.warnMessage(Lang.CREATING_NEW_SECTION_CONFIG.get().replace("%section%", sectionId));
-                  Config config = this.createSectionConfig(sectionId);
-                  if (config == null) {
-                     return;
-                  }
-
-                  this.getExampleShop(sectionId).forEach(config::set);
-                  saveSection(sectionId);
-                  sectionIds.add(sectionId);
-                  sections.put(sectionId, config);
-                  this.plugin.getSectionTitles().put(sectionId, SendMessage.fromConfig("&a" + sectionId));
-               }
-            }
+      for (String shopId : getShops()) {
+         if (shops.get(shopId).getBoolean("enable", true)) {
+            enabledShopIds.add(shopId);
          }
       }
 
-      for (String sectionId : new ArrayList<>(sectionIds)) {
-         if (!shopIds.contains(sectionId)) {
-            String unmatchedShopId = shopIds.stream().filter(candidateShopId -> !sectionIds.contains(candidateShopId)).findFirst().orElse(null);
-            if (unmatchedShopId != null) {
-               shops.remove(unmatchedShopId);
-            }
-
-            sectionIds.remove(sectionId);
-            sections.remove(sectionId);
-            SendMessage.errorMessage("Failed to match section file with shop file " + sectionId + ".yml");
-            SendMessage.errorMessage(
-               "Both files inside the /shops/ and /sections/ directory should have the same naming schema for this shop category, skipping..."
-            );
-         }
-      }
-
-      ArrayList disabledSectionIds = new ArrayList();
-
-      for (String sectionId : sectionIds) {
-         if (!sections.get(sectionId).getBoolean("enable", true)) {
-            disabledSectionIds.add(sectionId);
-         }
-      }
-
-      sectionIds.removeAll(disabledSectionIds);
-      sectionIds.addAll(displayOnlySectionIds);
-      this.plugin.setShopSections(sectionIds);
-   }
-
-   private Map<String, Object> getExampleShop(String shopId) {
-      HashMap map = new HashMap();
-      map.put("enable", true);
-      map.put("slot", 0);
-      map.put("display-item", false);
-      map.put("hidden", false);
-      map.put("title", "&c&lExample section");
-      map.put("fill-item.material", "AIR");
-      map.put("nav-bar.mode", "INHERIT");
-      map.put("item.material", "BEACON");
-      map.put("item.displayname", "&a" + shopId);
-      map.put("item.enchantment-glint", false);
-      map.put(
-         "item.lore",
-         Arrays.asList(
-            "&4This example section was automatically added",
-            "&4because the shops config still exists,",
-            "&4but there was no sections config found",
-            "&4for section &c'" + shopId + "'.",
-            "&fThis is a commun mistake while removing shops,",
-            "&fmake sure both section and shop config files are removed."
-         )
-      );
-      return map;
-   }
-
-   private Map<String, Object> getExampleItem(String itemId) {
-      HashMap map = new HashMap();
-      map.put("material", "STICK");
-      map.put("name", "&c&lPower stick v2");
-      map.put("displayname", "&c&lExample power stick");
-      map.put("buy", 1234);
-      map.put("sell", 123);
-      map.put("lore", Arrays.asList("&4This example item", "&4was added to shop", "&4because the shops.yml config", "&4did not contain section &c" + itemId));
-      map.put(
-         "enchantments",
-         Arrays.asList(
-            "KNOCKBACK:2", "SHARPNESS:5", "FIRE_ASPECT:5", "BANE_OF_ARTHROPODS:5", "SMITE:5", "UNBREAKING:3", "LOOTING:5", "MENDING", "SWEEPING_EDGE:3"
-         )
-      );
-      map.put("slot", 5);
-      map.put("stack-size", 2);
-      map.put("stock-limit-global", 500);
-      map.put("auto-restock-global", "12h 30m");
-      map.put("hidePricingLore", true);
-      map.put("NBTData", "{HideFlags:1}");
-      return map;
+      this.plugin.setShopSections(enabledShopIds);
    }
 
    /** Loads one YAML file, optionally wrapping it so comments and defaults survive saves. */
@@ -753,12 +567,6 @@ public class ConfigManager {
       }
    }
 
-   private void createExampleSection() {
-      if (!new File(this.plugin.getDataFolder(), "ExampleSection.yml").exists()) {
-         this.plugin.saveResource("ExampleSection.yml", false);
-      }
-   }
-
    private String stackTraceToString(Exception exception) {
       StringWriter stringWriter = new StringWriter();
       PrintWriter printWriter = new PrintWriter(stringWriter);
@@ -766,7 +574,7 @@ public class ConfigManager {
       return stringWriter.toString();
    }
 
-   /** Handle to one of the three config scopes, resolving the right file, config and save call. */
+   /** Handle to one of the config scopes, resolving the right file, config and save call. */
    public static final class CFile {
       public final ConfigManager.CFile.Type type;
       final String name;
@@ -781,8 +589,8 @@ public class ConfigManager {
             case CONFIG:
             default:
                return this.name + ".yml";
-            case SECTION:
-               return "sections/" + this.name + ".yml";
+            case GUI:
+               return "gui.yml";
             case SHOP:
                return "shops/" + this.name + ".yml";
          }
@@ -792,8 +600,8 @@ public class ConfigManager {
          switch (this.type) {
             case CONFIG:
                return ConfigManager.getConfig();
-            case SECTION:
-               return ConfigManager.getSection(this.name);
+            case GUI:
+               return ConfigManager.getGui();
             case SHOP:
                return ConfigManager.getShop(this.name);
             default:
@@ -806,8 +614,8 @@ public class ConfigManager {
             case SHOP:
                ConfigManager.saveShop(this.name);
                break;
-            case SECTION:
-               ConfigManager.saveSection(this.name);
+            case GUI:
+               ConfigManager.saveGui();
                break;
             case CONFIG:
                ConfigManager.saveConfig();
@@ -832,10 +640,10 @@ public class ConfigManager {
          return Objects.hash(this.type, this.name);
       }
 
-      /** Config scope: the root config or one section/shop file. */
+      /** Config scope: the root config, gui config or a shop file. */
       public static enum Type {
          CONFIG,
-         SECTION,
+         GUI,
          SHOP;
 
          private Type() {

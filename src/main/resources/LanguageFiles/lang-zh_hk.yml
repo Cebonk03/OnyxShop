@@ -3,19 +3,14 @@
 creating-latest-shops: "正在嘗試創建最新版的預設設定，因為沒有找到與伺服器版本 %version% 相符的模板，請使用支援的伺服器版本。"
 default-shops-created: "已於 %path% 創建與 %version% 兼容的預設商店樣式。"
 loaded-shop-configurations: "成功載入 %total% 個商店設定，位置 /shops/"
-default-sections-created: "預設選區模板已創建於 %path%"
-loaded-section-configurations: "成功載入 %total% 個選區設定，位置 /sections/"
 updating-shop-settings: "正在驗證商店設定..."
-creating-new-shop-config: "正在為「%section%」創建新的商店設定，因為載入選區設定時未找到對應的商店設定。是否未正確刪除？"
-creating-new-section-config: "正在為「%section%」創建新的選區設定，因為載入商店設定時未找到對應的選區設定。是否未正確刪除？"
 adding-new-shop-shops,yml: "正在新增 %shopsection% 商店分類至 shops.yml。"
-adding-new-shop-sections,yml: "已向 sections.yml 新增商店分類 %shopsection%。"
+adding-new-shop-sections,yml: "已向 shops/<shop>.yml 新增商店分類 %shopsection%。"
 disabled-due-no-vault: "已停用，未找到 Vault 依賴，請安裝 Vault。"
 disabled-due-no-economy: "已停用，未找到經濟插件，請安裝如 EssentialsX 等插件。"
 update-available: "OnyxShop 有更新可用，您目前運行 v%plugin_version%，最新版本為 v%latest_version%。"
 done: "初始化完成 - 耗時 %millis% 毫秒"
 completed-delayed: "延遲加載完成"
-updating-sections-config: "正在更新分類設定檔..."
 debug-mode-enabled: "已啟用除錯模式。"
 economy-provider-null: "經濟提供程式 (EconomyProvider) 為空。"
 successfully-hooked-into-vault: "已成功連接到 Vault。"
@@ -552,7 +547,6 @@ error-setting-item-option: "設置 %item-option% 時發生錯誤。"
 
 #Item path
 items-path-in-shops-config: "商店設定 (shops.yml) 中的物品路徑: %location%"
-items-path-in-sections-config: "分類設定 (sections.yml) 中的物品路徑: %location%"
 items-path-in-config: "設定檔 (config.yml) 中的物品路徑: %location%"
 
 #Compatibility

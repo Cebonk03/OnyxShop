@@ -1,13 +1,12 @@
 updating-shop-settings: "Shop instellingen aan het bijwerken..."
 adding-new-shop-shops,yml: "Nieuwe shop aan het toevoegen genaamd %shopsection% aan shops.yml."
-adding-new-shop-sections,yml: "Nieuwe shop aan het toevoegen genaamd %shopsection% aan sections.yml."
+adding-new-shop-sections,yml: "Nieuwe shop aan het toevoegen genaamd %shopsection% aan shops/<shop>.yml."
 disabled-due-no-vault: "Plugin uitgeschakeld doordat Vault niet is gevonden. Installeer Vault A.U.B."
 disabled-due-no-economy: "Uitgeschakeld omdat er geen economy plugin is gevonden, installeer een plugin zoals EssentialsX."
 database-connected: "Met success verbonden met %database-type% database..."
 update-available: "Er is een update beschikbaar voor OnyxShop. Je gebruikt v%plugin_version%, maar vond v%latest_version%."
 done: "Geïnitialiseerd - Duurde %millis%ms om te voltooien."
 completed-delayed: "Laden voltooid"
-updating-sections-config: "Sections configuratie aan het bijwerken..."
 debug-mode-enabled: "De debug modus is ingeschakeld."
 economy-provider-null: "EconomyProvider is niet gevonden."
 successfully-hooked-into-vault: "Successvol ingehaakt bij Vault."
@@ -112,7 +111,6 @@ option-firework-flicker: "flikkering"
 option-firework-trail: "spoor"
 option-firework-shape: "vorm"
 option-dynamic-pricing: "dynamic pricing"
-option-subsection: "sub sectie"
 
 #ItemEditor choose index screen
 item-editor-choose-index-title: "&8&lKies een waarde om te bewerken:"
@@ -402,7 +400,7 @@ editshop-reset-dynamicpricing-subcommand-syntax: "&a/editshop dynamicpricing res
 #Edit-shop command messages
 editshop-adding-item: "&aHet nieuwe item toevoegen aan shops.yml..."
 editshop-add-item-successful: "&aHet item is met succes toegevoegd aan de winkel onder '%itemPath%'."
-editshop-adding-section: "&aDe nieuwe winkelsectie toevoegen aan sections.yml..."
+editshop-adding-section: "&aDe nieuwe winkelsectie toevoegen aan shops/<shop>.yml..."
 editshop-add-section-successful: "&aDe winkelsectie is met succes toegevoegd aan de winkel onder '%itemPath%'."
 editshop-editing-item: "&aHet item updaten..."
 editshop-edit-item-successful: "&aSuccesvol bijgewerkt '%itemPath%'."
@@ -522,7 +520,6 @@ cannot-get-nbtdata: "Kon de NBT data niet aan het item toevoegen, ofwel is de NB
 
 #Item path
 items-path-in-shops-config: "Item locatie in shops.yml: %location%"
-items-path-in-sections-config: "Item locatie in sections.yml: %location%"
 items-path-in-config: "Item locatie in config.yml: %location%"
 
 #Compatibility

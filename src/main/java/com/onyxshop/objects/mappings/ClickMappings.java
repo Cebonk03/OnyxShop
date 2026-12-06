@@ -22,7 +22,7 @@ public class ClickMappings {
       HashMap<ClickAction, ClickType> map = new HashMap<>();
       ClickAction[] clickAction = new ClickAction[]{ClickAction.BUY, ClickAction.SELL, ClickAction.SELL_ALL, ClickAction.GUI_EDITOR};
       ClickType[] clickType = new ClickType[]{ClickType.LEFT, ClickType.SHIFT_LEFT, ClickType.RIGHT, ClickType.SHIFT_RIGHT, ClickType.UNKNOWN};
-      ConfigurationSection section = (sectionPrefix != null ? ConfigManager.getSection(sectionPrefix) : ConfigManager.getConfig()).getConfigurationSection("click-mappings");
+      ConfigurationSection section = (sectionPrefix != null ? ConfigManager.getShop(sectionPrefix) : ConfigManager.getGui()).getConfigurationSection("click-mappings");
 
       for (String actionName : section.getKeys(false)) {
          ClickAction parsedAction = null;
@@ -67,9 +67,9 @@ public class ClickMappings {
             }
          }
 
-         ConfigurationSection defaultMappingsSection = ConfigManager.getConfig().getDef().getConfigurationSection("click-mappings");
+         ConfigurationSection defaultMappingsSection = ConfigManager.getGui().getDef().getConfigurationSection("click-mappings");
          if (parsedClickType == null && parsedAction != null) {
-            parsedClickType = ClickType.valueOf(ConfigManager.getConfig().getDef().getString("click-mappings." + parsedAction));
+            parsedClickType = ClickType.valueOf(ConfigManager.getGui().getDef().getString("click-mappings." + parsedAction));
          }
 
          if (parsedAction == null && parsedClickType != null) {

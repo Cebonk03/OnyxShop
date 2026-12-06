@@ -108,6 +108,37 @@ public class MarketplaceIntegration {
       )
    );
    public static HashSet<String> listOptions = new HashSet<>(Arrays.asList("shop-commands", "sellall-commands", "sellgui-commands"));
+   public static HashSet<String> guiOptions = new HashSet<>(
+      Arrays.asList(
+         "click-cooldown",
+         "escape-back",
+         "main-menu",
+         "shop-search",
+         "click-mappings",
+         "sellgui-screen",
+         "shop-search-screen",
+         "main-menu-nav-bar",
+         "shops-nav-bar",
+         "transaction-screens-nav-bar",
+         "shopstands-transaction-screens-nav-bar",
+         "sellgui-nav-bar",
+         "shop-search-nav-bar",
+         "lore-arrangement",
+         "display-lore-layout",
+         "visual-transaction-limits",
+         "buy-screen",
+         "sell-screen",
+         "buy-stacks-screen",
+         "shopstand-buy-screen",
+         "shopstand-sell-screen",
+         "disable-back",
+         "sound-effects",
+         "bedrock-forms",
+         "resize-gui-for-bedrock",
+         "pre-register-skulls",
+         "custom-bedrock-player-profile"
+      )
+   );
 
    public MarketplaceIntegration() {
       if (!this.dir.exists()) {
@@ -524,17 +555,25 @@ public class MarketplaceIntegration {
                File tempConfigFile = new File(this.plugin.getDataFolder(), "temp-config.yml");
                Config config = new Config(tempConfigFile);
 
+               boolean guiChanged = false;
+
                for (String layoutEntry : config.getKeys(false)) {
                   if (!bannedOptions.contains(layoutEntry)) {
-                     if (listOptions.contains(layoutEntry) && ConfigManager.getConfig().contains(layoutEntry)) {
-                        this.addValues(ConfigManager.getConfig(), config, layoutEntry);
+                     Config targetConfig = guiOptions.contains(layoutEntry) ? ConfigManager.getGui() : ConfigManager.getConfig();
+                     if (listOptions.contains(layoutEntry) && targetConfig.contains(layoutEntry)) {
+                        this.addValues(targetConfig, config, layoutEntry);
                      } else {
-                        ConfigManager.getConfig().set(layoutEntry, config.get(layoutEntry));
+                        targetConfig.set(layoutEntry, config.get(layoutEntry));
                      }
+
+                     guiChanged |= targetConfig == ConfigManager.getGui();
                   }
                }
 
                ConfigManager.saveConfig();
+               if (guiChanged) {
+                  ConfigManager.saveGui();
+               }
                Files.delete(tempConfigFile.toPath());
             } catch (ConfigLoadException exception) {
                SendMessage.chatToPlayer(
@@ -547,47 +586,6 @@ public class MarketplaceIntegration {
                SendMessage.chatToPlayer(player, ChatColor.RED + "Failed to remove temp config from plugin folder, it may be removed manually.");
                SendMessage.warnMessage("A error occurred while trying to remove temp config at " + file.getAbsolutePath());
                exception.printStackTrace();
-               success = false;
-            }
-         }
-
-         UpdateChecker.Version version = new UpdateChecker.Version(simpleLayout.requiresAuthorization ? "5.20.2" : "6.10.3");
-         if (!installConfig
-            && new UpdateChecker.Version(this.plugin.getDescription().getVersion()).isGreater(new UpdateChecker.Version("5.20.2"))
-            && new UpdateChecker.Version(simpleLayout.plVer).isSmaller(version)) {
-            SendMessage.logDebugMessage("Updating section files from downloaded layout...");
-            if (!simpleLayout.files.contains("config.yml")) {
-               for (String layoutEntry : simpleLayout.files) {
-                  if (!layoutEntry.equals("config.yml")) {
-                     try {
-                        File sectionFile = new File(this.plugin.getDataFolder(), "sections" + File.separator + layoutEntry);
-                        Config config = new Config(sectionFile);
-                        String slotSpec = config.getString("slot");
-                        if (slotSpec != null) {
-                           ArrayList<Integer> slots = this.plugin.calculateAmount.getSlots(slotSpec);
-                           if (slots.size() == 1) {
-                              config.set("slot", (Integer)slots.get(0) + 2);
-                           } else {
-                              config.set("slot", slots.stream().map(slotIndex -> String.valueOf(slotIndex + 2)).collect(Collectors.joining(",")));
-                           }
-                        }
-
-                        config.save();
-                     } catch (ConfigSaveException | ConfigLoadException exception) {
-                        SendMessage.chatToPlayer(
-                           player, ChatColor.RED + "Failed to update section config '" + layoutEntry + "', download this layout again or report this layout as broken."
-                        );
-                        SendMessage.warnMessage(
-                           "A error occurred while reading the " + layoutEntry + " config of downloaded shop layout at " + file.getAbsolutePath()
-                        );
-                        exception.printStackTrace();
-                        success = false;
-                     }
-                  }
-               }
-            } else if (!this.plugin.getConfigManager().reload()) {
-               SendMessage.chatToPlayer(player, ChatColor.RED + "Failed to reload configs, download this layout again or report this layout as broken.");
-               SendMessage.warnMessage("A error occurred while reloading the configuration files of downloaded shop layout at " + file.getAbsolutePath());
                success = false;
             }
          }
@@ -629,9 +627,8 @@ public class MarketplaceIntegration {
    }
 
    private boolean backupCurrentLayout(Player player, boolean layoutIncludesConfig) {
-      ArrayList<String> filesToBackup = new ArrayList<>(Collections.singletonList("config.yml"));
+      ArrayList<String> filesToBackup = new ArrayList<>(Arrays.asList("config.yml", "gui.yml"));
       this.listFiles(new File(this.plugin.getDataFolder() + File.separator + "shops"), true).forEach(relativePath -> filesToBackup.add("shops/" + relativePath));
-      this.listFiles(new File(this.plugin.getDataFolder() + File.separator + "sections"), true).forEach(relativePath -> filesToBackup.add("sections/" + relativePath));
 
       try {
          Path path = this.createZipFile();
@@ -661,7 +658,6 @@ public class MarketplaceIntegration {
          }
       });
       Arrays.stream(new File(this.plugin.getDataFolder() + File.separator + "shops").listFiles()).collect(Collectors.toList()).forEach(File::delete);
-      Arrays.stream(new File(this.plugin.getDataFolder() + File.separator + "sections").listFiles()).collect(Collectors.toList()).forEach(File::delete);
       return true;
    }
 

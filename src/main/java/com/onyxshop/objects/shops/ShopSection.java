@@ -9,7 +9,6 @@ import com.onyxshop.objects.mappings.ClickAction;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.ItemStack;
-import org.jetbrains.annotations.Nullable;
 
 /**
 * A configured shop section: its identity, page navigation, and item lookup/rendering
@@ -34,8 +33,6 @@ public interface ShopSection {
 
    long getUpdateInterval();
 
-   boolean isSubSection();
-
    boolean isHidden();
 
    boolean isCommandItem();
@@ -58,11 +55,7 @@ public interface ShopSection {
 
    void openShopSection(Player player, boolean backButtonDisabled);
 
-   void openShopSection(Player player, boolean backButtonDisabled, String shopId);
-
    void openShopSection(Player player, int page, boolean backButtonDisabled);
-
-   void openShopSection(Player player, int page, boolean backButtonDisabled, @Nullable String shopId);
 
    ItemStack updateItem(Player player, ShopItem shopItem);
 

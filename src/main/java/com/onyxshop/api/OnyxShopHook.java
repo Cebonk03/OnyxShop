@@ -941,7 +941,7 @@ public class OnyxShopHook {
    }
 
    public static void openTransactionScreen(Player player, ShopItem shopItem, Transaction.Mode mode) {
-      new TransactionMenu(player, shopItem, null, true, mode, mode == Transaction.Mode.BUY ? Transaction.Type.BUY_SCREEN : Transaction.Type.SELL_SCREEN, 1)
+      new TransactionMenu(player, shopItem, true, mode, mode == Transaction.Mode.BUY ? Transaction.Type.BUY_SCREEN : Transaction.Type.SELL_SCREEN, 1)
          .open(false);
    }
 

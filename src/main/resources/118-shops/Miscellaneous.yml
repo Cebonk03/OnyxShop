@@ -1,3 +1,17 @@
+enable: true
+slot: 25
+title: ''
+hidden: false
+display-item: false
+fill-item:
+  material: AIR
+nav-bar:
+  mode: INHERIT
+item:
+  material: SADDLE
+  displayname: '&c&lMiscellaneous'
+  name: '&c&lMiscellaneous'
+
 pages:
   page1:
     items:

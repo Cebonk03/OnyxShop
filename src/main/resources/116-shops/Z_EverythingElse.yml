@@ -1,3 +1,17 @@
+enable: false
+slot: 42
+title: ''
+hidden: false
+display-item: false
+fill-item:
+  material: AIR
+nav-bar:
+  mode: INHERIT
+item:
+  material: BEDROCK
+  displayname: Z_EverythingElse
+  name: Z_EverythingElse
+
 pages:
   page1:
     items:

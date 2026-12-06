@@ -231,8 +231,8 @@ public class DynamicPricingProvider {
 
       HashMap scalingByShop = new HashMap();
 
-      for (String shopId : ConfigManager.getSections()) {
-         int scaling = ConfigManager.getSection(shopId).getInt("dynamic-pricing.buyPriceScaling", price);
+      for (String shopId : ConfigManager.getShops()) {
+         int scaling = ConfigManager.getShop(shopId).getInt("dynamic-pricing.buyPriceScaling", price);
          if (scaling > 100 || scaling < 0) {
             Translatable errorMessage = Lang.INVALID_BUY_PRICE_SCALING.get().replace("%scale%", String.valueOf(price));
             scaling = price;
@@ -255,8 +255,8 @@ public class DynamicPricingProvider {
 
       HashMap scalingByShop = new HashMap();
 
-      for (String shopId : ConfigManager.getSections()) {
-         int scaling = ConfigManager.getSection(shopId).getInt("dynamic-pricing.sellPriceScaling", price);
+      for (String shopId : ConfigManager.getShops()) {
+         int scaling = ConfigManager.getShop(shopId).getInt("dynamic-pricing.sellPriceScaling", price);
          if (scaling > 100 || scaling < 0) {
             Translatable errorMessage = Lang.INVALID_BUY_PRICE_SCALING.get().replace("%scale%", String.valueOf(price));
             scaling = price;
@@ -721,7 +721,7 @@ public class DynamicPricingProvider {
 
       return itemPath != null
          ? ConfigManager.getShop(shopId).getInt(itemPath + ".dynamic-pricing.max-stock", defaultValue)
-         : ConfigManager.getSection(shopId).getInt("dynamic-pricing.max-stock", defaultValue);
+         : ConfigManager.getShop(shopId).getInt("dynamic-pricing.max-stock", defaultValue);
    }
 
    public void stop() {

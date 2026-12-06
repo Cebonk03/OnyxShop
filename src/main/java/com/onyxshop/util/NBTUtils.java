@@ -133,7 +133,8 @@ public class NBTUtils {
       switch (cFile.type) {
          case CONFIG:
             cFile.get().set("economy-provider", serializedData);
-         case SECTION:
+            break;
+         case GUI:
             cFile.get().set(path, serializedData);
             break;
          case SHOP:
@@ -151,22 +152,15 @@ public class NBTUtils {
 
    private static ConfigManager.CFile getFileFromPath(String path) throws ItemLoadException {
       String sectionName = path.contains(".") ? path.split("\\.", 2)[1] : path;
-      switch (sectionName) {
-         case "economy-provider":
-            return new ConfigManager.CFile(ConfigManager.CFile.Type.CONFIG, "config");
-         case "economy":
-            String sectionPrefix = path.split("\\.")[0];
-            if (ConfigManager.getSection(sectionPrefix) != null) {
-               return new ConfigManager.CFile(ConfigManager.CFile.Type.SECTION, sectionPrefix);
-            }
-            break;
-         default:
-            if (path.endsWith("economy") || path.endsWith("prices")) {
-               String shopName = path.split("\\.")[0];
-               if (ConfigManager.getShop(shopName) != null) {
-                  return new ConfigManager.CFile(ConfigManager.CFile.Type.SHOP, shopName);
-               }
-            }
+      if (sectionName.equals("economy-provider")) {
+         return new ConfigManager.CFile(ConfigManager.CFile.Type.CONFIG, "config");
+      }
+
+      if (path.endsWith("economy") || path.endsWith("prices")) {
+         String shopName = path.split("\\.")[0];
+         if (ConfigManager.getShop(shopName) != null) {
+            return new ConfigManager.CFile(ConfigManager.CFile.Type.SHOP, shopName);
+         }
       }
 
       throw new ItemLoadException("Cannot find config file for path " + path);

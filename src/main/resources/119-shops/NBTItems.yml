@@ -1,3 +1,17 @@
+enable: true
+slot: 4
+title: ''
+hidden: false
+display-item: false
+fill-item:
+  material: AIR
+nav-bar:
+  mode: INHERIT
+item:
+  material: BEDROCK
+  displayname: '&5&lNBT Items'
+  name: '&5&lNBT Items'
+
 pages:
   page1:
     items:

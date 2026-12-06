@@ -172,8 +172,8 @@ public class CalculateAmount {
       HashMap<Integer, String> slotToSection = new HashMap<>();
 
       for (String sectionId : plugin.getShopSections()) {
-         if (!ConfigManager.getSection(sectionId).getBoolean("hidden") && !ConfigManager.getSection(sectionId).getBoolean("sub-section")) {
-            String slotSpec = ConfigManager.getSection(sectionId).getString("slot");
+         if (!ConfigManager.getShop(sectionId).getBoolean("hidden")) {
+            String slotSpec = ConfigManager.getShop(sectionId).getString("slot");
             if (slotSpec == null) {
                fallbackSections.add(sectionId);
             } else {

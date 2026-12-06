@@ -45,7 +45,6 @@ import com.onyxshop.objects.shops.ShopSection;
 import com.onyxshop.providers.UserManager;
 import com.onyxshop.providers.economys.ItemEconomy;
 import com.onyxshop.util.AnvilGUI;
-import com.onyxshop.util.BackButton;
 import com.onyxshop.util.CommandHelper;
 import com.onyxshop.util.CommandType;
 import com.onyxshop.util.EcoType;
@@ -84,11 +83,11 @@ import org.bukkit.inventory.ItemStack;
 public class MenuHandler implements Listener {
    private final OnyxShop plugin;
    private final ConcurrentMap<UUID, Boolean> cooldown;
-   public static final boolean backOnClose = ConfigManager.getConfig().getBoolean("escape-back");
+   public static final boolean backOnClose = ConfigManager.getGui().getBoolean("escape-back");
 
    public MenuHandler(OnyxShop plugin) {
       this.plugin = plugin;
-      int cooldown = Math.max(0, ConfigManager.getConfig().getInt("click-cooldown", 125));
+      int cooldown = Math.max(0, ConfigManager.getGui().getInt("click-cooldown", 125));
       this.cooldown = (ConcurrentMap<UUID, Boolean>)(ConcurrentMap<?, ?>) CacheBuilder.newBuilder().expireAfterWrite(Duration.of(cooldown, ChronoUnit.MILLIS)).build().asMap();
    }
 
@@ -155,16 +154,6 @@ public class MenuHandler implements Listener {
                                  }
 
                                  ShopItem shopItem = (ShopItem)displayItem;
-                                 if (shopItem.isLinked()) {
-                                    if (PermissionsCache.hasPermission(player, "OnyxShop.shop." + shopItem.getSubSection().toLowerCase())) {
-                                       this.plugin.getSection(shopItem.getSubSection()).openShopSection(player, shopPage.isDisabledBackButton(), shopItem.section);
-                                    } else {
-                                       SendMessage.chatToPlayer(player, Lang.NO_PERMISSIONS_TO_OPEN_SHOP.get());
-                                    }
-
-                                    return;
-                                 }
-
                                  if (shopItem.isDisplayItem()) {
                                     return;
                                  }
@@ -186,7 +175,6 @@ public class MenuHandler implements Listener {
                                        new TransactionMenu(
                                              player,
                                              shopItem,
-                                             shopPage.getRootSection(),
                                              shopPage.isDisabledBackButton(),
                                              Transaction.Mode.BUY,
                                              Transaction.Type.BUY_SCREEN,
@@ -219,7 +207,6 @@ public class MenuHandler implements Listener {
                                        new TransactionMenu(
                                              player,
                                              shopItem,
-                                             shopPage.getRootSection(),
                                              shopPage.isDisabledBackButton(),
                                              Transaction.Mode.SELL,
                                              Transaction.Type.SELL_SCREEN,
@@ -254,7 +241,6 @@ public class MenuHandler implements Listener {
                                           player,
                                           transactionMenu.getShopItem(),
                                           slot - (inventory.getSize() - 9),
-                                          transactionMenu.getRootSection(),
                                           transactionMenu.isDisabledBackButton(),
                                           transactionMenu.getTransactionMode(),
                                           transactionMenu.getTransactionType(),
@@ -273,14 +259,13 @@ public class MenuHandler implements Listener {
                                  if (transactionMenu.getTransactionType() != Transaction.Type.BUY_STACKS_SCREEN) {
                                     ShopSection section = this.plugin.getSection(transactionMenu.getShopItem().section);
                                     section.openShopSection(
-                                       player, section.getPageForShopItem(transactionMenu.getShopItem().itemLoc), transactionMenu.isDisabledBackButton(), transactionMenu.getRootSection()
+                                       player, section.getPageForShopItem(transactionMenu.getShopItem().itemLoc), transactionMenu.isDisabledBackButton()
                                     );
                                     this.plugin.getSoundEffects().useBackButton(player);
                                  } else {
                                     new TransactionMenu(
                                           player,
                                           transactionMenu.getShopItem(),
-                                          transactionMenu.getRootSection(),
                                           transactionMenu.isDisabledBackButton(),
                                           transactionMenu.getTransactionMode(),
                                           Transaction.Type.BUY_SCREEN,
@@ -314,7 +299,6 @@ public class MenuHandler implements Listener {
                                     new TransactionMenu(
                                           player,
                                           transactionMenu.getShopItem(),
-                                          transactionMenu.getRootSection(),
                                           transactionMenu.isDisabledBackButton(),
                                           Transaction.Mode.BUY,
                                           Transaction.Type.BUY_STACKS_SCREEN,
@@ -374,10 +358,10 @@ public class MenuHandler implements Listener {
                               if (PermissionsCache.hasPermission(player, "OnyxShop.shop." + shopItem.section)) {
                                  if (event.getClick().isLeftClick()) {
                                     if (shopItem.isBuyAble()) {
-                                       new TransactionMenu(player, shopItem, null, true, Transaction.Mode.BUY, Transaction.Type.BUY_SCREEN, 1).open(false);
+                                       new TransactionMenu(player, shopItem, true, Transaction.Mode.BUY, Transaction.Type.BUY_SCREEN, 1).open(false);
                                     }
                                  } else if (event.getClick().isRightClick() && shopItem.isSellAble()) {
-                                    new TransactionMenu(player, shopItem, null, true, Transaction.Mode.SELL, Transaction.Type.SELL_SCREEN, 1).open(false);
+                                    new TransactionMenu(player, shopItem, true, Transaction.Mode.SELL, Transaction.Type.SELL_SCREEN, 1).open(false);
                                  }
                               } else {
                                  SendMessage.chatToPlayer(player, Lang.NO_PERMISSIONS_TO_OPEN_SHOP.get());
@@ -692,8 +676,6 @@ public class MenuHandler implements Listener {
                case SPAWNERTYPE:
                   itemId = inventoryClickEvent.getCurrentItem().getItemMeta().getDisplayName();
                   break;
-               case SUB_SECTION:
-                  itemId = this.plugin.versionHandler.getNBTString(inventoryClickEvent.getCurrentItem(), "section");
             }
 
             if (chooseValue.getAction() == com.onyxshop.methodes.ItemEditor.Action.ADD && chooseValue.getIndex() == -1) {
@@ -1476,13 +1458,8 @@ public class MenuHandler implements Listener {
    private void closeInventory(Player player, InventoryHolder holder, boolean goBack) {
       if (goBack && holder instanceof ShopPage) {
          ShopPage shopPage = (ShopPage)holder;
-         if (!shopPage.isDisabledBackButton() || shopPage.isSubSection() && !BackButton.SUB_SECTIONS) {
-            if (shopPage.isSubSection()) {
-               this.plugin.getSection(shopPage.getRootSection()).openShopSection(player, shopPage.isDisabledBackButton());
-            } else {
-               MainMenu.open(player);
-            }
-
+         if (!shopPage.isDisabledBackButton()) {
+            MainMenu.open(player);
             this.plugin.getSoundEffects().useBackButton(player);
          }
       } else if (goBack && holder instanceof TransactionMenu) {
@@ -1495,7 +1472,6 @@ public class MenuHandler implements Listener {
             new TransactionMenu(
                   player,
                   transactionMenu.getShopItem(),
-                  transactionMenu.getRootSection(),
                   transactionMenu.isDisabledBackButton(),
                   Transaction.Mode.getFromType(transactionMenu.getTransactionType()),
                   Transaction.Type.BUY_SCREEN,

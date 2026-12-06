@@ -58,7 +58,6 @@ public class EditSection extends SubCommad {
       "item.armorcolor",
       "hidden",
       "title",
-      "sub-section",
       "item.potion-glow",
       "economy",
       "item.skull-texture",
@@ -261,7 +260,6 @@ public class EditSection extends SubCommad {
             case "item.enchantment-glint":
             case "item.potion-glow":
             case "item.hideDefaultLore":
-            case "sub-section":
             case "display-item":
                return Arrays.asList("true", "false");
             case "slot":
@@ -310,7 +308,7 @@ public class EditSection extends SubCommad {
                return new ArrayList<>();
          }
       } else {
-         return this.listKeys.contains(key) ? this.getValues(sectionId, key) : Collections.singletonList(ConfigManager.getSection(sectionId).get(key, "").toString());
+         return this.listKeys.contains(key) ? this.getValues(sectionId, key) : Collections.singletonList(ConfigManager.getShop(sectionId).get(key, "").toString());
       }
    }
 
@@ -319,7 +317,7 @@ public class EditSection extends SubCommad {
          || this.listKeys.contains(this.key)
          || !this.key.equalsIgnoreCase("item.material") && !this.key.equalsIgnoreCase("enable")) {
          if (this.value != null) {
-            String materialName = ConfigManager.getSection(this.section).getString("item.material");
+            String materialName = ConfigManager.getShop(this.section).getString("item.material");
             if (materialName == null || materialName.isEmpty()) {
                SendMessage.warnMessage(sender, Lang.EDIT_ITEM_MATERIAL_INVALID.get().replace("%material%", materialName));
                return false;
@@ -348,8 +346,7 @@ public class EditSection extends SubCommad {
                case "item.enchantment-glint":
                case "item.potion-glow":
                case "item.hideDefaultLore":
-               case "sub-section":
-               case "display-item":
+                  case "display-item":
                case "hidden":
                case "enable":
                   this.value = Boolean.valueOf(this.value.toString());
@@ -559,9 +556,9 @@ public class EditSection extends SubCommad {
    }
 
    private List<String> getDefined() {
-      ArrayList sectionIds = new ArrayList(ConfigManager.getSection(this.section).getKeys(false));
+      ArrayList sectionIds = new ArrayList(ConfigManager.getShop(this.section).getKeys(false));
       if (sectionIds.contains("item")) {
-         sectionIds.addAll(ConfigManager.getSection(this.section).getConfigurationSection("item").getKeys(false));
+         sectionIds.addAll(ConfigManager.getShop(this.section).getConfigurationSection("item").getKeys(false));
       }
 
       return sectionIds;
@@ -578,7 +575,7 @@ public class EditSection extends SubCommad {
    }
 
    private List<String> getValues(String sectionId, String configKey) {
-      return ConfigManager.getSection(sectionId).getStringList(configKey);
+      return ConfigManager.getShop(sectionId).getStringList(configKey);
    }
 
    private List<String> getExampleNBTTags() {
@@ -617,12 +614,7 @@ public class EditSection extends SubCommad {
    }
 
    private <O> void update(O value) {
-      if (this.key.startsWith("pages")) {
-         ConfigManager.getShop(this.section).set(this.key, value);
-         ConfigManager.saveShop(this.section);
-      } else {
-         ConfigManager.getSection(this.section).set(this.key, value);
-         ConfigManager.saveSection(this.section);
-      }
+      ConfigManager.getShop(this.section).set(this.key, value);
+      ConfigManager.saveShop(this.section);
    }
 }

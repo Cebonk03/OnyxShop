@@ -1,6 +1,5 @@
 package com.onyxshop.util;
 
-import java.awt.Color;
 import com.onyxshop.methodes.SendMessage;
 import net.md_5.bungee.api.ChatColor;
 
@@ -17,7 +16,8 @@ public class Gradient {
    private final String start;
    private final String end;
    private static final char[] hexDigits = "0123456789abcdef".toCharArray();
-   private final int[] colorPalette;
+   private final int startRgb;
+   private final int endRgb;
 
    public Gradient(String startColor, String endColor, String input) {
       int startIndex = input.indexOf(startColor);
@@ -26,24 +26,10 @@ public class Gradient {
       this.end = input.substring(endIndex);
       this.format = this.getFormat(this.start);
       this.original = input.substring(startIndex, endIndex).replace(startColor, "").replace(endColor, "");
-      this.colorPalette = new int[this.original.length()];
-      Color startRgb = this.getColor(startColor);
-      if (startRgb == null) {
-         startRgb = Color.decode("#D4AF37");
-      }
-
-      Color endRgb = this.getColor(endColor);
-      if (endRgb == null) {
-         endRgb = Color.decode("#FADA6F");
-      }
-
-      for (int charIndex = 0; charIndex < this.original.length(); charIndex++) {
-         float progress = (float)charIndex / this.original.length();
-         int red = (int)(endRgb.getRed() * progress + startRgb.getRed() * (1.0F - progress));
-         int green = (int)(endRgb.getGreen() * progress + startRgb.getGreen() * (1.0F - progress));
-         int blue = (int)(endRgb.getBlue() * progress + startRgb.getBlue() * (1.0F - progress));
-         this.colorPalette[charIndex] = red << 16 | green << 8 | blue;
-      }
+      int parsedStart = parseRgb(startColor);
+      this.startRgb = parsedStart < 0 ? 0xD4AF37 : parsedStart;
+      int parsedEnd = parseRgb(endColor);
+      this.endRgb = parsedEnd < 0 ? 0xFADA6F : parsedEnd;
    }
 
    /** Lowercase {@code #rrggbb} text, matching the form {@link ChatColor#of(Color)} accepts. */
@@ -80,19 +66,34 @@ public class Gradient {
       return position;
    }
 
-   private Color getColor(String colorCode) {
+   /** Parses the first {@code #rrggbb} token to a packed RGB value, or -1 when none is present. */
+   private static int parseRgb(String colorCode) {
       int hexStart = findHexColor(colorCode);
-      if (hexStart >= 0) {
-         try {
-            return Color.decode(colorCode.substring(hexStart, hexStart + 7));
-         } catch (NumberFormatException exception) {
-            SendMessage.warnMessage("Invalid rgb format for '" + colorCode + "', using default gradient colors...");
-         }
-      } else {
+      if (hexStart < 0) {
          SendMessage.warnMessage("Invalid rgb format for '" + colorCode + "', using default gradient colors...");
+         return -1;
       }
 
-      return null;
+      int red = hexPair(colorCode, hexStart + 1);
+      int green = hexPair(colorCode, hexStart + 3);
+      int blue = hexPair(colorCode, hexStart + 5);
+      return red << 16 | green << 8 | blue;
+   }
+
+   private static int hexPair(String text, int index) {
+      return hexValue(text.charAt(index)) << 4 | hexValue(text.charAt(index + 1));
+   }
+
+   private static int hexValue(char character) {
+      if (character >= '0' && character <= '9') {
+         return character - '0';
+      }
+
+      if (character >= 'a' && character <= 'f') {
+         return character - 'a' + 10;
+      }
+
+      return character - 'A' + 10;
    }
 
    /** Index of the first {@code #rrggbb} token (either hex case), or -1 when none is present. */
@@ -121,8 +122,20 @@ public class Gradient {
    }
 
    public ChatColor getColor(int colorIndex) {
-      int rgb = this.colorPalette[colorIndex];
+      if (colorIndex < 0 || colorIndex >= this.original.length()) {
+         throw new ArrayIndexOutOfBoundsException(colorIndex);
+      }
+
+      int rgb = interpolate(colorIndex, this.original.length());
       return ChatColor.of(hexColor(rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF));
+   }
+
+   private int interpolate(int charIndex, int length) {
+      float progress = (float)charIndex / length;
+      int red = (int)((this.endRgb >> 16 & 0xFF) * progress + (this.startRgb >> 16 & 0xFF) * (1.0F - progress));
+      int green = (int)((this.endRgb >> 8 & 0xFF) * progress + (this.startRgb >> 8 & 0xFF) * (1.0F - progress));
+      int blue = (int)((this.endRgb & 0xFF) * progress + (this.startRgb & 0xFF) * (1.0F - progress));
+      return red << 16 | green << 8 | blue;
    }
 
    /** Returns the gradient text with one color code per original character. */
@@ -133,7 +146,7 @@ public class Gradient {
       this.start.getChars(0, position, output, 0);
 
       for (int charIndex = 0; charIndex < textLength; charIndex++) {
-         position = writeEscapedRgb(output, position, this.colorPalette[charIndex]);
+         position = writeEscapedRgb(output, position, interpolate(charIndex, textLength));
          this.format.getChars(0, this.format.length(), output, position);
          position += this.format.length();
          output[position++] = this.original.charAt(charIndex);

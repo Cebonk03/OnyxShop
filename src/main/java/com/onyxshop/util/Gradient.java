@@ -22,7 +22,7 @@ public class Gradient {
    private final String end;
    private static final Pattern rbgPattern = Pattern.compile("#[a-fA-F0-9]{6}");
    private static final char[] hexDigits = "0123456789abcdef".toCharArray();
-   private final List<String> colorCodes = new ArrayList<>();
+   private final List<String> colorCodes;
 
    public Gradient(String startColor, String endColor, String input) {
       int startIndex = input.indexOf(startColor);
@@ -31,6 +31,7 @@ public class Gradient {
       this.end = input.substring(endIndex);
       this.format = this.getFormat(this.start);
       this.original = input.substring(startIndex, endIndex).replace(startColor, "").replace(endColor, "");
+      this.colorCodes = new ArrayList<>(this.original.length());
       Color startRgb = this.getColor(startColor);
       if (startRgb == null) {
          startRgb = Color.decode("#D4AF37");
@@ -96,14 +97,15 @@ public class Gradient {
 
    /** Returns the gradient text with one color code per original character. */
    public String get() {
-      int colorIndex = 0;
-      StringBuilder builder = new StringBuilder();
+      int textLength = this.original.length();
+      StringBuilder builder = new StringBuilder(
+         this.start.length() + this.end.length() + textLength * (14 + this.format.length())
+      );
       builder.append(this.start);
 
-      for (char character : this.original.toCharArray()) {
-         appendEscapedColor(builder, this.colorCodes.get(colorIndex));
-         builder.append(this.format).append(character);
-         colorIndex++;
+      for (int charIndex = 0; charIndex < textLength; charIndex++) {
+         appendEscapedColor(builder, this.colorCodes.get(charIndex));
+         builder.append(this.format).append(this.original.charAt(charIndex));
       }
 
       builder.append(this.end);

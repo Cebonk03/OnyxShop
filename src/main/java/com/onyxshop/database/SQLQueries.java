@@ -33,9 +33,11 @@ public enum SQLQueries {
 
    private final String query;
    private final boolean singleTablePlaceholder;
+   private final int tablePlaceholderIndex;
 
    private SQLQueries(String queryTemplate) {
       this.query = queryTemplate;
+      this.tablePlaceholderIndex = queryTemplate.indexOf("%1$s");
       this.singleTablePlaceholder = hasSingleTablePlaceholder(queryTemplate);
    }
 
@@ -58,11 +60,10 @@ public enum SQLQueries {
    public String init(Object... formatArguments) {
       if (this.singleTablePlaceholder && formatArguments.length > 0 && formatArguments[0] instanceof String) {
          String table = (String)formatArguments[0];
-         int placeholder = this.query.indexOf("%1$s");
          return new StringBuilder(this.query.length() + table.length() - 4)
-            .append(this.query, 0, placeholder)
+            .append(this.query, 0, this.tablePlaceholderIndex)
             .append(table)
-            .append(this.query, placeholder + 4, this.query.length())
+            .append(this.query, this.tablePlaceholderIndex + 4, this.query.length())
             .toString();
       }
 

@@ -12,7 +12,8 @@ import com.onyxshop.database.queries.Query;
  * is guarded by the batch's own monitor.
  */
 public class SQLBatch {
-   private final Set<Query> batch = new LinkedHashSet<>();
+   // 20 entries fit under the default 0.75 load factor without a resize at capacity 32.
+   private final Set<Query> batch = new LinkedHashSet<>(32);
    private final Database database;
    private final SQLBatch.Type type;
    private final SQLBatchQueue queue;

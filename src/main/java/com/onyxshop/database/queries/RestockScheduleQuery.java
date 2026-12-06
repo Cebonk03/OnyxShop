@@ -2,7 +2,6 @@ package com.onyxshop.database.queries;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 import com.onyxshop.database.SQLQueries;
 import com.onyxshop.providers.ScheduleManager;
 
@@ -46,6 +45,6 @@ public class RestockScheduleQuery implements Query {
 
    @Override
    public int hashCode() {
-      return Objects.hash(this.item);
+      return 31 + this.item.hashCode();
    }
 }

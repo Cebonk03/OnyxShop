@@ -2,7 +2,6 @@ package com.onyxshop.database.queries;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 import com.onyxshop.database.SQLQueries;
 
 /** Upserts a player stock amount for a single shop item. */
@@ -46,6 +45,6 @@ public class PlayerStockQuery implements Query {
 
    @Override
    public int hashCode() {
-      return Objects.hash(this.itemPath, this.playerUUID);
+      return 31 * (31 + this.itemPath.hashCode()) + this.playerUUID.hashCode();
    }
 }

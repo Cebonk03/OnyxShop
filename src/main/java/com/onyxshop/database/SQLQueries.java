@@ -1,5 +1,7 @@
 package com.onyxshop.database;
 
+import java.util.concurrent.ConcurrentHashMap;
+
 /**
  * SQL statement templates shared by the database dialects. Templates use {@code %1$s} for the
  * (possibly prefixed) table name; the {@code _PG} variants use PostgreSQL {@code ON CONFLICT}
@@ -34,6 +36,8 @@ public enum SQLQueries {
    private final String query;
    private final boolean singleTablePlaceholder;
    private final int tablePlaceholderIndex;
+   /** Rendered statements per table name; the table name is the only variable part. */
+   private final ConcurrentHashMap<String, String> renderedByTable = new ConcurrentHashMap<>(2);
 
    private SQLQueries(String queryTemplate) {
       this.query = queryTemplate;
@@ -60,11 +64,20 @@ public enum SQLQueries {
    public String init(Object... formatArguments) {
       if (this.singleTablePlaceholder && formatArguments.length > 0 && formatArguments[0] instanceof String) {
          String table = (String)formatArguments[0];
-         return new StringBuilder(this.query.length() + table.length() - 4)
-            .append(this.query, 0, this.tablePlaceholderIndex)
-            .append(table)
-            .append(this.query, this.tablePlaceholderIndex + 4, this.query.length())
-            .toString();
+         String rendered = this.renderedByTable.get(table);
+         if (rendered == null) {
+            rendered = new StringBuilder(this.query.length() + table.length() - 4)
+               .append(this.query, 0, this.tablePlaceholderIndex)
+               .append(table)
+               .append(this.query, this.tablePlaceholderIndex + 4, this.query.length())
+               .toString();
+            String previous = this.renderedByTable.putIfAbsent(table, rendered);
+            if (previous != null) {
+               rendered = previous;
+            }
+         }
+
+         return rendered;
       }
 
       return String.format(this.query, formatArguments);

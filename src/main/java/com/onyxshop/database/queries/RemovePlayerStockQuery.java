@@ -2,7 +2,6 @@ package com.onyxshop.database.queries;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 import com.onyxshop.database.SQLQueries;
 
 /** Deletes one player's stock rows whose item path falls inside the given section. */
@@ -39,6 +38,6 @@ public class RemovePlayerStockQuery implements Query {
 
    @Override
    public int hashCode() {
-      return Objects.hash(this.section, this.playerUUID);
+      return 31 * (31 + this.section.hashCode()) + this.playerUUID.hashCode();
    }
 }

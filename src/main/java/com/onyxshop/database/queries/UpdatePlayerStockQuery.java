@@ -2,7 +2,6 @@ package com.onyxshop.database.queries;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 import com.onyxshop.database.SQLQueries;
 
 /** Updates the stored stock amount of an existing item row. */
@@ -39,6 +38,6 @@ public class UpdatePlayerStockQuery implements Query {
 
    @Override
    public int hashCode() {
-      return Objects.hash(this.itemPath);
+      return 31 + this.itemPath.hashCode();
    }
 }

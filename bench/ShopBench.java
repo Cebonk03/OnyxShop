@@ -1,3 +1,4 @@
+import com.onyxshop.database.SQLBatch;
 import com.onyxshop.database.queries.ItemStockQuery;
 import com.onyxshop.database.queries.PlayerStockQuery;
 import com.onyxshop.database.queries.Query;
@@ -5,8 +6,6 @@ import com.onyxshop.database.queries.TransactionQuery;
 import com.onyxshop.database.queries.UpdatePlayerStockQuery;
 import com.onyxshop.util.Gradient;
 import java.lang.management.ManagementFactory;
-import java.util.LinkedHashSet;
-import java.util.Set;
 
 /**
  * Deterministic microbenchmark for the hot, Bukkit-free paths of a shop transaction:
@@ -96,7 +95,9 @@ public final class ShopBench {
    private static long sqlWorkload(int transactions) {
       long local = 0L;
       for (int txn = 0; txn < transactions; txn++) {
-         Set<Query> batch = new LinkedHashSet<Query>();
+         // Fresh per transaction: with 19 distinct keys the buffer never reaches the 20-entry
+         // auto-flush, so the measured cost is add/dedupe alone and no snapshots are retained.
+         SQLBatch batch = new SQLBatch(null, null, SQLBatch.Type.STOCK);
          for (int entry = 0; entry < 20; entry++) {
             String item = ITEMS[(txn + entry) % ITEMS.length];
             String uuid = UUIDS[(txn * 7 + entry) % UUIDS.length];
@@ -117,12 +118,14 @@ public final class ShopBench {
                   );
                   break;
             }
-            // SQLBatch moves an existing row to the end instead of duplicating it.
-            batch.remove(query);
-            batch.add(query);
-         }
 
-         for (Query query : batch) {
+            if (entry == 19) {
+               // Duplicate the previous update key so every transaction takes the add-first miss
+               // and then the remove+add re-insert branch.
+               query = new UpdatePlayerStockQuery(ITEMS[(txn + 18) % ITEMS.length], 20 + 18);
+            }
+
+            batch.addQuery(query);
             local += query.format(TABLE).length();
             local += query.getValues().size();
          }

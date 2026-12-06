@@ -3,8 +3,6 @@ package com.onyxshop.util;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import com.onyxshop.methodes.SendMessage;
 import net.md_5.bungee.api.ChatColor;
 
@@ -20,7 +18,6 @@ public class Gradient {
    private final String original;
    private final String start;
    private final String end;
-   private static final Pattern rbgPattern = Pattern.compile("#[a-fA-F0-9]{6}");
    private static final char[] hexDigits = "0123456789abcdef".toCharArray();
    private final List<String> colorCodes;
 
@@ -77,10 +74,10 @@ public class Gradient {
    }
 
    private Color getColor(String colorCode) {
-      Matcher matcher = rbgPattern.matcher(colorCode);
-      if (matcher.find()) {
+      int hexStart = findHexColor(colorCode);
+      if (hexStart >= 0) {
          try {
-            return Color.decode(colorCode.substring(matcher.start(), matcher.end()));
+            return Color.decode(colorCode.substring(hexStart, hexStart + 7));
          } catch (NumberFormatException exception) {
             SendMessage.warnMessage("Invalid rgb format for '" + colorCode + "', using default gradient colors...");
          }
@@ -89,6 +86,31 @@ public class Gradient {
       }
 
       return null;
+   }
+
+   /** Index of the first {@code #rrggbb} token (either hex case), or -1 when none is present. */
+   private static int findHexColor(String text) {
+      int lastStart = text.length() - 7;
+      for (int start = 0; start <= lastStart; start++) {
+         if (text.charAt(start) != '#') {
+            continue;
+         }
+
+         boolean valid = true;
+         for (int offset = 1; offset < 7; offset++) {
+            char character = text.charAt(start + offset);
+            if (!(character >= '0' && character <= '9' || character >= 'a' && character <= 'f' || character >= 'A' && character <= 'F')) {
+               valid = false;
+               break;
+            }
+         }
+
+         if (valid) {
+            return start;
+         }
+      }
+
+      return -1;
    }
 
    public ChatColor getColor(int colorIndex) {

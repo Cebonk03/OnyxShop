@@ -1,8 +1,6 @@
 package com.onyxshop.util;
 
 import java.awt.Color;
-import java.util.ArrayList;
-import java.util.List;
 import com.onyxshop.methodes.SendMessage;
 import net.md_5.bungee.api.ChatColor;
 
@@ -19,7 +17,7 @@ public class Gradient {
    private final String start;
    private final String end;
    private static final char[] hexDigits = "0123456789abcdef".toCharArray();
-   private final List<String> colorCodes;
+   private final int[] colorPalette;
 
    public Gradient(String startColor, String endColor, String input) {
       int startIndex = input.indexOf(startColor);
@@ -28,7 +26,7 @@ public class Gradient {
       this.end = input.substring(endIndex);
       this.format = this.getFormat(this.start);
       this.original = input.substring(startIndex, endIndex).replace(startColor, "").replace(endColor, "");
-      this.colorCodes = new ArrayList<>(this.original.length());
+      this.colorPalette = new int[this.original.length()];
       Color startRgb = this.getColor(startColor);
       if (startRgb == null) {
          startRgb = Color.decode("#D4AF37");
@@ -44,7 +42,7 @@ public class Gradient {
          int red = (int)(endRgb.getRed() * progress + startRgb.getRed() * (1.0F - progress));
          int green = (int)(endRgb.getGreen() * progress + startRgb.getGreen() * (1.0F - progress));
          int blue = (int)(endRgb.getBlue() * progress + startRgb.getBlue() * (1.0F - progress));
-         this.colorCodes.add(hexColor(red, green, blue));
+         this.colorPalette[charIndex] = red << 16 | green << 8 | blue;
       }
    }
 
@@ -66,11 +64,16 @@ public class Gradient {
     * exactly what {@link ChatColor#of(Color)} builds and renders, without re-parsing the color
     * through the string formatter for every character of every message.
     */
-   private static void appendEscapedColor(StringBuilder builder, String hex) {
+   private static void appendEscapedRgb(StringBuilder builder, int rgb) {
       builder.append('\u00a7').append('x');
-      for (int index = 1; index < 7; index++) {
-         builder.append('\u00a7').append(hex.charAt(index));
-      }
+      appendHexByte(builder, rgb >> 16 & 0xFF);
+      appendHexByte(builder, rgb >> 8 & 0xFF);
+      appendHexByte(builder, rgb & 0xFF);
+   }
+
+   private static void appendHexByte(StringBuilder builder, int value) {
+      builder.append('\u00a7').append(hexDigits[value >> 4 & 0xF]);
+      builder.append('\u00a7').append(hexDigits[value & 0xF]);
    }
 
    private Color getColor(String colorCode) {
@@ -114,7 +117,8 @@ public class Gradient {
    }
 
    public ChatColor getColor(int colorIndex) {
-      return ChatColor.of(this.colorCodes.get(colorIndex));
+      int rgb = this.colorPalette[colorIndex];
+      return ChatColor.of(hexColor(rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF));
    }
 
    /** Returns the gradient text with one color code per original character. */
@@ -126,7 +130,7 @@ public class Gradient {
       builder.append(this.start);
 
       for (int charIndex = 0; charIndex < textLength; charIndex++) {
-         appendEscapedColor(builder, this.colorCodes.get(charIndex));
+         appendEscapedRgb(builder, this.colorPalette[charIndex]);
          builder.append(this.format).append(this.original.charAt(charIndex));
       }
 

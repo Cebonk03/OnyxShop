@@ -25,8 +25,13 @@ public class SQLBatch {
 
    public void addQuery(Query query) {
       synchronized (this.batch) {
-         this.batch.remove(query);
-         this.batch.add(query);
+         // New keys take the single-insert path. Existing keys are re-inserted so the newest
+         // value for that key is the one that gets flushed, at the end of the batch.
+         if (!this.batch.add(query)) {
+            this.batch.remove(query);
+            this.batch.add(query);
+         }
+
          if (this.batch.size() >= 20) {
             LinkedHashSet<Query> snapshot = new LinkedHashSet<>(this.batch);
             this.queue.addToQueue(this.type, snapshot);

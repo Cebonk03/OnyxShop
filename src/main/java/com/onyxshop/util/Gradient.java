@@ -99,7 +99,7 @@ public class Gradient {
    public String get() {
       int textLength = this.original.length();
       StringBuilder builder = new StringBuilder(
-         this.start.length() + this.end.length() + textLength * (14 + this.format.length())
+         this.start.length() + this.end.length() + textLength * (15 + this.format.length())
       );
       builder.append(this.start);
 

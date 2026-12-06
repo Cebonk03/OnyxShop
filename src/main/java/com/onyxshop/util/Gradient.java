@@ -64,16 +64,20 @@ public class Gradient {
     * exactly what {@link ChatColor#of(Color)} builds and renders, without re-parsing the color
     * through the string formatter for every character of every message.
     */
-   private static void appendEscapedRgb(StringBuilder builder, int rgb) {
-      builder.append('\u00a7').append('x');
-      appendHexByte(builder, rgb >> 16 & 0xFF);
-      appendHexByte(builder, rgb >> 8 & 0xFF);
-      appendHexByte(builder, rgb & 0xFF);
+   private static int writeEscapedRgb(char[] target, int position, int rgb) {
+      target[position++] = '\u00a7';
+      target[position++] = 'x';
+      position = writeHexByte(target, position, rgb >> 16 & 0xFF);
+      position = writeHexByte(target, position, rgb >> 8 & 0xFF);
+      return writeHexByte(target, position, rgb & 0xFF);
    }
 
-   private static void appendHexByte(StringBuilder builder, int value) {
-      builder.append('\u00a7').append(hexDigits[value >> 4 & 0xF]);
-      builder.append('\u00a7').append(hexDigits[value & 0xF]);
+   private static int writeHexByte(char[] target, int position, int value) {
+      target[position++] = '\u00a7';
+      target[position++] = hexDigits[value >> 4 & 0xF];
+      target[position++] = '\u00a7';
+      target[position++] = hexDigits[value & 0xF];
+      return position;
    }
 
    private Color getColor(String colorCode) {
@@ -124,18 +128,20 @@ public class Gradient {
    /** Returns the gradient text with one color code per original character. */
    public String get() {
       int textLength = this.original.length();
-      StringBuilder builder = new StringBuilder(
-         this.start.length() + this.end.length() + textLength * (15 + this.format.length())
-      );
-      builder.append(this.start);
+      char[] output = new char[this.start.length() + this.end.length() + textLength * (15 + this.format.length())];
+      int position = this.start.length();
+      this.start.getChars(0, position, output, 0);
 
       for (int charIndex = 0; charIndex < textLength; charIndex++) {
-         appendEscapedRgb(builder, this.colorPalette[charIndex]);
-         builder.append(this.format).append(this.original.charAt(charIndex));
+         position = writeEscapedRgb(output, position, this.colorPalette[charIndex]);
+         this.format.getChars(0, this.format.length(), output, position);
+         position += this.format.length();
+         output[position++] = this.original.charAt(charIndex);
       }
 
-      builder.append(this.end);
-      return builder.toString();
+      this.end.getChars(0, this.end.length(), output, position);
+      position += this.end.length();
+      return new String(output, 0, position);
    }
 
    private String getFormat(String input) {

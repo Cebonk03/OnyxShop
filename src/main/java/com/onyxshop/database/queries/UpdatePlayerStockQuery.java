@@ -17,7 +17,7 @@ public class UpdatePlayerStockQuery implements Query {
 
    @Override
    public String format(String table) {
-      return SQLQueries.UPDATE_PLAYER_STOCK.init(table, SQLQueries.escape(this.itemPath), this.amount);
+      return SQLQueries.UPDATE_PLAYER_STOCK.init(table);
    }
 
    @Override

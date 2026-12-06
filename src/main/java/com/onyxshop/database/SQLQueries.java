@@ -32,13 +32,40 @@ public enum SQLQueries {
    SAVE_RESTOCK_SCHEDULE_PG("INSERT INTO %1$s(item,mode,restock) VALUES(?,?,?) ON CONFLICT(item,mode) DO UPDATE SET restock = EXCLUDED.restock;");
 
    private final String query;
+   private final boolean singleTablePlaceholder;
 
    private SQLQueries(String queryTemplate) {
       this.query = queryTemplate;
+      this.singleTablePlaceholder = hasSingleTablePlaceholder(queryTemplate);
+   }
+
+   /**
+    * True when the template contains exactly one format specifier and that specifier is
+    * {@code %1$s}; such a statement can be rendered by string concatenation instead of the
+    * (much slower) generic {@link String#format} parser.
+    */
+   private static boolean hasSingleTablePlaceholder(String template) {
+      int placeholder = template.indexOf("%1$s");
+      if (placeholder < 0) {
+         return false;
+      }
+
+      int firstPercent = template.indexOf('%');
+      return firstPercent == placeholder && template.indexOf('%', placeholder + 1) < 0;
    }
 
    /** Formats this template with the given table name (and any literal values). */
    public String init(Object... formatArguments) {
+      if (this.singleTablePlaceholder && formatArguments.length > 0 && formatArguments[0] instanceof String) {
+         String table = (String)formatArguments[0];
+         int placeholder = this.query.indexOf("%1$s");
+         return new StringBuilder(this.query.length() + table.length() - 4)
+            .append(this.query, 0, placeholder)
+            .append(table)
+            .append(this.query, placeholder + 4, this.query.length())
+            .toString();
+      }
+
       return String.format(this.query, formatArguments);
    }
 

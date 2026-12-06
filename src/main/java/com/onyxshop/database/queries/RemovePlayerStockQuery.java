@@ -17,7 +17,7 @@ public class RemovePlayerStockQuery implements Query {
 
    @Override
    public String format(String table) {
-      return SQLQueries.REMOVE_PLAYER_STOCK.init(table, SQLQueries.escape(this.section), SQLQueries.escape(this.playerUUID));
+      return SQLQueries.REMOVE_PLAYER_STOCK.init(table);
    }
 
    @Override

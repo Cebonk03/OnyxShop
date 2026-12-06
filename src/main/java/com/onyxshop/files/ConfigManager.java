@@ -1,16 +1,13 @@
 package com.onyxshop.files;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.LinkedList;
@@ -21,7 +18,6 @@ import java.util.Set;
 import java.util.TimeZone;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
-import java.util.stream.Collectors;
 import com.onyxshop.OnyxShop;
 import com.onyxshop.files.config.CommentedConfig;
 import com.onyxshop.files.config.Config;
@@ -53,11 +49,14 @@ public class ConfigManager {
    private static Config config;
    private static Config gui;
    private final File shopsFolder;
+   /** Pre-merge split-install tree; only read once per shop to fold its keys into {@code shops/}. */
+   private final File legacySectionsFolder;
    private static final Map<String, Config> shops = new HashMap<>();
 
    public ConfigManager(OnyxShop plugin) {
       this.plugin = plugin;
       this.shopsFolder = new File(this.plugin.getDataFolder() + "/shops/");
+      this.legacySectionsFolder = new File(this.plugin.getDataFolder() + "/sections/");
    }
 
    public static Config getConfig() {
@@ -400,6 +399,30 @@ public class ConfigManager {
             SendMessage.errorMessage(exception.getMessage());
             badYaml = "gui.yml";
          }
+         this.warnIfGuiKeysRemainInConfig();
+      }
+   }
+
+   /**
+    * Pre-GUI-split installs carried the presentation keys in {@code config.yml}; those copies are no
+    * longer read. Report them once so admins know their old values were replaced by gui.yml defaults.
+    */
+   private void warnIfGuiKeysRemainInConfig() {
+      if (config == null) {
+         return;
+      }
+
+      List<String> staleKeys = new ArrayList<>();
+      for (String key : gui.getKeys(false)) {
+         if (config.contains(key)) {
+            staleKeys.add(key);
+         }
+      }
+
+      if (!staleKeys.isEmpty()) {
+         SendMessage.warnMessage(
+            "GUI settings found in config.yml (" + String.join(", ", staleKeys) + "). These are now read from gui.yml only; the config.yml copies are ignored."
+         );
       }
    }
 
@@ -465,7 +488,45 @@ public class ConfigManager {
 
       shops.clear();
       shops.putAll(loaded);
+      this.warnIfLegacySectionsExist();
       SendMessage.infoMessage(Lang.LOADED_SHOP_CONFIGURATIONS.get().replace("%total%", String.valueOf(loadedCount)));
+   }
+
+   /**
+    * Pre-GUI-split installs kept shop display metadata in {@code sections/<id>.yml}. That tree is no
+    * longer read; point admins at the merged layout once instead of silently dropping their settings.
+    */
+   private void warnIfLegacySectionsExist() {
+      if (!this.legacySectionsFolder.isDirectory()) {
+         return;
+      }
+
+      if (this.containsYaml(this.legacySectionsFolder, 0)) {
+         SendMessage.warnMessage(
+            "Legacy section configs found in " + this.legacySectionsFolder.getPath()
+               + ". Shop display settings (title, slot, item, nav-bar, click-mappings) must now live in shops/<id>.yml; settings still in sections/ are ignored."
+         );
+      }
+   }
+
+   /** Matches the depth of {@link #loadFromDir(File, boolean, int)} so nested legacy trees are found. */
+   private boolean containsYaml(File directory, int depth) {
+      File[] files = directory.listFiles();
+      if (files == null) {
+         return false;
+      }
+
+      for (File file : files) {
+         if (file.isDirectory()) {
+            if (depth < 2 && this.containsYaml(file, depth + 1)) {
+               return true;
+            }
+         } else if (file.getName().toLowerCase(java.util.Locale.ENGLISH).endsWith(".yml")) {
+            return true;
+         }
+      }
+
+      return false;
    }
 
    /**

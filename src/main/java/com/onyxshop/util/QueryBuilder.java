@@ -79,7 +79,6 @@ public class QueryBuilder {
          ShopSection section = this.plugin.getSection(sectionName);
          if ((section.getType() != ShopType.ROTATING || ((RotatingShop)section).getItemsInRotation() != null)
             && (this.includeHidden || !section.isHidden())
-
             && !this.bannedShops.contains(section.getSection())) {
             for (ShopItem shopItem : section.getType() == ShopType.ROTATING ? ((RotatingShop)section).getItemsInRotation() : section.getShopItems()) {
                if (!shopItem.hasItemError() && !shopItem.isDisplayItem()) {
@@ -97,7 +96,6 @@ public class QueryBuilder {
          ShopSection section = this.plugin.getSection(sectionName);
          if ((section.getType() != ShopType.ROTATING || ((RotatingShop)section).getItemsInRotation() != null)
             && (this.includeHidden || !section.isHidden())
-
             && !this.bannedShops.contains(section.getSection())) {
             for (ShopItem shopItem : section.getType() == ShopType.ROTATING ? ((RotatingShop)section).getItemsInRotation() : section.getShopItems()) {
                if (!shopItem.hasItemError() && !shopItem.isDisplayItem()) {

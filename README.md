@@ -30,6 +30,9 @@ Output: `build/libs/OnyxShop-1.0.0.jar`. It must carry the manifest attribute
 2. Start the server once to generate `plugins/OnyxShop/`.
 3. Edit `plugins/OnyxShop/config.yml` (storage, economy, limits), `plugins/OnyxShop/gui.yml`
    (menus, screens, navigation bars) and the merged shop YAML under `plugins/OnyxShop/shops/`.
+   Shop display settings (`title`, `slot`, `item.*`, `nav-bar`, `click-mappings`) live in the same
+   `shops/<id>.yml` file as its pages; the old `plugins/OnyxShop/sections/` tree is no longer read
+   and is reported at startup when still present.
 4. `/sreload` applies config/shop changes; `/shop` opens the menu; `/editshop` is the in-game editor.
 
 Storage defaults to SQLite (`plugins/OnyxShop/database.db`); MySQL and PostgreSQL are supported via

@@ -64,7 +64,7 @@ public class BedrockItemIcons {
 
    public static void init(OnyxShop plugin) {
       BedrockItemIcons.plugin = plugin;
-      if (ConfigManager.getGui().getBoolean("bedrock-forms.enable", true)) {
+      if (ConfigManager.getGui().getBoolean("bedrock-forms.enable", false)) {
          cacheDir = new File(plugin.getDataFolder(), "cache");
          cacheExpiryHours = ConfigManager.getGui().getLong("bedrock-forms.item-ids.cache", 48L);
          forceUpdate = ConfigManager.getGui().getBoolean("bedrock-forms.item-ids.force-update", false);

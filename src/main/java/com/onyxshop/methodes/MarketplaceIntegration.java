@@ -648,6 +648,7 @@ public class MarketplaceIntegration {
          filesToBackup.remove("config.yml");
          filesToBackup.add("temp-config.yml");
       }
+      filesToBackup.remove("gui.yml");
 
       filesToBackup.forEach(relativePath -> {
          File file = new File(this.plugin.getDataFolder(), relativePath.replace("/", File.separator));

@@ -10,17 +10,16 @@ import org.bukkit.ChatColor;
  * {@code #rrggbb} RGB codes where the server supports them, and detects MiniMessage
  * content through the optional Adventure bridge.
  *
- * <p>When the Adventure utility is unavailable (pre-1.19 servers) all operations
- * degrade to plain {@link ChatColor} handling. The class is stateless, so its
- * methods are safe to call from any thread.</p>
+ * <p>When the Adventure utility is unavailable (older servers, or a server that does
+ * not provide the Adventure libraries) all operations degrade to plain
+ * {@link ChatColor} handling. The class is stateless, so its methods are safe to
+ * call from any thread.</p>
  */
 public class ChatUtil {
    private static final Pattern rgbPattern = Pattern.compile("#[a-fA-F0-9]{6}");
    private static final Pattern startGradientPattern = Pattern.compile("<gradient:#[a-fA-F0-9]{6}>");
    private static final Pattern endGradientPattern = Pattern.compile("</gradient:#[a-fA-F0-9]{6}>");
-   private static final AdventureUtils adventureUtils = ServerInfo.getVersion().newerOrEqualAs(ServerInfo.Version.v1_19_R1)
-      ? (AdventureUtils)ReflectUtil.getPaperFeature("util.AdventureUtil")
-      : null;
+   private static final AdventureUtils adventureUtils = loadAdventureUtils();
    private static final boolean supportsRGB = ServerInfo.getVersion().newerOrEqualAs(ServerInfo.Version.v1_16_R1);
 
    public ChatUtil() {
@@ -150,6 +149,8 @@ public class ChatUtil {
    public static String formatColors(String rawText) {
       if (adventureUtils != null) {
          rawText = adventureUtils.formatMiniToLegacy(rawText);
+      } else {
+         rawText = MiniMessageFallback.stripPalette(rawText);
       }
 
       return formatLegacy(rawText);
@@ -171,11 +172,30 @@ public class ChatUtil {
       return adventureUtils.getGsonComponent(message);
    }
 
-   private static boolean isMiniLibAvailable() {
+   /**
+    * Loads the Adventure bridge when the platform provides the libraries it links
+    * against. Missing classes are expected on older servers and degrade silently;
+    * a failure after the classes are present is a real bug and is printed.
+    */
+   private static AdventureUtils loadAdventureUtils() {
+      if (!ServerInfo.getVersion().newerOrEqualAs(ServerInfo.Version.v1_16_R3)
+         || !isClassPresent("net.kyori.adventure.platform.bukkit.MinecraftComponentSerializer")) {
+         return null;
+      }
+
       try {
-         Class.forName("net.kyori.adventure.text.minimessage.MiniMessage");
+         return (AdventureUtils)ReflectUtil.getPaperFeature("util.AdventureUtil");
+      } catch (Throwable throwable) {
+         throwable.printStackTrace();
+         return null;
+      }
+   }
+
+   private static boolean isClassPresent(String className) {
+      try {
+         Class.forName(className, false, ChatUtil.class.getClassLoader());
          return true;
-      } catch (ClassNotFoundException exception) {
+      } catch (ClassNotFoundException | LinkageError ignored) {
          return false;
       }
    }

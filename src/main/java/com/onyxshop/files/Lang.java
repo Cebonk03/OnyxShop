@@ -22,7 +22,7 @@ import org.bukkit.entity.Player;
 
 /**
  * Every user-facing message and editable option label, keyed by enum name and resolved through
- * per-locale {@link LangCache} instances loaded from {@code LanguageFiles/}. Messages support
+ * per-locale {@link LangCache} instances loaded from {@code lang/}. Messages support
  * {@code %placeholder%} substitution and both legacy ({@code &}) and MiniMessage formatting.
  */
 public enum Lang {
@@ -63,11 +63,11 @@ public enum Lang {
    LOADED_SHOP_STAND_MODULE("Completed loading %count% shop stand(s) from stands.json"),
    SAVING_SHOP_STANDS("Saving %count% shop stands to 'stands.json'..."),
    SAVING_PRICE_MODIFIERS("Saving %count% unsaved player command modifiers to database..."),
-   LOADING_LANGUAGE_FILES("Loading language files from LanguageFiles folder..."),
+   LOADING_LANGUAGE_FILES("Loading language files from lang folder..."),
    FAILED_TO_LOAD_LANGUAGE_FILE("Failed to load language file '%fileName%', skipping..."),
    FAILED_TO_GET_LOCALE("Failed to get language for file name '%fileName%', skipping..."),
-   LOADED_LANGUAGE_FILES("Successfully loaded %amount% language files from /LanguageFiles/ folder"),
-   FAILED_TO_LOAD_LANGUAGE_FILES("Failed to load per player languages because LanguageFiles folder cannot be found"),
+   LOADED_LANGUAGE_FILES("Successfully loaded %amount% language files from /lang/ folder"),
+   FAILED_TO_LOAD_LANGUAGE_FILES("Failed to load per player languages because lang folder cannot be found"),
    ERROR_LOADING_BEDROCK_ICONS("Failed to load bedrock item icons with reason: %reason%"),
    CANNOT_GET_GEYSER_PALETTE("Could not get the latest Geyser item palette, icons for items in bedrock forms will not load!"),
    SUCCESSFULLY_LOADED_BEDROCK_ICONS("Successfully loaded %amount% item icon ids for bedrock forms"),
@@ -734,7 +734,7 @@ public enum Lang {
 
       if (ConfigManager.badYaml == null && ConfigManager.getConfig().getBoolean("per-player-languages", true)) {
          SendMessage.infoMessage(LOADING_LANGUAGE_FILES.get());
-         File file = new File(plugin.getDataFolder() + File.separator + "LanguageFiles");
+         File file = new File(plugin.getDataFolder() + File.separator + "lang");
          if (file.exists() && file.isDirectory()) {
             perPlayerLanguages = true;
 
@@ -840,7 +840,7 @@ public enum Lang {
             return null;
          } else {
             try {
-               plugin.saveResource("LanguageFiles" + File.separator + file.getName(), true);
+               plugin.saveResource("lang" + File.separator + file.getName(), true);
                YamlConfiguration mergedConfig = plugin.loadConfiguration(file, file.getName());
                if (mergedConfig == null) {
                   ConfigUtil.save(existingConfig, file);
@@ -867,7 +867,7 @@ public enum Lang {
       private final HashMap<String, Translatable> cache = new HashMap<>();
 
       public LangCache(String fileName) throws ConfigLoadException {
-         this.config = Lang.getLangFile(new File(Lang.plugin.getDataFolder() + File.separator + "LanguageFiles", fileName));
+         this.config = Lang.getLangFile(new File(Lang.plugin.getDataFolder() + File.separator + "lang", fileName));
          if (this.config == null) {
             throw new ConfigLoadException("Can not find or load language file '" + fileName + "'");
          }

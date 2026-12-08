@@ -623,8 +623,8 @@ public class ConfigManager {
    }
 
    private void createExampleShop() {
-      if (!new File(this.plugin.getDataFolder(), "ExampleShop.yml").exists()) {
-         this.plugin.saveResource("ExampleShop.yml", false);
+      if (!new File(this.plugin.getDataFolder(), "example.yml").exists()) {
+         this.plugin.saveResource("example.yml", false);
       }
    }
 

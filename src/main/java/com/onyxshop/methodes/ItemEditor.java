@@ -416,7 +416,7 @@ public class ItemEditor {
       } else {
          ItemBuilder potionBuilder = new ItemBuilder(XMaterial.POTION.parseItem());
          List multiple = Lang.DISABLED_POTIONTYPES_OPTION.getMultiple();
-         potionBuilder.setCDisplayName((Translatable)multiple.get(0));
+         potionBuilder.setCDisplayName(((Translatable)multiple.get(0)).replace("%option%", Lang.OPTION_POTIONTYPES.get()));
          potionBuilder.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
          potionBuilder.hideFlags();
          optionItems.add(potionBuilder.build());
@@ -437,7 +437,7 @@ public class ItemEditor {
       } else {
          ItemBuilder spawnerBuilder = new ItemBuilder(XMaterial.BLAZE_SPAWN_EGG.parseItem());
          List multiple = Lang.DISABLED_SPAWNER_TYPE_OPTION.getMultiple();
-         spawnerBuilder.setCDisplayName((Translatable)multiple.get(0));
+         spawnerBuilder.setCDisplayName(((Translatable)multiple.get(0)).replace("%option%", Lang.OPTION_SPAWNER_TYPE.get()));
          spawnerBuilder.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
          optionItems.add(spawnerBuilder.build());
       }
@@ -456,7 +456,7 @@ public class ItemEditor {
       } else {
          ItemBuilder recipeBuilder = new ItemBuilder(XMaterial.KNOWLEDGE_BOOK.parseItem());
          List multiple = Lang.DISABLED_RECIPE_OPTION.getMultiple();
-         recipeBuilder.setCDisplayName((Translatable)multiple.get(0));
+         recipeBuilder.setCDisplayName(((Translatable)multiple.get(0)).replace("%option%", Lang.OPTION_RECIPE.get()));
          recipeBuilder.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
          optionItems.add(recipeBuilder.build());
       }
@@ -481,7 +481,7 @@ public class ItemEditor {
       } else {
          ItemBuilder skullOwnerBuilder = new ItemBuilder(XMaterial.PLAYER_HEAD.parseItem());
          List multiple = Lang.DISABLED_SKULLOWNER_OPTION.getMultiple();
-         skullOwnerBuilder.setCDisplayName((Translatable)multiple.get(0));
+         skullOwnerBuilder.setCDisplayName(((Translatable)multiple.get(0)).replace("%option%", Lang.OPTION_SKULLOWNER.get()));
          skullOwnerBuilder.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
          optionItems.add(skullOwnerBuilder.build());
       }
@@ -507,7 +507,7 @@ public class ItemEditor {
          ItemBuilder armorColorBuilder = new ItemBuilder(XMaterial.LEATHER_CHESTPLATE.parseItem());
          armorColorBuilder.setArmorColor(Color.RED);
          List multiple = Lang.DISABLED_ARMORCOLOR_OPTION.getMultiple();
-         armorColorBuilder.setCDisplayName((Translatable)multiple.get(0));
+         armorColorBuilder.setCDisplayName(((Translatable)multiple.get(0)).replace("%option%", Lang.OPTION_ARMORCOLOR.get()));
          armorColorBuilder.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
          if (this.plugin.version >= 117) {
             armorColorBuilder.hideFlags();
@@ -548,9 +548,13 @@ public class ItemEditor {
       ItemBuilder globalStockBuilder = new ItemBuilder(XMaterial.ENDER_CHEST.parseItem());
       if (config.contains(pagesPath + ".stock-limit-player")) {
          List<Translatable> multiple = Lang.DISABLED_OPTION_CONFLICT.getMultiple();
-         multiple.forEach(loreLine -> loreLine.replace("%option%", Lang.GLOBAL_STOCK_OPTIONS.get()).replace("%option2%", Lang.OPTION_PLAYER_STOCK.get()));
-         globalStockBuilder.setCDisplayName((Translatable)multiple.get(0));
-         globalStockBuilder.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
+         List<Translatable> resolved = new ArrayList<>();
+         for (Translatable loreLine : multiple) {
+            resolved.add(loreLine.replace("%option%", Lang.GLOBAL_STOCK_OPTIONS.get()).replace("%option2%", Lang.OPTION_PLAYER_STOCK.get()));
+         }
+
+         globalStockBuilder.setCDisplayName(resolved.get(0));
+         globalStockBuilder.setCLore(resolved.size() > 0 ? resolved.subList(1, resolved.size()) : resolved);
          optionItems.add(globalStockBuilder.build());
       } else {
          globalStockBuilder.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.GLOBAL_STOCK_OPTIONS.get()));
@@ -560,9 +564,13 @@ public class ItemEditor {
       ItemBuilder playerStockBuilder = new ItemBuilder(XMaterial.CHEST.parseItem());
       if (config.contains(pagesPath + ".stock-limit-global")) {
          List<Translatable> multiple = Lang.DISABLED_OPTION_CONFLICT.getMultiple();
-         multiple.forEach(loreLine -> loreLine.replace("%option%", Lang.PLAYER_STOCK_OPTIONS.get()).replace("%option2%", Lang.OPTION_GLOBAL_STOCK.get()));
-         playerStockBuilder.setCDisplayName((Translatable)multiple.get(0));
-         playerStockBuilder.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
+         List<Translatable> resolved = new ArrayList<>();
+         for (Translatable loreLine : multiple) {
+            resolved.add(loreLine.replace("%option%", Lang.PLAYER_STOCK_OPTIONS.get()).replace("%option2%", Lang.OPTION_GLOBAL_STOCK.get()));
+         }
+
+         playerStockBuilder.setCDisplayName(resolved.get(0));
+         playerStockBuilder.setCLore(resolved.size() > 0 ? resolved.subList(1, resolved.size()) : resolved);
          optionItems.add(playerStockBuilder.build());
       } else {
          playerStockBuilder.setCDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", Lang.PLAYER_STOCK_OPTIONS.get()));

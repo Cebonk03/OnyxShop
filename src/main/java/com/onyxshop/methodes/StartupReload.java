@@ -98,6 +98,7 @@ public class StartupReload {
          "lang-nl.yml",
          "lang-pl.yml",
          "lang-pt.yml",
+         "lang-ro.yml",
          "lang-ru.yml",
          "lang-sk.yml",
          "lang-sv.yml",
@@ -110,8 +111,8 @@ public class StartupReload {
       };
 
       for (String fileName : languageFiles) {
-         if (!new File(this.plugin.getDataFolder() + File.separator + "LanguageFiles", fileName).exists()) {
-            this.plugin.saveResource("LanguageFiles" + File.separator + fileName, false);
+         if (!new File(this.plugin.getDataFolder() + File.separator + "lang", fileName).exists()) {
+            this.plugin.saveResource("lang" + File.separator + fileName, false);
          }
       }
    }

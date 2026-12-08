@@ -84,8 +84,8 @@ src/main/java/com/onyxshop/     main plugin sources (415 files)
 src/apistubs/java/              32 compile-only stubs for third-party plugin APIs
 src/versions/<mc>/java/         per-Minecraft NMS modules (v1_16_R3 … v26_3, paper_v1_21_R6/R7)
 src/optional/java/              excluded reference trees (Quartz, Terracotta)
-src/main/resources/             plugin.yml, paper-plugin.yml, config.yml, LanguageFiles,
-                                <mc>-shops/ + <mc>-sections/ YAML, ExampleShop.yml, ExampleSection.yml
+src/main/resources/             plugin.yml, paper-plugin.yml, config.yml, lang/,
+                                <mc>-shops/ + <mc>-sections/ YAML, example.yml, ExampleSection.yml
 libs/cp, libs/api, libs/nms     vendored compile jars (Paper/Spigot API, NMS, plugin APIs)
 libs/vendored                   quartz.jar shipped verbatim (HikariCP comes from libs/cp)
 scripts/                        compile.sh, git hooks

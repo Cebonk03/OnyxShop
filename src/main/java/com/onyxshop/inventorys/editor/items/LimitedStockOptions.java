@@ -1,5 +1,6 @@
 package com.onyxshop.inventorys.editor.items;
 
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedList;
 import java.util.List;
@@ -64,9 +65,13 @@ public class LimitedStockOptions extends ItemEditor {
       ItemBuilder timerBuilder = new ItemBuilder(XMaterial.CLOCK.parseItem());
       if (section.contains(frequencyOption.getKey())) {
          List<Translatable> multiple = Lang.DISABLED_OPTION_CONFLICT.getMultiple();
-         multiple.forEach(entry -> entry.replace("%option%", timerOption.getName()).replace("%option2%", frequencyOption.getName()));
-         timerBuilder.setCDisplayName((Translatable)multiple.get(0));
-         timerBuilder.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
+         List<Translatable> resolved = new ArrayList<>();
+         for (Translatable entry : multiple) {
+            resolved.add(entry.replace("%option%", timerOption.getName()).replace("%option2%", frequencyOption.getName()));
+         }
+
+         timerBuilder.setCDisplayName(resolved.get(0));
+         timerBuilder.setCLore(resolved.size() > 0 ? resolved.subList(1, resolved.size()) : resolved);
          this.inv.setItem(1, timerBuilder.build());
       } else {
          timerBuilder.setDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", timerOption.getName()));
@@ -80,9 +85,13 @@ public class LimitedStockOptions extends ItemEditor {
       ItemBuilder frequencyBuilder = new ItemBuilder(XMaterial.DAYLIGHT_DETECTOR.parseItem());
       if (section.contains(timerOption.getKey())) {
          List<Translatable> multiple = Lang.DISABLED_OPTION_CONFLICT.getMultiple();
-         multiple.forEach(entry -> entry.replace("%option%", frequencyOption.getName()).replace("%option2%", timerOption.getName()));
-         frequencyBuilder.setCDisplayName((Translatable)multiple.get(0));
-         frequencyBuilder.setCLore(multiple.size() > 0 ? multiple.subList(1, multiple.size()) : multiple);
+         List<Translatable> resolved = new ArrayList<>();
+         for (Translatable entry : multiple) {
+            resolved.add(entry.replace("%option%", frequencyOption.getName()).replace("%option2%", timerOption.getName()));
+         }
+
+         frequencyBuilder.setCDisplayName(resolved.get(0));
+         frequencyBuilder.setCLore(resolved.size() > 0 ? resolved.subList(1, resolved.size()) : resolved);
          this.inv.setItem(2, frequencyBuilder.build());
       } else {
          frequencyBuilder.setDisplayName(Lang.EDIT_OPTION_OF_ITEM.get().replace("%option%", frequencyOption.getName()));

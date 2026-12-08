@@ -103,6 +103,11 @@ changes accumulated before the first public release.
 
 ### Changed
 
+- Replaced the shaded Quartz scheduler and its vendored jar with an in-process cron evaluator
+  (`util.cron.CronExpression`); expression syntax, configured scheduler timezone, next-fire timestamps,
+  and the change/warn logging around restock and rotation schedules are unchanged. On MySQL/PostgreSQL
+  networks exactly one server runs the cron side effects, elected through a short `cron_leader` database
+  lease renewed every two seconds.
 - Admin stock commands use the same locked stock-update path as transactions; `addstock` adds to global
   stock and `playerstock add all` applies to all players with existing stock records.
 - Reused a single immutable `Gson` instance in `TransactionLog` instead of allocating several per
@@ -113,6 +118,8 @@ changes accumulated before the first public release.
 
 ### Tests
 
+- Added cron-expression tests for bare `L`, `L-n`, `L-nW`, and for rejecting duplicate day specials in
+  one field.
 - Updated SQL query and player-stock tests for escaped section patterns and nullable stock/limit reads.
 - Added regression tests for SQLite display-cache refresh not resurrecting queued stock/limit changes or
   stale dynamic prices, and for removing never-set price modifiers without throwing.

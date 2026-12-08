@@ -32,7 +32,7 @@ public final class DatabaseCronCoordinator implements CronCoordinator {
       this.heartbeatTask = plugin.runTaskAsyncTimer(this::heartbeat, HEARTBEAT_PERIOD_TICKS, HEARTBEAT_PERIOD_TICKS);
    }
 
-   private void heartbeat() {
+   private synchronized void heartbeat() {
       if (this.stopped) {
          return;
       }
@@ -42,7 +42,7 @@ public final class DatabaseCronCoordinator implements CronCoordinator {
 
       try {
          boolean granted = this.leader
-            ? this.database.renewCronLease(this.owner, now, expires)
+            ? this.database.renewCronLease(this.owner, expires)
             : this.database.acquireCronLease(this.owner, now, expires);
          this.leader = granted;
          this.leaseUntil = granted ? expires : 0L;
@@ -62,7 +62,7 @@ public final class DatabaseCronCoordinator implements CronCoordinator {
    }
 
    @Override
-   public void stop() {
+   public synchronized void stop() {
       this.stopped = true;
       this.leader = false;
       this.leaseUntil = 0L;

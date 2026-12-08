@@ -237,6 +237,10 @@ public class RotatingShopProvider extends RotatingShop {
 
    private void loadPages(List<String> itemIds) {
       try {
+         if (this.currentItems != null) {
+            this.processItems(false);
+         }
+
          this.currentItems = itemIds;
          this.processItems(true);
          int pageNumber = 1;

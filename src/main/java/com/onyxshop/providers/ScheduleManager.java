@@ -3,11 +3,11 @@ package com.onyxshop.providers;
 import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import com.onyxshop.OnyxShop;
 import com.onyxshop.database.Database;
 import com.onyxshop.database.types.MySQL;
@@ -25,9 +25,11 @@ import com.onyxshop.util.scheduler.ScheduledTask;
  */
 public class ScheduleManager {
    private final OnyxShop plugin;
-   private final Map<Key, CronJob> jobs = new LinkedHashMap<>();
-   private CronCoordinator coordinator;
-   private ScheduledTask ticker;
+   private final Map<Key, CronJob> jobs = new ConcurrentHashMap<>();
+   private final Object coordinatorLock = new Object();
+   private volatile CronCoordinator coordinator;
+   private volatile ScheduledTask ticker;
+   private volatile boolean stopped;
 
    public ScheduleManager(OnyxShop plugin) {
       this.plugin = plugin;
@@ -61,6 +63,7 @@ public class ScheduleManager {
       }
 
       this.jobs.put(key, new CronJob(key, expression, task, nextFire));
+      this.coordinator();
       this.startTicker();
       return nextFire;
    }
@@ -106,37 +109,54 @@ public class ScheduleManager {
    }
 
    public void end() {
-      if (this.ticker != null) {
-         this.ticker.cancel();
-         this.ticker = null;
+      synchronized (this) {
+         this.stopped = true;
+         if (this.ticker != null) {
+            this.ticker.cancel();
+            this.ticker = null;
+         }
+
+         this.jobs.clear();
       }
 
-      this.jobs.clear();
-      if (this.coordinator != null) {
-         this.coordinator.stop();
+      synchronized (this.coordinatorLock) {
+         if (this.coordinator != null) {
+            this.coordinator.stop();
+         }
       }
    }
 
    private CronCoordinator coordinator() {
-      if (this.coordinator == null) {
-         Database database = this.plugin.getProviderManager().getDatabase();
-         if (database instanceof MySQL || database instanceof PostgreSQL) {
-            this.coordinator = new DatabaseCronCoordinator(this.plugin, database);
-         } else {
-            this.coordinator = new LocalCronCoordinator();
-         }
+      CronCoordinator current = this.coordinator;
+      if (current != null) {
+         return current;
       }
 
-      return this.coordinator;
+      synchronized (this.coordinatorLock) {
+         current = this.coordinator;
+         if (current == null) {
+            Database database = this.plugin.getProviderManager().getDatabase();
+            current = database instanceof MySQL || database instanceof PostgreSQL
+               ? new DatabaseCronCoordinator(this.plugin, database)
+               : new LocalCronCoordinator();
+            this.coordinator = current;
+         }
+
+         return current;
+      }
    }
 
-   private void startTicker() {
+   private synchronized void startTicker() {
       if (this.ticker == null) {
          this.ticker = this.plugin.runTaskTimer(this::tick, 20L, 20L);
       }
    }
 
    private void tick() {
+      if (this.stopped) {
+         return;
+      }
+
       long now = System.currentTimeMillis();
       List<CronJob> due = new ArrayList<>();
 
@@ -152,6 +172,10 @@ public class ScheduleManager {
 
       boolean leader = this.coordinator().isLeader();
       for (CronJob job : due) {
+         if (this.jobs.get(job.key) != job) {
+            continue;
+         }
+
          long next = job.expression.nextAfter(now);
          job.nextFire = next;
 
@@ -163,7 +187,7 @@ public class ScheduleManager {
          }
 
          if (next < 0L) {
-            this.jobs.remove(job.key);
+            this.jobs.remove(job.key, job);
             SendMessage.logDebugMessage("Removed exhausted cron job '" + job.key.group + ":" + job.key.name + "'");
          }
       }
@@ -200,7 +224,7 @@ public class ScheduleManager {
       private final Key key;
       private final CronExpression expression;
       private final CronTask task;
-      private long nextFire;
+      private volatile long nextFire;
 
       private CronJob(Key key, CronExpression expression, CronTask task, long nextFire) {
          this.key = key;

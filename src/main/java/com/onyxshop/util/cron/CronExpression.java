@@ -12,7 +12,8 @@ import java.util.TimeZone;
  * Quartz-compatible cron parser and evaluator, replacing the shaded Quartz scheduler. Supported
  * fields are {@code second minute hour day-of-month month day-of-week [year]}; a five field
  * expression keeps the classic {@code minute hour day-of-month month day-of-week} layout and pins
- * seconds to {@code 0}. Day-of-week numbers follow Quartz ({@code 1 = SUN} ... {@code 7 = SAT}).
+ * seconds to {@code 0}. Day-of-week numbers follow Quartz ({@code 1 = SUN} ... {@code 7 = SAT}) and
+ * the {@code L}, {@code W}, {@code #} and {@code L-nW} day modifiers are supported.
  */
 public final class CronExpression {
    private static final String[] MONTH_NAMES = {
@@ -43,7 +44,8 @@ public final class CronExpression {
    private boolean dayOfWeekRestricted;
    /** {@code -1} when unused, {@code 0} for {@code L}, {@code n} for {@code L-n}. */
    private int lastDayOffset = -1;
-   private boolean lastWeekday;
+   /** Whether the last-day target ({@code LW} or {@code L-nW}) snaps to the nearest weekday. */
+   private boolean lastDayNearestWeekday;
    /** {@code -1} when unused, otherwise the {@code n} of {@code nW}. */
    private int nearestWeekday = -1;
    /** {@code -1} when unused, otherwise the weekday of {@code dL}. */
@@ -83,7 +85,7 @@ public final class CronExpression {
       this.dayOfMonthRestricted = source.dayOfMonthRestricted;
       this.dayOfWeekRestricted = source.dayOfWeekRestricted;
       this.lastDayOffset = source.lastDayOffset;
-      this.lastWeekday = source.lastWeekday;
+      this.lastDayNearestWeekday = source.lastDayNearestWeekday;
       this.nearestWeekday = source.nearestWeekday;
       this.lastDayOfWeek = source.lastDayOfWeek;
       this.nthDayOfWeek = source.nthDayOfWeek;
@@ -253,21 +255,24 @@ public final class CronExpression {
       }
 
       int lastDay = LocalDate.of(year, month, 1).lengthOfMonth();
-      if (this.lastDayOffset >= 0 && dayOfMonth == lastDay - this.lastDayOffset) {
-         return true;
-      }
+      int lastTargetDay = lastDay - this.lastDayOffset;
+      if (this.lastDayOffset >= 0 && lastTargetDay >= 1) {
+         if (!this.lastDayNearestWeekday) {
+            if (dayOfMonth == lastTargetDay) {
+               return true;
+            }
+         } else {
+            LocalDate target = LocalDate.of(year, month, lastTargetDay);
+            int weekDay = target.getDayOfWeek().getValue();
+            if (weekDay == 6) {
+               target = target.getDayOfMonth() > 1 ? target.minusDays(1) : target.plusDays(2);
+            } else if (weekDay == 7) {
+               target = target.getDayOfMonth() + 1 <= lastDay ? target.plusDays(1) : target.minusDays(2);
+            }
 
-      if (this.lastWeekday) {
-         LocalDate last = LocalDate.of(year, month, lastDay);
-         int weekDay = last.getDayOfWeek().getValue();
-         if (weekDay == 6) {
-            last = last.minusDays(1);
-         } else if (weekDay == 7) {
-            last = last.minusDays(2);
-         }
-
-         if (dayOfMonth == last.getDayOfMonth()) {
-            return true;
+            if (dayOfMonth == target.getDayOfMonth()) {
+               return true;
+            }
          }
       }
 
@@ -321,18 +326,36 @@ public final class CronExpression {
       String[] parts = token.split(",", -1);
       for (String part : parts) {
          String upper = part.toUpperCase();
-         if ("L".equals(upper)) {
-            this.lastDayOffset = 0;
-         } else if (upper.startsWith("L-")) {
-            int offset = this.parseIntToken(part.substring(2), DAY_OF_MONTH_FIELD);
-            if (offset < 0 || offset > 30) {
-               throw new ParseException("Invalid value '" + part + "' in " + DAY_OF_MONTH_FIELD + " field: must be between L-0 and L-30", 0);
+         if ("L".equals(upper) || "LW".equals(upper) || upper.startsWith("L-")) {
+            if (this.lastDayOffset >= 0) {
+               throw new ParseException("Support for specifying multiple last days is not implemented: '" + token + "'", 0);
             }
 
-            this.lastDayOffset = offset;
-         } else if ("LW".equals(upper)) {
-            this.lastWeekday = true;
+            if ("L".equals(upper)) {
+               this.lastDayOffset = 0;
+            } else if ("LW".equals(upper)) {
+               this.lastDayOffset = 0;
+               this.lastDayNearestWeekday = true;
+            } else {
+               int offset;
+               if (upper.endsWith("W")) {
+                  offset = this.parseIntToken(part.substring(2, part.length() - 1), DAY_OF_MONTH_FIELD);
+                  this.lastDayNearestWeekday = true;
+               } else {
+                  offset = this.parseIntToken(part.substring(2), DAY_OF_MONTH_FIELD);
+               }
+
+               if (offset < 0 || offset > 30) {
+                  throw new ParseException("Invalid value '" + part + "' in " + DAY_OF_MONTH_FIELD + " field: must be between L-0 and L-30", 0);
+               }
+
+               this.lastDayOffset = offset;
+            }
          } else if (upper.length() > 1 && upper.endsWith("W")) {
+            if (this.nearestWeekday > 0) {
+               throw new ParseException("Support for specifying multiple nearest weekdays is not implemented: '" + token + "'", 0);
+            }
+
             this.nearestWeekday = this.resolveValue(part.substring(0, part.length() - 1), null, 1, DAY_OF_MONTH_FIELD);
          } else {
             this.parseValues(part, DAY_OF_MONTH_FIELD, this.daysOfMonth, 1, 31, null);
@@ -351,9 +374,19 @@ public final class CronExpression {
       String[] parts = token.split(",", -1);
       for (String part : parts) {
          String upper = part.toUpperCase();
-         if (upper.length() > 1 && upper.endsWith("L")) {
+         if ("L".equals(upper)) {
+            this.daysOfWeek[7] = true;
+         } else if (upper.length() > 1 && upper.endsWith("L")) {
+            if (this.lastDayOfWeek >= 0) {
+               throw new ParseException("Support for specifying multiple last days is not implemented: '" + token + "'", 0);
+            }
+
             this.lastDayOfWeek = this.resolveValue(part.substring(0, part.length() - 1), DAY_NAMES, 1, DAY_OF_WEEK_FIELD);
          } else if (upper.indexOf('#') >= 0) {
+            if (this.nthDayOfWeek > 0) {
+               throw new ParseException("Support for specifying multiple \"nth\" days is not implemented: '" + token + "'", 0);
+            }
+
             int hash = upper.indexOf('#');
             this.nthWeekday = this.resolveValue(part.substring(0, hash), DAY_NAMES, 1, DAY_OF_WEEK_FIELD);
             this.nthDayOfWeek = this.parseIntToken(part.substring(hash + 1), DAY_OF_WEEK_FIELD);

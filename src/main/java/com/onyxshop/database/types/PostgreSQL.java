@@ -3790,17 +3790,18 @@ public class PostgreSQL implements Database {
             }
          }
 
-         try (PreparedStatement update = connection.prepareStatement("UPDATE " + this.cron_leader + " SET owner=?,expires=? WHERE id=1 AND expires<?;")) {
+         try (PreparedStatement update = connection.prepareStatement("UPDATE " + this.cron_leader + " SET owner=?,expires=? WHERE id=1 AND (expires<? OR owner=?);")) {
             update.setString(1, owner);
             update.setLong(2, expires);
             update.setLong(3, now);
+            update.setString(4, owner);
             return update.executeUpdate() == 1;
          }
       }
    }
 
    @Override
-   public boolean renewCronLease(String owner, long now, long expires) throws SQLException {
+   public boolean renewCronLease(String owner, long expires) throws SQLException {
       try (Connection connection = this.pool.getConnection()) {
          try (PreparedStatement statement = connection.prepareStatement("UPDATE " + this.cron_leader + " SET expires=? WHERE id=1 AND owner=?;")) {
             statement.setLong(1, expires);

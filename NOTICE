@@ -3,7 +3,6 @@ This product includes the following third-party software:
 
 - HikariCP (Apache License 2.0) — https://github.com/brettwooldridge/HikariCP
 - sqlite-jdbc (Apache License 2.0) — https://github.com/xerial/sqlite-jdbc
-- Quartz Scheduler (Apache License 2.0) — https://github.com/quartz-scheduler/quartz
 - PostgreSQL JDBC Driver (BSD 2-Clause) — https://jdbc.postgresql.org
 - MySQL Connector/J (GNU General Public License v2 with the FOSS exception) — https://dev.mysql.com/downloads/connector/j/
 

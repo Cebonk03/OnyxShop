@@ -1389,12 +1389,13 @@ public class SQLite implements Database {
          return true;
       }
 
-      PreparedStatement update = this.conn.prepareStatement("UPDATE cron_leader SET owner=?,expires=? WHERE id=1 AND expires<?;");
+      PreparedStatement update = this.conn.prepareStatement("UPDATE cron_leader SET owner=?,expires=? WHERE id=1 AND (expires<? OR owner=?);");
 
       try {
          update.setString(1, owner);
          update.setLong(2, expires);
          update.setLong(3, now);
+         update.setString(4, owner);
          return update.executeUpdate() == 1;
       } finally {
          update.close();
@@ -1402,7 +1403,7 @@ public class SQLite implements Database {
    }
 
    @Override
-   public synchronized boolean renewCronLease(String owner, long now, long expires) throws SQLException {
+   public synchronized boolean renewCronLease(String owner, long expires) throws SQLException {
       PreparedStatement statement = this.conn.prepareStatement("UPDATE cron_leader SET expires=? WHERE id=1 AND owner=?;");
 
       try {

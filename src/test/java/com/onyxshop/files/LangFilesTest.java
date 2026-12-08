@@ -75,7 +75,7 @@ class LangFilesTest {
             .collect(Collectors.toList());
       }
 
-      assertEquals(22, files.size(), "all locale files must be present");
+      assertEquals(4, files.size(), "all locale files must be present");
       Map<String, List<String>> englishPlaceholders = placeholders(english);
       Map<String, List<String>> englishTags = tags(english);
       Map<String, Set<String>> englishCommands = commands(english);

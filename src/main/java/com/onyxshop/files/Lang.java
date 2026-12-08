@@ -11,6 +11,7 @@ import java.util.stream.Collectors;
 import com.onyxshop.OnyxShop;
 import com.onyxshop.files.lang.TranslatableRaw;
 import com.onyxshop.methodes.SendMessage;
+import com.onyxshop.methodes.StartupReload;
 import com.onyxshop.providers.UserManager;
 import com.onyxshop.util.BukkitMeta;
 import com.onyxshop.util.ConfigUtil;
@@ -739,7 +740,8 @@ public enum Lang {
             perPlayerLanguages = true;
 
             for (File languageFile : file.listFiles()) {
-               if (!languageFile.getName().equals(languageFileName)) {
+               if (!languageFile.getName().equals(languageFileName)
+                  && StartupReload.SUPPORTED_LANGUAGE_FILES.contains(languageFile.getName())) {
                   Locale locale = null;
 
                   try {

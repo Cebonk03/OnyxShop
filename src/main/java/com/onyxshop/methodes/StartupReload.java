@@ -2,6 +2,7 @@ package com.onyxshop.methodes;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -80,36 +81,19 @@ public class StartupReload {
       this.plugin.getTitleManager().load();
    }
 
-/**
+   /** The only locale files the plugin ships and loads per player. */
+   public static final List<String> SUPPORTED_LANGUAGE_FILES = Arrays.asList(
+      "lang-en.yml",
+      "lang-id.yml",
+      "lang-hi.yml",
+      "lang-zh_cn.yml"
+   );
+
+   /**
     * Copies any bundled language file that is missing from the data folder.
     */
    public void checkIfLanguageFilesExist() {
-      String[] languageFiles = new String[]{
-         "lang-cs.yml",
-         "lang-de.yml",
-         "lang-en.yml",
-         "lang-es.yml",
-         "lang-fr.yml",
-         "lang-hu.yml",
-         "lang-it.yml",
-         "lang-ja.yml",
-         "lang-ko.yml",
-         "lang-nl.yml",
-         "lang-pl.yml",
-         "lang-pt.yml",
-         "lang-ro.yml",
-         "lang-ru.yml",
-         "lang-sk.yml",
-         "lang-sv.yml",
-         "lang-tr.yml",
-         "lang-uk.yml",
-         "lang-vi.yml",
-         "lang-zh_cn.yml",
-         "lang-zh_hk.yml",
-         "lang-zh_tw.yml"
-      };
-
-      for (String fileName : languageFiles) {
+      for (String fileName : SUPPORTED_LANGUAGE_FILES) {
          if (!new File(this.plugin.getDataFolder() + File.separator + "lang", fileName).exists()) {
             this.plugin.saveResource("lang" + File.separator + fileName, false);
          }

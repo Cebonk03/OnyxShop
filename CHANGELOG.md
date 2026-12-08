@@ -103,6 +103,9 @@ changes accumulated before the first public release.
 
 ### Changed
 
+- Reduced supported languages to the four primary locales: English (`lang-en.yml`), Indonesian
+  (`lang-id.yml`), Hindi (`lang-hi.yml`) and Simplified Chinese (`lang-zh_cn.yml`). Only these bundled
+  files are copied and loaded per player; other files left in `lang/` by earlier installs are ignored.
 - Split the configuration into four purpose-scoped files: `config.yml` (language, economy, storage,
   scheduler, performance, debug, items, selling, transactions, players, placeholders, commands),
   `modules.yml` (dynamic pricing, seasonal pricing, discounts, sell multipliers, shop stands, spawners,

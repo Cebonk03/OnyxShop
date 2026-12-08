@@ -75,7 +75,16 @@ class LangFilesTest {
             .collect(Collectors.toList());
       }
 
-      assertEquals(4, files.size(), "all locale files must be present");
+      assertEquals(
+         new HashSet<>(Arrays.asList(
+            "lang-en.yml",
+            "lang-hi.yml",
+            "lang-id.yml",
+            "lang-zh_cn.yml"
+         )),
+         files.stream().map(path -> path.getFileName().toString()).collect(Collectors.toSet()),
+         "shipped locale files must match StartupReload.SUPPORTED_LANGUAGE_FILES"
+      );
       Map<String, List<String>> englishPlaceholders = placeholders(english);
       Map<String, List<String>> englishTags = tags(english);
       Map<String, Set<String>> englishCommands = commands(english);

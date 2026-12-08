@@ -88,7 +88,7 @@ sell: "<green>बेचने के लिए क्लिक करें</gre
 sell-all: "<red>सब बेचने के लिए क्लिक करें</red>"
 buy: "<green>खरीदने के लिए क्लिक करें</green>"
 buy-stacks: "<red>स्टैक खरीदने के लिए क्लिक करें</red>"
-right-click-change-currency: "<gold>राइट क्लिक: मुद्रा बदलें <white>%currency%</white></gold>"
+right-click-change-currency: "<gold>राइट क्लिक: मुद्रा बदलें: <white>%currency%</white></gold>"
 transaction-screen-total-price: "<aqua>%price%</aqua>"
 transaction-screen-total-amount: "<light_purple>x %amount%</light_purple>"
 current-sell-limit: "<dark_gray>बिक्री सीमा: <white>%limit%</white></dark_gray>"
@@ -226,7 +226,7 @@ command-prompt-text: "<gray>कमांड। खरीदार के लि�
 nbtdata-prompt-text: "<gray>NBT डेटा।</gray>\n<dark_gray>रद्द करने के लिए 'exit' लिखें।</dark_gray>"
 exited-conversation: "<green>बातचीत बंद की गई।</green>"
 confirm-update-prompt-text: "<gray>संस्करण <white>%version%</white> डाउनलोड करें?</gray>\n<dark_gray>शीर्षक:</dark_gray> <white>%title%</white>\n<dark_gray>जारी:</dark_gray> <white>%timestamp%</white>\n<dark_gray>चेंजलॉग:</dark_gray>\n<gray>%changelog%</gray>"
-restock-frequency-prompt-text: "<gray>रीस्टॉक क्रॉन अभिव्यक्ति।</gray>\n<dark_gray>रद्द करने के लिए 'exit' लिखें।</dark_gray>"
+restock-frequency-prompt-text: "<gray>रीस्टॉक क्रॉन एक्सप्रेशन।</gray>\n<dark_gray>रद्द करने के लिए 'exit' लिखें।</dark_gray>"
 
 # Update command
 update-details: "<gray>संस्करण <white>%version%</white> डाउनलोड करें?</gray>\n<dark_gray>शीर्षक:</dark_gray> <white>%title%</white>\n<dark_gray>जारी:</dark_gray> <white>%timestamp%</white>\n<dark_gray>चेंजलॉग:</dark_gray>\n<gray>%changelog%</gray>"
@@ -249,7 +249,7 @@ shopstand-total-price: "<gray>कुल:</gray> <white>%price%</white>"
 
 # Shop stands module
 default-shop-stand-item-name: "<gold>शॉप स्टैंड</gold>"
-default-shop-stand-item-lore: "<gray>शॉप स्टैंड बनाने के लिए रखें</gray>\n<gray>के लिए</gray> <white>%item%</white>"
+default-shop-stand-item-lore: "<gray>शॉप स्टैंड बनाने के लिए रखें</gray>\n<white>%item%</white> <gray>के लिए</gray>"
 shop-stands-management-inventory-title: "<dark_gray><bold>स्टैंड प्रबंधन</bold></dark_gray>"
 shop-stand-info-item-name: "<gold><bold>शॉप स्टैंड</bold></gold>"
 shop-stand-info-item-lore: "<gray>ID</gray> <dark_gray>»</dark_gray> <white>%id%</white>\n<gray>स्थान</gray> <dark_gray>»</dark_gray> <white>%location%</white>\n<gray>आइटम</gray> <dark_gray>»</dark_gray> <white>%item%</white>\n<gray>प्रकार</gray> <dark_gray>»</dark_gray> <white>%type%</white>\n<gray>लोडेड</gray> <dark_gray>»</dark_gray> <white>%loaded%</white>"
@@ -274,7 +274,7 @@ loading-next-rotation: "%shop% के लिए अगली रोटेशन 
 new-items-global-message: "<green><white>%shopName%</white> में नए आइटम। देखें <white>/shop %shop%</white>; अगली रोटेशन %interval% में।</green>"
 failed-loading-next-rotation: "<red>%shop% के लिए अगली रोटेशन लोड नहीं हो सकी।</red>"
 invalid-rotation-interval: "<red>%shop% के लिए अमान्य अंतराल: %interval%</red>"
-invalid-display-chances: "<red>%shop% के प्रदर्शन अवसरों का योग %sum% है; अधिकतम 100 है।</red>"
+invalid-display-chances: "<red>%shop% के प्रदर्शन संभावनाओं का योग %sum% है; अधिकतम 100 है।</red>"
 cannot-load-display-slot: "<red>%shop% के पेज %page% में स्लॉट %slot% उपयोग नहीं हो सकता: पहले से भरा है।</red>"
 rotating-shop-force-rotate-blocked: "<red>%shop% को ज़बरदस्ती नहीं घुमाया जा सकता: यह डेटाबेस से सिंक होती है। मालिक सर्वर पर घुमाएँ।</red>"
 
@@ -580,7 +580,7 @@ item-potiontype-null: "पोशन प्रकार पढ़ा नहीं
 need-item-potiontype: "पोशन प्रकार खाली नहीं हो सकता।"
 potiontype-not-supported: "यह पोशन प्रकार यहाँ समर्थित नहीं है।"
 material-needs-to-be-potion: "आइटम पोशन या टिप्ड एरो होना चाहिए।"
-cant-bind-multiple-applyments: "एक आइटम एन्चैंटमेंट, स्पॉनर प्रकार और पोशन प्रभाव नहीं मिला सकता।"
+cant-bind-multiple-applyments: "एक आइटम एन्चैंटमेंट, स्पॉनर प्रकार और पोशन प्रभाव नहीं मिलाए जा सकते।"
 item-error: "<red>आइटम त्रुटि; कंसोल जाँचें।</red>"
 material-not-supported: "यह सामग्री यहाँ समर्थित नहीं है।"
 item-needs-buy-and-sell-value: "हर दुकान आइटम के लिए खरीद और बिक्री मूल्य आवश्यक है।"

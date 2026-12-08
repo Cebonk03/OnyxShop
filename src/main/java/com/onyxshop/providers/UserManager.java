@@ -124,7 +124,12 @@ public class UserManager {
                return locale;
             }
 
-            if (candidateLocale.getCountry().isEmpty() && candidateLocale.getLanguage().equals(locale.getLanguage())) {
+            if (!candidateLocale.getLanguage().equals(locale.getLanguage())) {
+               continue;
+            }
+
+            if (fallbackLocale == null
+               || (!fallbackLocale.getCountry().isEmpty() && candidateLocale.getCountry().isEmpty())) {
                fallbackLocale = candidateLocale;
             }
          }

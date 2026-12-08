@@ -23,7 +23,7 @@ import org.bukkit.plugin.RegisteredServiceProvider;
  *
  * Detects multi-currency support at setup time; when enabled, balances are
  * scoped to the configured currency and the player's world. Currency strings come
- * from {@code currency-formats.vaultunlocked[:currency]}.
+ * from {@code economy.currency-formats.vaultunlocked[:currency]}.
  */
 public class VaultUnlockedEconomy implements EconomyProvider {
    private static final String PLUGIN = OnyxShop.getInstance().getName();
@@ -84,7 +84,7 @@ public class VaultUnlockedEconomy implements EconomyProvider {
                return;
             }
          } else {
-            String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.vaultunlocked");
+            String pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.vaultunlocked");
             this.formatSingular(pathIgnoreCase);
             this.formatPlural(pathIgnoreCase);
             this.formatFriendly(pathIgnoreCase);
@@ -118,9 +118,9 @@ public class VaultUnlockedEconomy implements EconomyProvider {
          this.currency = currencyKey;
       }
 
-      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.vaultunlocked:" + currencyKey);
+      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.vaultunlocked:" + currencyKey);
       if (!ConfigManager.getConfig().contains(pathIgnoreCase)) {
-         pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.vaultunlocked");
+         pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.vaultunlocked");
       }
 
       this.formatSingular(pathIgnoreCase);

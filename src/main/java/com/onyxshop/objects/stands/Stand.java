@@ -145,7 +145,7 @@ public class Stand {
       item.setVelocity(new Vector(0, 0, 0));
       item.setMetadata("SHOP_STAND", new FixedMetadataValue(OnyxShop.getInstance(), this.id));
       item.setCustomName(shopItem.getDisplayname());
-      if (this.settings.isHologram() && ConfigManager.getConfig().getBoolean("shop-stands.holograms")) {
+      if (this.settings.isHologram() && ConfigManager.getModules().getBoolean("shop-stands.holograms")) {
          item.setCustomNameVisible(true);
       }
 

@@ -121,7 +121,7 @@ public class TransactionLog {
 
          try {
             long cutoff = System.currentTimeMillis()
-               - ConfigManager.getDuration("database-cleanup.remove-transaction-data-after", "6mo");
+               - ConfigManager.getDuration("storage.cleanup.transaction-data-after", "6mo");
             this.plugin.getProviderManager().getDatabase().removeExpiredTransactions(cutoff);
          } catch (SQLException exception) {
             SendMessage.errorMessage("Failed to prune expired transaction log rows: " + exception.getMessage());

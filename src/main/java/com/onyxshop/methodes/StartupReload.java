@@ -123,7 +123,7 @@ public class StartupReload {
     * @param skipVersionCheck true on a plugin reload, where the startup version check already ran
     */
    public void loadItems(boolean skipVersionCheck) {
-      this.plugin.allowEnchanted = ConfigManager.getConfig().getBoolean("enchanted-variants", true);
+      this.plugin.allowEnchanted = ConfigManager.getConfig().getBoolean("items.enchanted-variants", true);
       if (this.usesEnchantmentVariations()) {
          this.plugin.getEnchantCostManager().reload();
       }
@@ -133,7 +133,7 @@ public class StartupReload {
          this.plugin.shopItemsByMaterialName.clear();
       }
 
-      if (ConfigManager.getConfig().getBoolean("shop-stands.enable")) {
+      if (ConfigManager.getModules().getBoolean("shop-stands.enabled")) {
          if (this.plugin.getStandProvider() == null) {
             this.plugin.setStandProvider(new StandProvider(this.plugin));
             this.plugin.shopStands = true;
@@ -143,46 +143,46 @@ public class StartupReload {
       }
 
       this.plugin.createItem.reloadPrices();
-      this.plugin.boughtItemsLore = ConfigManager.getConfig().getBoolean("bought-items-lore");
-      this.plugin.allowUnsafeEnchants = ConfigManager.getConfig().getBoolean("allow-unsafe-enchants");
-      this.plugin.shopSearch = ConfigManager.getGui().getBoolean("shop-search.enabled", true);
-      this.plugin.discountsActive = ConfigManager.getConfig().getBoolean("enable-discounts");
-      this.plugin.multipliers = ConfigManager.getConfig().getBoolean("enable-sell-multipliers");
+      this.plugin.boughtItemsLore = ConfigManager.getConfig().getBoolean("items.show-bought-lore");
+      this.plugin.allowUnsafeEnchants = ConfigManager.getConfig().getBoolean("items.allow-unsafe-enchants");
+      this.plugin.shopSearch = ConfigManager.getGui().getBoolean("menus.search.enabled", true);
+      this.plugin.discountsActive = ConfigManager.getModules().getBoolean("discounts.enabled");
+      this.plugin.multipliers = ConfigManager.getModules().getBoolean("sell-multipliers.enabled");
       this.plugin.ignoredNBTData = ConfigManager.getConfig()
-         .getStringList("sold-items-ignored-NBTtags")
+         .getStringList("items.ignored-nbt-tags")
          .stream()
-         .map(element -> NBTMaps.getTag(element, null, "sold-items-ignored-NBTtags"))
+         .map(element -> NBTMaps.getTag(element, null, "items.ignored-nbt-tags"))
          .collect(Collectors.toList());
-      if (ConfigManager.getConfig().getBoolean("allow-renamed-items")) {
+      if (ConfigManager.getConfig().getBoolean("items.allow-renamed")) {
          this.plugin.ignoredNBTData.add(NBTMaps.DISPLAYNAME.getTag());
       }
 
-      if (ConfigManager.getConfig().getBoolean("allow-lore-items")) {
+      if (ConfigManager.getConfig().getBoolean("items.allow-lore")) {
          this.plugin.ignoredNBTData.add(NBTMaps.LORE.getTag());
       }
 
-      this.plugin.dropItemsOnGround = ConfigManager.getConfig().getBoolean("drop-remaining-items-on-ground");
-      this.plugin.MMB = ConfigManager.getConfig().getBoolean("shift-right-click-sell-all", true);
-      this.plugin.maxShopSize = ConfigManager.getConfig().getInt("max-shop-pages", 50);
-      this.plugin.allowIllegalStacks = ConfigManager.getConfig().getBoolean("allow-illegal-stacks");
-      this.plugin.useItemName = ConfigManager.getConfig().getBoolean("use-item-name", true);
-      this.plugin.permissionLore = ConfigManager.getConfig().getBoolean("item-permission-lore", true);
-      this.plugin.permissionRankName = ConfigManager.getConfig().getBoolean("show-group-displayname", true);
-      this.plugin.matchMeta = ConfigManager.getConfig().getBoolean("match-item-meta", true);
+      this.plugin.dropItemsOnGround = ConfigManager.getConfig().getBoolean("transactions.drop-remaining-items");
+      this.plugin.MMB = ConfigManager.getConfig().getBoolean("selling.shift-right-click-all", true);
+      this.plugin.maxShopSize = ConfigManager.getConfig().getInt("items.max-shop-pages", 50);
+      this.plugin.allowIllegalStacks = ConfigManager.getConfig().getBoolean("items.allow-illegal-stacks");
+      this.plugin.useItemName = ConfigManager.getConfig().getBoolean("transactions.use-item-name", true);
+      this.plugin.permissionLore = ConfigManager.getConfig().getBoolean("items.show-permission-lore", true);
+      this.plugin.permissionRankName = ConfigManager.getConfig().getBoolean("items.show-permission-group-name", true);
+      this.plugin.matchMeta = ConfigManager.getConfig().getBoolean("items.match-meta", true);
       this.plugin.navBar.loadNavBars();
       this.plugin.navBar.createCustomPlayerProfile();
       this.plugin.mainMenuSize = CalculateAmount.getScreenSlots(
-         ConfigManager.getGui().getInt("main-menu.gui-rows", 6), this.plugin.navBar.isEnableMainNav()
+         ConfigManager.getGui().getInt("menus.main.rows", 6), this.plugin.navBar.isEnableMainNav()
       );
       this.plugin.setMainMenuItemSlots(this.plugin.calculateAmount.getMainMenuItemSlots());
-      this.plugin.itemStockLore = ConfigManager.getConfig().getBoolean("item-stock-lore");
-      this.plugin.seasonalLore = ConfigManager.getConfig().getBoolean("seasonal-lore.enabled");
+      this.plugin.itemStockLore = ConfigManager.getConfig().getBoolean("items.show-stock-lore");
+      this.plugin.seasonalLore = ConfigManager.getModules().getBoolean("seasonal-pricing.lore-icons.enabled");
       this.plugin.getTransactionLog().saveUnsaved();
       this.plugin.bedrock = this.plugin.getServer().getPluginManager().getPlugin("floodgate") != null;
-      this.plugin.resizeGUI = ConfigManager.getGui().getBoolean("resize-gui-for-bedrock", true);
-      this.plugin.bedrockMenus = ConfigManager.getGui().getBoolean("bedrock-forms.enable", false);
-      this.plugin.perPlayerLanguages = ConfigManager.getConfig().getBoolean("per-player-languages", true);
-      this.plugin.bannedGamemodes = ConfigManager.getConfig().getStringList("banned-gamemodes").stream().filter(element -> {
+      this.plugin.resizeGUI = ConfigManager.getGui().getBoolean("bedrock.resize-menus", true);
+      this.plugin.bedrockMenus = ConfigManager.getGui().getBoolean("bedrock.forms.enabled", false);
+      this.plugin.perPlayerLanguages = ConfigManager.getConfig().getBoolean("language.per-player", true);
+      this.plugin.bannedGamemodes = ConfigManager.getConfig().getStringList("transactions.banned-gamemodes").stream().filter(element -> {
          try {
             GameMode.valueOf(element);
             return true;
@@ -196,7 +196,7 @@ public class StartupReload {
          this.plugin.loadChat();
       }
 
-      if (!ConfigManager.getConfig().getBoolean("use-vault-prefix-suffix", true)
+      if (!ConfigManager.getConfig().getBoolean("players.use-vault-prefix-suffix", true)
          || this.plugin.getServer().getPluginManager().isPluginEnabled("Essentials")
             && this.plugin.getServer().getPluginManager().getPlugin("Essentials").getConfig().getBoolean("change-displayname")
             && this.plugin
@@ -210,9 +210,9 @@ public class StartupReload {
 
       TransactionMenus.load(this.plugin);
       BackButton.init();
-      this.plugin.sellShulkers = ConfigManager.getConfig().getBoolean("sell-shulker-boxes", true);
+      this.plugin.sellShulkers = ConfigManager.getConfig().getBoolean("selling.shulker-boxes", true);
       this.plugin.setLoreFormatter(new LoreFormatter(this.plugin));
-      String defaultSearchMode = ConfigManager.getGui().getString("shop-search.default-mode", "BY_NAME");
+      String defaultSearchMode = ConfigManager.getGui().getString("menus.search.default-mode", "BY_NAME");
 
       try {
          this.plugin.defaultSearchMode = ShopSearch.QueryMethod.valueOf(defaultSearchMode);
@@ -258,8 +258,8 @@ public class StartupReload {
       }
 
       this.plugin.getShopSections().removeAll(invalidSections);
-      if (ConfigManager.getGui().getBoolean("main-menu.fill-item.enable", true)) {
-         LocalizedItemStack localizedItemStack = this.plugin.createItem.createFillItem(ConfigManager.getGui().getConfigurationSection("main-menu.fill-item"), null);
+      if (ConfigManager.getGui().getBoolean("menus.main.fill-item.enabled", true)) {
+         LocalizedItemStack localizedItemStack = this.plugin.createItem.createFillItem(ConfigManager.getGui().getConfigurationSection("menus.main.fill-item"), null);
          if (localizedItemStack != null) {
             this.plugin.createItem.fillItem = localizedItemStack.getItem();
          } else {
@@ -304,13 +304,13 @@ public class StartupReload {
    private void setupDiscounts() {
       HashMap<String, HashMap<String, Double>> discountsBySection = new HashMap<>();
 
-      for (String sectionId : ConfigManager.getConfig().getConfigurationSection("discounts").getKeys(false)) {
+      for (String sectionId : ConfigManager.getModules().getConfigurationSection("discounts.by-section").getKeys(false)) {
          if (sectionId.equals("*") || sectionId.equals("all")) {
             for (String shopId : this.plugin.getShopSections()) {
                HashMap<String, Double> sectionDiscounts = discountsBySection.getOrDefault(shopId, new HashMap<>());
 
-               for (String discountKey : ConfigManager.getConfig().getConfigurationSection("discounts." + sectionId).getKeys(false)) {
-                  double discount = this.validatedPercentage(ConfigManager.getConfig().getDouble("discounts." + sectionId + "." + discountKey), discountKey, 0.0, 100.0, "discount");
+               for (String discountKey : ConfigManager.getModules().getConfigurationSection("discounts.by-section." + sectionId).getKeys(false)) {
+                  double discount = this.validatedPercentage(ConfigManager.getModules().getDouble("discounts.by-section." + sectionId + "." + discountKey), discountKey, 0.0, 100.0, "discount");
                   if (discount != 0.0) {
                      sectionDiscounts.put(discountKey, discount);
                   }
@@ -323,8 +323,8 @@ public class StartupReload {
          } else if (this.plugin.getShopSections().contains(sectionId)) {
             HashMap<String, Double> sectionDiscounts = discountsBySection.getOrDefault(sectionId, new HashMap<>());
 
-            for (String discountKey : ConfigManager.getConfig().getConfigurationSection("discounts." + sectionId).getKeys(false)) {
-               double discount = this.validatedPercentage(ConfigManager.getConfig().getDouble("discounts." + sectionId + "." + discountKey), discountKey, 0.0, 100.0, "discount");
+            for (String discountKey : ConfigManager.getModules().getConfigurationSection("discounts.by-section." + sectionId).getKeys(false)) {
+               double discount = this.validatedPercentage(ConfigManager.getModules().getDouble("discounts.by-section." + sectionId + "." + discountKey), discountKey, 0.0, 100.0, "discount");
                if (discount != 0.0) {
                   sectionDiscounts.put(discountKey, discount);
                }
@@ -346,13 +346,13 @@ public class StartupReload {
    private void loadSellMultipliers() {
       HashMap<String, HashMap<String, Double>> multipliersBySection = new HashMap<>();
 
-      for (String sectionId : ConfigManager.getConfig().getConfigurationSection("sell-multipliers").getKeys(false)) {
+      for (String sectionId : ConfigManager.getModules().getConfigurationSection("sell-multipliers.by-section").getKeys(false)) {
          if (sectionId.equals("*") || sectionId.equals("all")) {
             for (String shopId : this.plugin.getShopSections()) {
                HashMap<String, Double> sectionMultipliers = multipliersBySection.getOrDefault(shopId, new HashMap<>());
 
-               for (String multiplierKey : ConfigManager.getConfig().getConfigurationSection("sell-multipliers." + sectionId).getKeys(false)) {
-                  double multiplier = this.validatedPercentage(ConfigManager.getConfig().getDouble("sell-multipliers." + sectionId + "." + multiplierKey), multiplierKey, -100.0, 1000.0, "sell multiplier");
+               for (String multiplierKey : ConfigManager.getModules().getConfigurationSection("sell-multipliers.by-section." + sectionId).getKeys(false)) {
+                  double multiplier = this.validatedPercentage(ConfigManager.getModules().getDouble("sell-multipliers.by-section." + sectionId + "." + multiplierKey), multiplierKey, -100.0, 1000.0, "sell multiplier");
                   if (multiplier != 0.0) {
                      sectionMultipliers.put(multiplierKey, multiplier);
                   }
@@ -365,8 +365,8 @@ public class StartupReload {
          } else if (this.plugin.getShopSections().contains(sectionId)) {
             HashMap<String, Double> sectionMultipliers = multipliersBySection.getOrDefault(sectionId, new HashMap<>());
 
-            for (String multiplierKey : ConfigManager.getConfig().getConfigurationSection("sell-multipliers." + sectionId).getKeys(false)) {
-               double multiplier = this.validatedPercentage(ConfigManager.getConfig().getDouble("sell-multipliers." + sectionId + "." + multiplierKey), multiplierKey, -100.0, 1000.0, "sell multiplier");
+            for (String multiplierKey : ConfigManager.getModules().getConfigurationSection("sell-multipliers.by-section." + sectionId).getKeys(false)) {
+               double multiplier = this.validatedPercentage(ConfigManager.getModules().getDouble("sell-multipliers.by-section." + sectionId + "." + multiplierKey), multiplierKey, -100.0, 1000.0, "sell multiplier");
                if (multiplier != 0.0) {
                   sectionMultipliers.put(multiplierKey, multiplier);
                }
@@ -546,7 +546,7 @@ public class StartupReload {
     * Logs a reminder when debug mode is enabled.
     */
    public void checkDebugMode() {
-      if (ConfigManager.getConfig().getBoolean("debug", true)) {
+      if (ConfigManager.getConfig().getBoolean("debug.enabled", true)) {
          SendMessage.infoMessage(Lang.DEBUG_MODE_ENABLED.get());
       }
    }

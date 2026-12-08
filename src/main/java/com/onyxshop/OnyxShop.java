@@ -255,6 +255,8 @@ public final class OnyxShop extends JavaPlugin {
       this.loadMetaUtils();
       this.getConfigManager().loadConfig();
       this.getConfigManager().loadGui();
+      this.getConfigManager().loadModules();
+      this.getConfigManager().loadIntegrations();
       Lang.CONFIGS_RELOADED.reload();
       this.metaUtils.update();
       this.getConfigManager().init();
@@ -307,7 +309,7 @@ public final class OnyxShop extends JavaPlugin {
       }
 
       if (this.checkForGson()) {
-         int bstatsId = ConfigManager.getConfig().getInt("metrics.bstats-id", 0);
+         int bstatsId = ConfigManager.getIntegrations().getInt("bstats-id", 0);
          if (bstatsId > 0) {
             new Metrics(this, (short)bstatsId);
          }
@@ -543,7 +545,7 @@ public final class OnyxShop extends JavaPlugin {
          return;
       }
 
-      if (ConfigManager.getGui().getBoolean("pre-register-skulls", false)) {
+      if (ConfigManager.getGui().getBoolean("bedrock.pre-register-skulls", false)) {
          if (this.getServer().getPluginManager().getPlugin("Geyser-Spigot") == null) {
             SendMessage.errorMessage("Cannot enable Geyser hook: Failed to find Geyser-Spigot");
          } else {
@@ -557,7 +559,7 @@ public final class OnyxShop extends JavaPlugin {
          return;
       }
 
-      if (ConfigManager.getGui().getBoolean("bedrock-forms.enable", false)) {
+      if (ConfigManager.getGui().getBoolean("bedrock.forms.enabled", false)) {
          if (this.getServer().getPluginManager().getPlugin("Floodgate") != null) {
             this.bedrockInventorys = new BedrockInventorys(this);
          }
@@ -772,13 +774,13 @@ public final class OnyxShop extends JavaPlugin {
       this.getServer().getPluginManager().registerEvents(this.menuHandler, this);
       this.getServer().getPluginManager().registerEvents(new LocaleChangeEvent(), this);
       if (ConfigManager.badYaml == null) {
-         if (ConfigManager.getConfig().getBoolean("enable-levelevent")) {
+         if (ConfigManager.getModules().getBoolean("events.level-rewards.enabled")) {
             this.getServer().getPluginManager().registerEvents(new LevelEvent(), this);
          }
 
          this.getServer()
             .getPluginManager()
-            .registerEvents(this.joinEvent = new JoinEvent(this, ConfigManager.getConfig().getBoolean("enable-joinmessage")), this);
+            .registerEvents(this.joinEvent = new JoinEvent(this, ConfigManager.getModules().getBoolean("events.join-message")), this);
       }
    }
 
@@ -787,26 +789,26 @@ public final class OnyxShop extends JavaPlugin {
          Field field = Bukkit.getServer().getClass().getDeclaredField("commandMap");
          field.setAccessible(true);
          this.commandMap = (CommandMap)field.get(Bukkit.getServer());
-         if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.shopgive", true)) {
+         if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.shopgive.enabled", true)) {
             ShopGive shopGive = new ShopGive(this, this.getDisabledWorlds("shopgive"));
             this.commandMap.register("onyxshop", shopGive);
             this.registeredCommands.add(shopGive);
          }
 
-         if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.editshop", true)) {
+         if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.editshop.enabled", true)) {
             CommandManager commandManager = new CommandManager(this, this.getDisabledWorlds("editshop"));
             this.commandMap.register("onyxshop", commandManager);
             this.registeredCommands.add(commandManager);
          }
 
-         if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.sreload", true)) {
+         if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.sreload.enabled", true)) {
             Sreload sreload = new Sreload(this, this.getDisabledWorlds("sreload"));
             this.commandMap.register("onyxshop", sreload);
             this.registeredCommands.add(sreload);
          }
 
-         if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.shop", true)) {
-            List<String> shopIds = ConfigManager.badYaml != null ? new ArrayList<>() : ConfigManager.getConfig().getStringList("shop-commands");
+         if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.shop.enabled", true)) {
+            List<String> shopIds = ConfigManager.badYaml != null ? new ArrayList<>() : ConfigManager.getConfig().getStringList("commands.shop.aliases");
             if (shopIds.isEmpty()) {
                shopIds.add("shop");
             }
@@ -816,14 +818,14 @@ public final class OnyxShop extends JavaPlugin {
             this.registeredCommands.add(shop);
          }
 
-         if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.sellall", true)) {
-            List<String> sellallCommands = ConfigManager.badYaml != null ? new ArrayList<>() : ConfigManager.getConfig().getStringList("sellall-commands");
+         if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.sellall.enabled", true)) {
+            List<String> sellallCommands = ConfigManager.badYaml != null ? new ArrayList<>() : ConfigManager.getConfig().getStringList("commands.sellall.aliases");
             if (sellallCommands.isEmpty()) {
                sellallCommands.add("sellall");
             }
 
             if (ConfigManager.badYaml == null && Bukkit.getPluginManager().isPluginEnabled("Essentials")) {
-               this.overrideSellCommand(ConfigManager.getConfig().getBoolean("override-sell-command", true));
+               this.overrideSellCommand(ConfigManager.getConfig().getBoolean("commands.override-essentials-sell", true));
             }
 
             Sellall sellall = new Sellall(this, (List<String>)sellallCommands, this.getDisabledWorlds("sellall"));
@@ -831,8 +833,8 @@ public final class OnyxShop extends JavaPlugin {
             this.registeredCommands.add(sellall);
          }
 
-         if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.sellgui", true)) {
-            List<String> sellguiCommands = ConfigManager.badYaml != null ? new ArrayList<>() : ConfigManager.getConfig().getStringList("sellgui-commands");
+         if (ConfigManager.badYaml != null || ConfigManager.getConfig().getBoolean("commands.sellgui.enabled", true)) {
+            List<String> sellguiCommands = ConfigManager.badYaml != null ? new ArrayList<>() : ConfigManager.getConfig().getStringList("commands.sellgui.aliases");
             if (sellguiCommands.isEmpty()) {
                sellguiCommands.add("sellgui");
             }
@@ -862,8 +864,8 @@ public final class OnyxShop extends JavaPlugin {
    }
 
    private List<String> getDisabledWorlds(String commandName) {
-      return (List<String>)(ConfigManager.badYaml == null && ConfigManager.getConfig().getBoolean("enable-disabled-worlds", false)
-         ? ConfigManager.getConfig().getStringList("disabled-worlds-per-command." + commandName)
+      return (List<String>)(ConfigManager.badYaml == null
+         ? ConfigManager.getConfig().getStringList("commands." + commandName + ".disabled-worlds")
          : new ArrayList<>());
    }
 
@@ -1221,9 +1223,9 @@ public final class OnyxShop extends JavaPlugin {
    }
 
    private NumberFormat getCurrencyFormat() {
-      String localeTag = ConfigManager.getConfig().getString("locale", "en-US");
+      String localeTag = ConfigManager.getConfig().getString("language.locale", "en-US");
       this.locale = Locale.forLanguageTag(localeTag);
-      String currencyPattern = ConfigManager.getConfig().getString("currency-format", "#,##0.00");
+      String currencyPattern = ConfigManager.getConfig().getString("language.currency-format", "#,##0.00");
 
       DecimalFormat decimalFormat;
       try {

@@ -83,11 +83,11 @@ import org.bukkit.inventory.ItemStack;
 public class MenuHandler implements Listener {
    private final OnyxShop plugin;
    private final ConcurrentMap<UUID, Boolean> cooldown;
-   public static final boolean backOnClose = ConfigManager.getGui().getBoolean("escape-back");
+   public static final boolean backOnClose = ConfigManager.getGui().getBoolean("general.escape-back");
 
    public MenuHandler(OnyxShop plugin) {
       this.plugin = plugin;
-      int cooldown = Math.max(0, ConfigManager.getGui().getInt("click-cooldown", 125));
+      int cooldown = Math.max(0, ConfigManager.getGui().getInt("general.click-cooldown-millis", 125));
       this.cooldown = (ConcurrentMap<UUID, Boolean>)(ConcurrentMap<?, ?>) CacheBuilder.newBuilder().expireAfterWrite(Duration.of(cooldown, ChronoUnit.MILLIS)).build().asMap();
    }
 

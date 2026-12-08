@@ -49,14 +49,14 @@ public class GeyserModule implements EventRegistrar {
 
    private GeyserModule.SkullTextures scrapeSkullTextures() {
       GeyserModule.SkullTextures skullTextures = new GeyserModule.SkullTextures();
-      this.getNavBarTextures(skullTextures, "main-menu-nav-bar");
-      this.getNavBarTextures(skullTextures, "shops-nav-bar");
-      this.getNavBarTextures(skullTextures, "transaction-screens-nav-bar");
-      this.getNavBarTextures(skullTextures, "sellgui-nav-bar");
-      this.getNavBarTextures(skullTextures, "shop-search-nav-bar");
-      this.getNavBarTextures(skullTextures, "buy-screen");
-      this.getNavBarTextures(skullTextures, "sell-screen");
-      this.getNavBarTextures(skullTextures, "buy-stacks-screen");
+      this.getNavBarTextures(skullTextures, "navigation-bars.main");
+      this.getNavBarTextures(skullTextures, "navigation-bars.shops");
+      this.getNavBarTextures(skullTextures, "navigation-bars.transactions");
+      this.getNavBarTextures(skullTextures, "navigation-bars.sellgui");
+      this.getNavBarTextures(skullTextures, "navigation-bars.search");
+      this.getNavBarTextures(skullTextures, "transaction-screens.buy");
+      this.getNavBarTextures(skullTextures, "transaction-screens.sell");
+      this.getNavBarTextures(skullTextures, "transaction-screens.buy-stacks");
 
       for (String shopId : ConfigManager.getShops()) {
          if (ConfigManager.getShop(shopId).getBoolean("enable", true)) {

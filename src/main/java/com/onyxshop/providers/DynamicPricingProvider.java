@@ -76,7 +76,7 @@ public class DynamicPricingProvider {
          this.startSaveTask();
       }
 
-      if (ConfigManager.getConfig().getBoolean("dynamic-pricing.price-restoration.enabled", true)) {
+      if (ConfigManager.getModules().getBoolean("dynamic-pricing.price-restoration.enabled", true)) {
          this.priceRestorationTicker = new DynamicPricingProvider.PriceRestoration();
       }
 
@@ -84,8 +84,8 @@ public class DynamicPricingProvider {
    }
 
    private void initStocks() {
-      this.maxStock = Math.max(20, ConfigManager.getConfig().getInt("dynamic-pricing.max-stock", 250));
-      this.minStock = ConfigManager.getConfig().getInt("dynamic-pricing.min-stock", 10);
+      this.maxStock = Math.max(20, ConfigManager.getModules().getInt("dynamic-pricing.max-stock", 250));
+      this.minStock = ConfigManager.getModules().getInt("dynamic-pricing.min-stock", 10);
       this.buyPriceScaling = this.getBuyPriceScaling();
       this.sellPriceScaling = this.getSellPriceScaling();
       this.loadCashedStock();
@@ -222,7 +222,7 @@ public class DynamicPricingProvider {
    }
 
    private Map<String, Integer> getBuyPriceScaling() {
-      int price = ConfigManager.getConfig().getInt("dynamic-pricing.buyPriceScaling");
+      int price = ConfigManager.getModules().getInt("dynamic-pricing.buy-price-range-percent");
       if (price > 100 || price < 0) {
          Translatable invalidScalingMessage = Lang.INVALID_BUY_PRICE_SCALING.get().replace("%scale%", String.valueOf(price));
          price = 30;
@@ -246,7 +246,7 @@ public class DynamicPricingProvider {
    }
 
    private Map<String, Integer> getSellPriceScaling() {
-      int price = ConfigManager.getConfig().getInt("dynamic-pricing.sellPriceScaling");
+      int price = ConfigManager.getModules().getInt("dynamic-pricing.sell-price-range-percent");
       if (price > 100 || price < 0) {
          Translatable invalidScalingMessage = Lang.INVALID_SELL_PRICE_SCALING.get().replace("%scale%", String.valueOf(price));
          price = 20;
@@ -272,7 +272,7 @@ public class DynamicPricingProvider {
    private void startSaveTask() {
       long intervalTicks;
       try {
-         intervalTicks = TimeUtils.getTime(ConfigManager.getConfig().getString("dynamic-pricing.save-period", "1h")) / 1000L * 20L;
+         intervalTicks = TimeUtils.getTime(ConfigManager.getModules().getString("dynamic-pricing.save-interval", "1h")) / 1000L * 20L;
       } catch (ParseException exception) {
          intervalTicks = 72000L;
       }
@@ -694,7 +694,7 @@ public class DynamicPricingProvider {
          this.priceRestorationTicker.stop();
       }
 
-      if (ConfigManager.getConfig().getBoolean("dynamic-pricing.price-restoration.enabled", true)) {
+      if (ConfigManager.getModules().getBoolean("dynamic-pricing.price-restoration.enabled", true)) {
          this.priceRestorationTicker = new DynamicPricingProvider.PriceRestoration();
       }
    }
@@ -751,15 +751,15 @@ public class DynamicPricingProvider {
 
       public PriceRestoration() {
          try {
-            String frequencySpec = ConfigManager.getConfig().getString("dynamic-pricing.price-restoration.frequency");
+            String frequencySpec = ConfigManager.getModules().getString("dynamic-pricing.price-restoration.interval");
             if (frequencySpec == null) {
                SendMessage.errorMessage("Cannot enable dynamic price restoration because no frequency defined in config.yml");
                return;
             }
 
             this.frequency = TimeUtils.getTime(frequencySpec) / 1000L * 20L;
-            this.percent = ConfigManager.getConfig().getDouble("dynamic-pricing.price-restoration.percent");
-            this.logging = ConfigManager.getConfig().getBoolean("dynamic-pricing.price-restoration.logging", false);
+            this.percent = ConfigManager.getModules().getDouble("dynamic-pricing.price-restoration.percent-per-interval");
+            this.logging = ConfigManager.getModules().getBoolean("dynamic-pricing.price-restoration.log", false);
             this.loadItemRestorations();
             this.task = DynamicPricingProvider.this.plugin
                .runKillableTaskTimer(

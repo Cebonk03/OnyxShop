@@ -16,8 +16,8 @@ public final class BackButton {
    }
 
    public static void init() {
-      DIRECT = ConfigManager.getGui().getBoolean("disable-back.direct-shop-command");
-      DIRECT_CONSOLE = ConfigManager.getGui().getBoolean("disable-back.direct-shop-command-console");
-      SHOP_SEARCH = ConfigManager.getGui().getBoolean("disable-back.shop-search", true);
+      DIRECT = ConfigManager.getGui().getBoolean("back-button.direct-command");
+      DIRECT_CONSOLE = ConfigManager.getGui().getBoolean("back-button.console-command");
+      SHOP_SEARCH = ConfigManager.getGui().getBoolean("back-button.search", true);
    }
 }

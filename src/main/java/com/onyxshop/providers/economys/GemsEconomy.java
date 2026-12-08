@@ -20,7 +20,7 @@ import org.bukkit.OfflinePlayer;
  *
  * The optional currency identifier comes from the constructor; when omitted the
  * plugin's default currency is used. Currency strings are read from
- * {@code currency-formats.gems-economy[:currency]}.
+ * {@code economy.currency-formats.gems-economy[:currency]}.
  */
 public class GemsEconomy implements EconomyProvider {
    private GemsEconomyAPI gems;
@@ -71,9 +71,9 @@ public class GemsEconomy implements EconomyProvider {
          SendMessage.infoMessage("Successfully hooked into GemsEconomy and using default currency: " + currencyKey + "(" + this.cur.getPlural() + ")");
       }
 
-      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.gems-economy:" + currencyKey);
+      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.gems-economy:" + currencyKey);
       if (!ConfigManager.getConfig().contains(pathIgnoreCase)) {
-         pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.gems-economy");
+         pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.gems-economy");
       }
 
       this.decimal = this.cur.isDecimalSupported();

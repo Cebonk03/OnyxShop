@@ -1,0 +1,70 @@
+# OnyxShop third-party integrations
+# Server-specific: this file is never uploaded to the layout marketplace.
+# Core settings live in config.yml, feature modules in modules.yml and presentation in gui.yml.
+
+#-----------------------------------------------DiscordSRV----------------------------------------------
+
+# The DiscordSRV hook allows you to log transaction directly to a discord text channel in your guild when someone makes a transaction
+discord-srv:
+  enabled: false
+
+  # Note: The channel configured under the 'channel' option also needs to exist inside config.yml of DiscordSRV or this won't work
+  # See their documentation on how to add channels: https://docs.discordsrv.com/installation/initial-setup#set-up-a-basic-channel-relay
+
+  # Configure the message sent to a channel when a transaction is made
+  # Available placeholders:
+  # %translations-discord-srv-transaction% - The DiscordSRV message configured inside your language file
+  # %player_skull_texture% - The player's skull texture
+  # %player_name% - The player triggering the transaction
+  # %player_displayname% = The player displayname with prefixes/suffixes
+  # %bought/sold% - Either 'bought' or 'sold'
+  # %amount% - The amount of items used in this transaction
+  # %items% - The item names used in this transaction
+  # %price% - The total price for all items used in this transaction
+  transactions:
+    channel: shop-transactions
+    raw: ""
+    embed:
+      color: "0x006FFF"
+      title: ""
+      description: ""
+      author:
+        title: "New shop transaction"
+        image-url: "https://api.creepernation.net/avatar/%player_name%"
+      fields:
+        1:
+          title: "Player"
+          message: "```%player_displayname%```"
+        2:
+          title: "Mode"
+          message: "```%bought/sold%```"
+        3:
+          title: "Amount"
+          message: "```%amount%```"
+        4:
+          title: "Product(s)"
+          message: "```%items%```"
+        5:
+          title: "Price"
+          message: "```%price%```"
+      footer:
+        title: ""
+        image-url: ""
+
+#-----------------------------------------------Updates-------------------------------------------------
+
+update-checker:
+  enabled: false
+  endpoint: ""       # full URL returning {"current_version":"x.y.z"}
+  download-token: "" # optional token appended to the download URL
+
+# bStats metrics id, 0 disables bStats
+bstats-id: 0
+
+#-----------------------------------------------Marketplace---------------------------------------------
+
+marketplace:
+  enabled: false     # layout marketplace / cloud validation
+  endpoint: ""       # e.g. https://api.example.com:2096/val
+  user-id: 0
+  nonce: 0

@@ -706,7 +706,7 @@ public enum Lang {
 
       plugin.startupReload.checkIfLanguageFilesExist();
       boolean parseSucceeded = true;
-      String languageFileName = ConfigManager.badYaml != null ? "lang-en.yml" : ConfigManager.getConfig().getString("language-file", "lang-en.yml");
+      String languageFileName = ConfigManager.badYaml != null ? "lang-en.yml" : ConfigManager.getConfig().getString("language.file", "lang-en.yml");
 
       try {
          defaultLang = Locale.forLanguageTag(languageFileName.split("-")[1].split("\\.")[0].replace("_", "-"));
@@ -732,7 +732,7 @@ public enum Lang {
          }
       }
 
-      if (ConfigManager.badYaml == null && ConfigManager.getConfig().getBoolean("per-player-languages", true)) {
+      if (ConfigManager.badYaml == null && ConfigManager.getConfig().getBoolean("language.per-player", true)) {
          SendMessage.infoMessage(LOADING_LANGUAGE_FILES.get());
          File file = new File(plugin.getDataFolder() + File.separator + "lang");
          if (file.exists() && file.isDirectory()) {

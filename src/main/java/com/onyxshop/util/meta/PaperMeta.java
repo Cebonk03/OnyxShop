@@ -64,7 +64,7 @@ public class PaperMeta implements MetaUtils {
 
    @Override
    public void update() {
-      if (ConfigManager.getConfig().getBoolean("use-paper-meta", true) && ServerInfo.getVersion().newerOrEqualAs(ServerInfo.Version.v1_21_R2)) {
+      if (ConfigManager.getConfig().getBoolean("performance.use-paper-meta", true) && ServerInfo.getVersion().newerOrEqualAs(ServerInfo.Version.v1_21_R2)) {
          this.utils = new PaperMeta.PaperUtils();
          this.plugin.paperMeta = true;
       } else {

@@ -41,8 +41,9 @@ public class Update extends SubCommad {
    @Override
    public void perform(Object sender, String[] args) {
       if (sender instanceof Player) {
-         if (!ConfigManager.getConfig().getBoolean("update-checker.enabled", false)
-            || ConfigManager.getConfig().getString("update-checker.endpoint", "").isEmpty()) {
+         if (ConfigManager.getIntegrations() == null
+            || !ConfigManager.getIntegrations().getBoolean("update-checker.enabled", false)
+            || ConfigManager.getIntegrations().getString("update-checker.endpoint", "").isEmpty()) {
             SendMessage.errorMessage(sender, Lang.UPDATE_DISABLED.get());
             return;
          }

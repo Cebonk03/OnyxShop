@@ -132,7 +132,7 @@ public class NBTUtils {
    private static void saveData(ConfigManager.CFile cFile, String path, int index, String serializedData) {
       switch (cFile.type) {
          case CONFIG:
-            cFile.get().set("economy-provider", serializedData);
+            cFile.get().set("economy.provider", serializedData);
             break;
          case GUI:
             cFile.get().set(path, serializedData);
@@ -151,8 +151,7 @@ public class NBTUtils {
    }
 
    private static ConfigManager.CFile getFileFromPath(String path) throws ItemLoadException {
-      String sectionName = path.contains(".") ? path.split("\\.", 2)[1] : path;
-      if (sectionName.equals("economy-provider")) {
+      if (path.equals("economy.provider")) {
          return new ConfigManager.CFile(ConfigManager.CFile.Type.CONFIG, "config");
       }
 

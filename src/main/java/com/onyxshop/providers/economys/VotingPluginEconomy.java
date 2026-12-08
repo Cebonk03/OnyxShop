@@ -19,7 +19,7 @@ import org.bukkit.OfflinePlayer;
  * Economy provider bridging the VotingPlugin plugin API.
  *
  * Vote points are integral; decimal amounts are rounded before deposit and
- * withdrawal. Currency strings come from {@code currency-formats.voting-plugin}.
+ * withdrawal. Currency strings come from {@code economy.currency-formats.voting-plugin}.
  */
 public class VotingPluginEconomy implements EconomyProvider {
    private String friendly;
@@ -36,7 +36,7 @@ public class VotingPluginEconomy implements EconomyProvider {
    public void setup(OnyxShop plugin) throws EconomyLoadException {
       if (plugin.getServer().getPluginManager().getPlugin("VotingPlugin") != null) {
          SendMessage.infoMessage("Successfully hooked into VotingPlugin");
-         String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.voting-plugin");
+         String pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.voting-plugin");
          this.formatSingular(pathIgnoreCase);
          this.formatPlural(pathIgnoreCase);
          this.friendly = ChatUtil.formatColors(ConfigManager.getConfig().getString(pathIgnoreCase + ".friendly", "Points"));

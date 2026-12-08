@@ -55,36 +55,38 @@ public class SendMessage {
    }
 
    public static void init() {
-      if (ConfigManager.getConfig().getBoolean("log-player-transactions", true)) {
+      if (ConfigManager.getConfig().getBoolean("transactions.log-console", true)) {
          logPlayerTransactions = true;
       }
 
-      if (ConfigManager.getConfig().getBoolean("transaction-log", true)) {
+      if (ConfigManager.getConfig().getBoolean("transactions.log-file", true)) {
          logTransactions = true;
       }
 
-      if (ConfigManager.getConfig().getBoolean("advanced-transaction-log", true)) {
+      if (ConfigManager.getConfig().getBoolean("transactions.log-database", true)) {
          advancedTransactionStore = true;
       }
 
-      if (ConfigManager.getConfig().getBoolean("on-screen-title", true)) {
+      if (ConfigManager.getConfig().getBoolean("transactions.show-title", true)) {
          onScreenTitle = true;
       }
 
-      if (ConfigManager.getConfig().getBoolean("enable-discordsrv-hook") && plugin.getServer().getPluginManager().getPlugin("DiscordSRV") != null) {
+      if (ConfigManager.getIntegrations() != null
+         && ConfigManager.getIntegrations().getBoolean("discord-srv.enabled")
+         && plugin.getServer().getPluginManager().getPlugin("DiscordSRV") != null) {
          if (DiscordSRV.isReady) {
-            discordSRV = new DiscordSRVProvider(plugin, ConfigManager.getConfig().getConfigurationSection("discordsrv-transactions"));
+            discordSRV = new DiscordSRVProvider(plugin, ConfigManager.getIntegrations().getConfigurationSection("discord-srv.transactions"));
          } else {
             DiscordSRV.api.subscribe(discordSRV = new DiscordSRVProvider(plugin));
             infoMessage("Waiting for DiscordSRV to initialize...");
          }
       }
 
-      if (ConfigManager.getConfig().getBoolean("debug")) {
+      if (ConfigManager.getConfig().getBoolean("debug.enabled")) {
          debug = true;
       }
 
-      if (ConfigManager.getConfig().getBoolean("dev-debug")) {
+      if (ConfigManager.getConfig().getBoolean("debug.verbose")) {
          devDebug = true;
       }
 

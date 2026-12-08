@@ -69,7 +69,7 @@ public class SpawnerManager {
          PlayerInteractEvent.getHandlerList().unregister(this.interactEvent);
       }
 
-      SpawnerManager.Provider provider = SpawnerManager.Provider.getFromString(ConfigManager.getConfig().getString("spawner-provider", "DEFAULT"));
+      SpawnerManager.Provider provider = SpawnerManager.Provider.getFromString(ConfigManager.getModules().getString("spawners.provider", "DEFAULT"));
       SpawnerProvider spawnerProvider = this.setup(provider, false);
       if (spawnerProvider == null && !this.waiting) {
          this.provider = this.initProvider(SpawnerManager.Provider.DEFAULT, null);
@@ -146,8 +146,8 @@ public class SpawnerManager {
                         this.wait(provider, null);
                      }
 
-                     ConfigManager.getConfig().set("spawner-provider", SpawnerManager.Provider.SILKSPAWNERSV2.name());
-                     ConfigManager.saveConfig();
+                     ConfigManager.getModules().set("spawners.provider", SpawnerManager.Provider.SILKSPAWNERSV2.name());
+                     ConfigManager.saveModules();
                   } catch (ClassNotFoundException exception) {
                      SendMessage.warnMessage(getLog(Lang.FAILED_SPAWNER_PROVIDER_INTEGRATION.get(), provider.getName()));
                   }
@@ -284,16 +284,16 @@ public class SpawnerManager {
          case DEFAULT:
             return new DefaultSpawnerProvider(
                this.plugin,
-               !ConfigManager.getConfig().getBoolean("allow-spawner-type-change") ? (this.interactEvent = new SpawnerInteractEvent()) : null,
-               ConfigManager.getConfig().getBoolean("enable-spawnerplace") ? (this.placeEvent = new SpawnerPlaceEvent(this.plugin)) : null,
-               ConfigManager.getConfig().getBoolean("enable-spawnerbreak") ? (this.breakEvent = new SpawnerBreakEvent(this.plugin)) : null
+               !ConfigManager.getModules().getBoolean("spawners.allow-type-change") ? (this.interactEvent = new SpawnerInteractEvent()) : null,
+               ConfigManager.getModules().getBoolean("spawners.allow-place") ? (this.placeEvent = new SpawnerPlaceEvent(this.plugin)) : null,
+               ConfigManager.getModules().getBoolean("spawners.allow-break") ? (this.breakEvent = new SpawnerBreakEvent(this.plugin)) : null
             );
          default:
             return new DefaultSpawnerProvider(
                this.plugin,
-               !ConfigManager.getConfig().getBoolean("allow-spawner-type-change") ? (this.interactEvent = new SpawnerInteractEvent()) : null,
-               ConfigManager.getConfig().getBoolean("enable-spawnerplace") ? (this.placeEvent = new SpawnerPlaceEvent(this.plugin)) : null,
-               ConfigManager.getConfig().getBoolean("enable-spawnerbreak") ? (this.breakEvent = new SpawnerBreakEvent(this.plugin)) : null
+               !ConfigManager.getModules().getBoolean("spawners.allow-type-change") ? (this.interactEvent = new SpawnerInteractEvent()) : null,
+               ConfigManager.getModules().getBoolean("spawners.allow-place") ? (this.placeEvent = new SpawnerPlaceEvent(this.plugin)) : null,
+               ConfigManager.getModules().getBoolean("spawners.allow-break") ? (this.breakEvent = new SpawnerBreakEvent(this.plugin)) : null
             );
       }
    }

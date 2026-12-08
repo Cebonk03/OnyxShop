@@ -49,7 +49,7 @@ public class PlaceholderProvider {
    public PlaceholderProvider(OnyxShop plugin) {
       this.plugin = plugin;
       this.defaultMessage = this.format(Lang.TRANSACTION_PLACEHOLDER_DEFAULT.get().getLegacy());
-      int cacheSeconds = ConfigManager.getConfig().getInt("placeholders.dynamic-prices-placeholder-cache", 20);
+      int cacheSeconds = ConfigManager.getConfig().getInt("placeholders.dynamic-price-cache-seconds", 20);
       this.DYNAMIC_BUY_PRICES_CACHE = CacheBuilder.newBuilder().expireAfterWrite(cacheSeconds, TimeUnit.SECONDS).build();
       this.DYNAMIC_SELL_PRICES_CACHE = CacheBuilder.newBuilder().expireAfterWrite(cacheSeconds, TimeUnit.SECONDS).build();
       this.expansion = new PAPIExpansion(this);
@@ -259,7 +259,7 @@ public class PlaceholderProvider {
    }
 
    private void enablePlaceholderStore() {
-      int intervalTicks = ConfigManager.getConfig().getInt("placeholders.transaction-cache") * 20;
+      int intervalTicks = ConfigManager.getConfig().getInt("placeholders.transaction-cache-seconds") * 20;
       if (intervalTicks < 200) {
          intervalTicks = 200;
       }

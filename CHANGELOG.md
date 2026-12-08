@@ -103,6 +103,21 @@ changes accumulated before the first public release.
 
 ### Changed
 
+- Split the configuration into four purpose-scoped files: `config.yml` (language, economy, storage,
+  scheduler, performance, debug, items, selling, transactions, players, placeholders, commands),
+  `modules.yml` (dynamic pricing, seasonal pricing, discounts, sell multipliers, shop stands, spawners,
+  events), `integrations.yml` (DiscordSRV, update checker, bStats, marketplace) and `gui.yml` (menus,
+  navigation bars, transaction screens, lore, sounds, bedrock). Keys are kebab-case with explicit units
+  (`-millis`, `-ticks`, `-seconds`, `-percent`) and the switchable feature sections each own an `enabled` key. The
+  shipped GUI was restyled: black menu fills, cyan/light-blue/lime navigation bars, a player-head
+  profile card showing balance and level, and centred confirm buttons behind red/lime amount controls.
+- Debug logging now defaults to off; verbose developer output moved to `debug.verbose`.
+- Blocked worlds moved from `disabled-worlds-per-command` plus the global `enable-disabled-worlds`
+  switch to `commands.<name>.disabled-worlds`, where a non-empty list is the switch.
+- Level rewards are the `events.level-rewards.rewards.<level>` map; levels 20/25/30 now pay the
+  configured high-tier amount instead of the standard one.
+- Layout uploads treat `config.yml` plus `modules.yml` as the single opt-in toggle, always include
+  `gui.yml`, and never upload the server-specific `integrations.yml`.
 - Replaced the shaded Quartz scheduler and its vendored jar with an in-process cron evaluator
   (`util.cron.CronExpression`); expression syntax, configured scheduler timezone, next-fire timestamps,
   and the change/warn logging around restock and rotation schedules are unchanged. On MySQL/PostgreSQL
@@ -129,10 +144,17 @@ changes accumulated before the first public release.
 - Added a reset-order regression test proving a queued stock write cannot land after the reset batch.
 - Added safe-buy/safe-sell return-value tests for finite and unlimited stock/limit modes.
 - Added navbar-aware screen-size tests for configured rows and auto-sized single-result searches.
-- Full suite: 48 tests, 0 failures, 0 errors.
+- Added configuration-shape and read-coverage tests: the four packaged files must contain the new
+  roots, and every literal key read through `getConfig`/`getModules`/`getIntegrations`/`getGui` must
+  resolve in the file that owns it.
+- Full suite: 94 tests, 0 failures, 0 errors.
 
 ### Compatibility
 
-- No database schema migration or config migration is required for these changes.
+- No database schema migration is required for these changes.
+- There is no configuration migration for the previous `config.yml`/`gui.yml` layout. Delete (or start
+  with a fresh) `plugins/OnyxShop/` folder so `config.yml`, `modules.yml`, `integrations.yml` and
+  `gui.yml` regenerate from the packaged defaults; keys carried over from the old layout are ignored.
+  Shop files (`shops/`, `example.yml`), `lang/` and `enchant-costs.yml` keep their current shape.
 - Existing pre-release SQLite/MySQL/PostgreSQL databases remain loadable; verify upgrades on a copy, not
   against live data.

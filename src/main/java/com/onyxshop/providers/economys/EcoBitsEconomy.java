@@ -21,7 +21,7 @@ import org.bukkit.OfflinePlayer;
  * Economy provider bridging the EcoBits plugin API.
  *
  * Wraps EcoBits currencies resolved by id or the first registered currency.
- * Currency strings come from {@code currency-formats.ecobits[:currency]}.
+ * Currency strings come from {@code economy.currency-formats.ecobits[:currency]}.
  */
 public class EcoBitsEconomy implements EconomyProvider {
    private String currency;
@@ -90,9 +90,9 @@ public class EcoBitsEconomy implements EconomyProvider {
          SendMessage.infoMessage("Successfully hooked into EcoBits and using default currency: " + currencyKey + "(" + this.cur.getName() + ")");
       }
 
-      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.ecobits:" + currencyKey);
+      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.ecobits:" + currencyKey);
       if (!ConfigManager.getConfig().contains(pathIgnoreCase)) {
-         pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.ecobits");
+         pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.ecobits");
       }
 
       this.formatSingular(pathIgnoreCase);

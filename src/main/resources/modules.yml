@@ -1,0 +1,268 @@
+# OnyxShop feature modules
+# Every module owns its own 'enabled' switch. Core settings live in config.yml,
+# third-party hooks in integrations.yml and presentation in gui.yml.
+
+#--------------------------------------------DynamicPricing---------------------------------------------
+
+# Simple explanation of DynamicPricing:
+# Items will be worth more or less depending on supply and demand meaning, example:
+# When players are selling a lot of dirt, the item's buy and sell price in the shop will drop, as more items will be inside the market.
+# When players are buying a lot of dirt, the item's buy and sell price in the shop will go up again, as fewer items will be inside the market.
+dynamic-pricing:
+  # Enable or disable DynamicPricing here
+  enabled: false
+
+  # This feature is only available when the database type is SQLLite,
+  # Which acts as a fallback which saves the cache to database every set period to prevent data loss caused by server crashes
+  save-interval: 1h
+
+  # Percentage in price difference for min. and max. sell price
+  # Ex: 25% means that items which sell for 20$, minimum can cost 15$ and maximum 25$ depending on demand and supply
+  sell-price-range-percent: 25
+
+  # Percentage in price difference for min. and max. buy price
+  # Ex: 35% means that items which are bought for 50$, minimum can cost 32.5$ and maximum 67.5$ depending on demand and supply
+  buy-price-range-percent: 35
+
+  # The maximum (virtual) stock a item can have
+  # When a item has more (virtual) stock, the price will increase/decrease more when items are bought/sold
+  # On the other hand, when items have less (virtual) stock, their prices will increase/decrease slower when bought/sold
+  # Default is 250 which means that the item needs to be sold/bought 125 times
+  # before the minimum price(defaultPrice - priceScaling) or maximum price(defaultPrice + priceScaling) is reached
+  # Expensive items(items with overall high prices) in shop will reach their minimum/maximum prices quicker compared to cheaper items
+  # Tip: It is possible to change the maxStock setting per section or per item manually to override this and get different results per section/item
+  max-stock: 250
+
+  # The minimum amount of (virtual) stock a item can have
+  min-stock: 10
+
+  # The default rate of price restoration is similar to the rate at which prices raise/drop in DynamicPricing, aka it is bound to the price of the item by default
+  price-restoration:
+    # When enabled, shop items with a dynamic price, will automatically restore prices back to their original price(prices configured in config) in a configurable time frame
+    enabled: true
+    # The time frame the plugin will check for dynamic price restoration
+    interval: 5m
+    # The percent at which the price will raise/drop towards the original price every configured interval(default 5 minutes)
+    percent-per-interval: 1.0
+    # Whether the plugin should log in console when an item's dynamic price has fully restored to its original price
+    log: false
+
+#------------------------------------------------Seasons------------------------------------------------
+
+# In combination with the plugin RealisticSeasons, it is possible to add price modifiers for items per season
+seasonal-pricing:
+  enabled: false
+
+  # All price modifiers below are calculated of the original price specified inside the shops.yml
+  # For example: +50% on an item with buy price of $7 = (7+50%) $10.5
+  # Note that when a season changes, all prices will reset to the original price configured in your shops.yml,
+  # meaning that if on the same shop/item a multiplier for the new seasons is present, it'll be calculated of the original price.
+  #
+  # Shape: <season> -> <shop section> -> {all | page<N>:items:<slot>: "<+/-percent>"}
+  modifiers:
+    Spring:
+      Dyes:
+        # Increased amount of flowers in Spring
+        all: "-50%"
+      Food:
+        # Increased amount of mobs spawn in Spring
+        all: "-25%"
+      Blocks:
+        # No ice will spawn in Spring
+        "page1:items:6": "+50%"
+      Spawners:
+        # Increased amount of Sheeps spawn in Spring
+        "page1:items:26": "-25%"
+        # Increased amount of Cows spawn in Spring
+        "page1:items:10": "-25%"
+        # Increased amount of Rabbits spawn in Spring
+        "page1:items:25": "-25%"
+        # Increased amount of Chickens spawn in Spring
+        "page1:items:8": "-25%"
+      Farming:
+        # Players will require Leather armor to warm up
+        "page1:items:15": "+30%"
+    Summer:
+      Farming:
+        # Most crops/plants will grow twice as fast in Summer
+        all: "+35%"
+    Fall:
+      Spawners:
+        # Increased amount of Mooshrooms spawn
+        "page1:items:20": "-50%"
+        # Increased amount of frogs spawn
+        "page1:items:13": "-50%"
+        # Increased amount of Spiders spawn
+        "page1:items:31": "-40%"
+        # Increased amount of Cave Spiders spawn
+        "page1:items:7": "-25%"
+      Farming:
+        # Increased amount of Red Mushrooms spawn
+        "page1:items:24": "-75%"
+        # Increased amount of Brown Mushrooms spawn
+        "page1:items:7": "-75%"
+      Mobs:
+        # Increased amount of foxes spawn
+        "page1:items:18": "+25%"
+    Winter:
+      Blocks:
+        # Increased amount of Ice will spawn
+        "page1:items:6": "+50%"
+      Spawners:
+        # Increased amount of Wolves will spawn
+        "page1:items:35": "-50%"
+      Farming:
+        # Most crops/plants won't grow in Winter
+        all: "-20%"
+        # Players will require Leather armor to warm up
+        "page1:items:15": "+45%"
+
+  # Should shop items notify players when a seasonal price is present?
+  # When this is enabled, shop items with a seasonal price will display so in there shop lore
+  lore-icons:
+    enabled: true
+    Spring:
+      icon: '&6&l☘'
+    Summer:
+      icon: '&e&l☀'
+    Fall:
+      icon: '&c☔'
+    Winter:
+      icon: '&b&l❄'
+
+#-----------------------------------------------Discounts-----------------------------------------------
+
+discounts:
+  # Enable or disable discounts inside the shop
+  enabled: false
+
+  # Here you can set all discounts active inside the shop
+  # Every entry is a shop section that holds the permission nodes with its discounts
+  # Use 'all' as the section to give a discount on items inside any section
+  by-section:
+    # Section blocks
+    Blocks:
+      # Players with the permission node OnyxShop.discounts.vip inside your permissions system will get 20% discount on every item inside this section.
+      vip: 20
+      # Players with the permission node OnyxShop.discounts.gold inside your permissions system will get 5% discount on every item inside this section.
+      gold: 5
+    Farming:
+      vip: 15
+    Redstone:
+      diamond: 30
+    all: # Players will get 2.5% discount on any item inside any section they buy items from
+      coal: 2.5
+
+  # If a player has for example access to 2 permission discounts inside the same shop section, the discount with the highest value will be active
+
+#--------------------------------------------SellMultipliers--------------------------------------------
+
+sell-multipliers:
+  # Enable or disable sell multipliers
+  enabled: false
+
+  # Configure this option to use sell multipliers
+  # Every entry is a shop section that holds the permission nodes with its multipliers
+  by-section:
+    all:
+      # Players with the permission 'OnyxShop.sell-multipliers.vip' will get an 20% multiplier on any item
+      vip: 20
+      # Players with the permission 'OnyxShop.sell-multipliers.gold' will get an 2.5% multiplier on any item
+      gold: 2.5
+      # Players with the permission 'OnyxShop.sell-multipliers.coal' will get an 1% multiplier on any item
+      coal: 1
+    Spawners:
+      # Players with the permission 'OnyxShop.sell-multipliers.gold' will get an extra 10% multiplier in this section
+      gold: 12.5
+
+  # If a player has for example access to 2 sell multipliers inside the same shop section, the multiplier with the highest value will be active
+
+#-----------------------------------------------ShopStands-----------------------------------------------
+
+# ShopStands allow physical stands to be placed down as blocks,
+# allowing players to right/left-click the stand to purchase the item linked
+shop-stands:
+  # Enable or disable the module
+  enabled: false
+  # Set the default behavior for holograms from a ShopStand
+  # TIP: When enabled, the holograms of shop stands can still be disabled individually by shift clicking the stand
+  holograms: true
+
+# ShopStands is a separate module of the plugin, so when disabled, it will completely disable this feature and its listeners
+# Due to its smart design, ShopStands aren't persistent(1.13+) unlike regular entities, and the impact on performance is minimal
+
+#--------------------------------------------SpawnerProvider--------------------------------------------
+
+# NOTE: Changing any of the below settings requires a server restart to take effect
+
+spawners:
+  # This option can be used to set an external spawner provider to use for the spawners inside the shop
+  # Available values:
+  # DISABLED = This will disable both spawner place and break event which disables the spawner provider
+  # DEFAULT = The default spawner provider inside OnyxShop
+  # AUTO = Automatically searches for compatible spawner provider, if no provider was found, DEFAULT will be used
+  # SILKSPAWNERS = An external spawner provider created by Timbru(1.18)
+  # SILKSPAWNERSV2 = An external spawner provider created by CandC_9_12(1.19)
+  # WILDSTACKER = An external spawner provider that can stack & upgrade spawners
+  # ULTIMATESTACKER = An external spawner provider that can stack spawners
+  # ROSESTACKER = An external spawner provider that can stack spawners
+  # EPICSPAWNERS = An external spawner provider that can stack spawners
+  # UPGRADEABLE_SPAWNERS = An external spawner provider that allows to upgrade spawners
+  # MINEABLESPAWNERS = An external spawner provider
+  # SPAWNERMETA = An external spawner provider that can stack & upgrade spawners
+  # SPAWNERLEGACY = The premium version of SpawnerMeta with more features/customize-ability
+  # SMART_SPAWNER = A spawner provider which supports stacking spawners
+  # PURPUR = Build in spawner provider in Purpur servers
+  # NOTE: When there is no spawner provider set, the default will be used
+  provider: AUTO
+
+  # If you set this to 'false' you can only place spawners that are bought, you won't be able to get them back with an (Silk Touch) pickaxe.
+  allow-break: true
+
+  # When this option is set to false, you will no longer be able to place spawners bought from the shop with the OnyxShop spawner system.
+  allow-place: true
+
+  # This option disallows players to right-click a spawner with a spawn egg to change its spawned type when disabled
+  # This is default Minecraft behavior and is disabled by default by OnyxShop to prevent players from exploiting this feature
+  # Though, if you still wanted to allow players to do this(like in default Minecraft), you may set this option to 'true'
+  allow-type-change: false
+
+  # This option will disable/enable the XP dropped when a spawner is broken.
+  drop-experience: false
+
+  # This option defines whether the default spawner provider should be able to mine vanilla spawners aswell
+  only-plugin-spawners: false
+
+  # Set the items that are allowed to break a spawner
+  # If a spawner gets broken with another item then listed here, the spawner will not be given to the player
+  break-tools:
+    - material: DIAMOND_PICKAXE
+      enchantments:
+      - "SILK_TOUCH"
+    - material: IRON_PICKAXE
+      enchantments:
+      - "SILK_TOUCH"
+      - "EFFICIENCY:2" # This means that the pickaxe needs ATLEAST efficiency 2 for a spawner to be mined
+    - material: NETHERITE_PICKAXE
+      enchantments:
+      - "SILK_TOUCH"
+
+# NOTE: When any other 3rd party spawner provider is enabled and setup, these options will no longer work since they are not controlled anymore by OnyxShop
+
+#-----------------------------------------------Events--------------------------------------------------
+
+events:
+  # Here you can enable or disable the JoinMessage
+  join-message: false
+
+  level-rewards:
+    # Here you can enable or disable the level rewards
+    enabled: false
+    # The amount of money a player gets when reaching the configured level
+    rewards:
+      5: 10
+      10: 10
+      15: 10
+      20: 50
+      25: 50
+      30: 50

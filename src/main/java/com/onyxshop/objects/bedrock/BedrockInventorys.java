@@ -37,9 +37,9 @@ public class BedrockInventorys {
    }
 
    public void reload() {
-      this.gridForms = ConfigManager.getGui().getBoolean("bedrock-forms.use-grid-forms", false);
-      this.onlyForToutch = ConfigManager.getGui().getBoolean("bedrock-forms.only-enable-for-touch-devices", false);
-      this.doubleClickForToutch = ConfigManager.getGui().getBoolean("bedrock-forms.use-double-click-for-touch-devices", true);
+      this.gridForms = ConfigManager.getGui().getBoolean("bedrock.forms.grid", false);
+      this.onlyForToutch = ConfigManager.getGui().getBoolean("bedrock.forms.touch-only", false);
+      this.doubleClickForToutch = ConfigManager.getGui().getBoolean("bedrock.forms.double-click-touch", true);
       BedrockItemIcons.init(this.plugin);
    }
 

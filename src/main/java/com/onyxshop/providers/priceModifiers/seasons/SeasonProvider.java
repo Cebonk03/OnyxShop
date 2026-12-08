@@ -74,8 +74,8 @@ public class SeasonProvider implements Listener {
       if (seasonKey == null) {
          return new Season("null", "null", seasonType);
       } else {
-         String icon = ConfigManager.getConfig().getString("seasonal-lore." + seasonKey + ".icon", "null");
-         String name = ConfigManager.getConfig().getString("seasonal-lore." + seasonKey + ".name", "null");
+         String icon = ConfigManager.getModules().getString("seasonal-pricing.lore-icons." + seasonKey + ".icon", "null");
+         String name = ConfigManager.getModules().getString("seasonal-pricing.lore-icons." + seasonKey + ".name", "null");
          return new Season(ChatUtil.formatColors(icon), ChatUtil.formatColors(name), seasonType);
       }
    }
@@ -147,7 +147,7 @@ public class SeasonProvider implements Listener {
    }
 
    private String matchConfig(SeasonType seasonType) {
-      for (String sectionId : ConfigManager.getConfig().getConfigurationSection("season-price-modifiers").getKeys(false)) {
+      for (String sectionId : ConfigManager.getModules().getConfigurationSection("seasonal-pricing.modifiers").getKeys(false)) {
          if (seasonType.name().equalsIgnoreCase(sectionId)) {
             return sectionId;
          }
@@ -157,9 +157,9 @@ public class SeasonProvider implements Listener {
    }
 
    private int getModifier(String configPath) {
-      String rawValue = ConfigManager.getConfig().getString(configPath, null);
+      String rawValue = ConfigManager.getModules().getString(configPath, null);
       if (rawValue == null) {
-         SendMessage.errorMessage(Lang.INVALID_SEASON_MODIFIER.get().replace("%path%", configPath).replace("%current%", ConfigManager.getConfig().get(configPath) + ""));
+         SendMessage.errorMessage(Lang.INVALID_SEASON_MODIFIER.get().replace("%path%", configPath).replace("%current%", ConfigManager.getModules().get(configPath) + ""));
          return 0;
       } else {
          rawValue = rawValue.replace("%", "");
@@ -172,7 +172,7 @@ public class SeasonProvider implements Listener {
          } catch (NumberFormatException exception) {
          }
 
-         SendMessage.errorMessage(Lang.INVALID_SEASON_MODIFIER.get().replace("%path%", configPath).replace("%current%", ConfigManager.getConfig().get(configPath) + ""));
+         SendMessage.errorMessage(Lang.INVALID_SEASON_MODIFIER.get().replace("%path%", configPath).replace("%current%", ConfigManager.getModules().get(configPath) + ""));
          return 0;
       }
    }
@@ -216,11 +216,11 @@ public class SeasonProvider implements Listener {
          LinkedHashMap modifiersByItem = new LinkedHashMap();
          int loadedCount = 0;
 
-         for (String sectionId : ConfigManager.getConfig().getConfigurationSection("season-price-modifiers." + seasonKey).getKeys(false)) {
-            for (String price : ConfigManager.getConfig().getConfigurationSection("season-price-modifiers." + seasonKey + "." + sectionId).getKeys(false)) {
+         for (String sectionId : ConfigManager.getModules().getConfigurationSection("seasonal-pricing.modifiers." + seasonKey).getKeys(false)) {
+            for (String price : ConfigManager.getModules().getConfigurationSection("seasonal-pricing.modifiers." + seasonKey + "." + sectionId).getKeys(false)) {
                String itemPath = sectionId + "." + price.replace(":", ".");
                if (lenient ? this.existsSoft(itemPath) : this.exists(itemPath)) {
-                  int modifier = this.getModifier("season-price-modifiers." + seasonKey + "." + sectionId + "." + price);
+                  int modifier = this.getModifier("seasonal-pricing.modifiers." + seasonKey + "." + sectionId + "." + price);
                   if (modifier != 0) {
                      loadedCount++;
                      SeasonModifier seasonModifier = new SeasonModifier(world.getName(), modifier);

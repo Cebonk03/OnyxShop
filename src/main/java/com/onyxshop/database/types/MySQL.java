@@ -71,7 +71,7 @@ public class MySQL implements Database {
       return builder.toString();
    }
    private HikariDataSource pool;
-   private final String tablePrefix = ConfigManager.getConfig().getString("mysql.table-prefix");
+   private final String tablePrefix = ConfigManager.getConfig().getString("storage.table-prefix");
    private final String dynamicStock = this.tablePrefix + "dynamicStock";
    private final String maxStocks = this.tablePrefix + "maxStocks";
    private final String originalStock = this.tablePrefix + "original_stocks";
@@ -97,31 +97,31 @@ public class MySQL implements Database {
          hikariConfig.setDriverClassName("com.mysql.cj.jdbc.Driver");
          hikariConfig.setJdbcUrl(
             "jdbc:mysql://"
-               + ConfigManager.getConfig().getString("mysql.host")
+               + ConfigManager.getConfig().getString("storage.mysql.host")
                + ":"
-               + ConfigManager.getConfig().getString("mysql.port")
+               + ConfigManager.getConfig().getString("storage.mysql.port")
                + "/"
-               + ConfigManager.getConfig().getString("mysql.database")
+               + ConfigManager.getConfig().getString("storage.mysql.database")
          );
-         hikariConfig.setUsername(ConfigManager.getConfig().getString("mysql.username"));
-         hikariConfig.setPassword(ConfigManager.getConfig().getString("mysql.password"));
+         hikariConfig.setUsername(ConfigManager.getConfig().getString("storage.mysql.username"));
+         hikariConfig.setPassword(ConfigManager.getConfig().getString("storage.mysql.password"));
          hikariConfig.addDataSourceProperty("userServerPrepStmts", "true");
          hikariConfig.addDataSourceProperty("cachePrepStmts", "true");
          hikariConfig.addDataSourceProperty("prepStmtCacheSize", "250");
          hikariConfig.addDataSourceProperty("prepStmtCacheSqlLimit", "2048");
-         if (ConfigManager.getConfig().contains("mysql.pool.useSSL")) {
-            hikariConfig.addDataSourceProperty("useSSL", ConfigManager.getConfig().getBoolean("mysql.pool.useSSL"));
+         if (ConfigManager.getConfig().contains("storage.mysql.use-ssl")) {
+            hikariConfig.addDataSourceProperty("useSSL", ConfigManager.getConfig().getBoolean("storage.mysql.use-ssl"));
          }
 
-         if (ConfigManager.getConfig().contains("mysql.pool.verifyServerCertificate")) {
-            hikariConfig.addDataSourceProperty("verifyServerCertificate", ConfigManager.getConfig().getBoolean("mysql.pool.verifyServerCertificate"));
+         if (ConfigManager.getConfig().contains("storage.mysql.verify-server-certificate")) {
+            hikariConfig.addDataSourceProperty("verifyServerCertificate", ConfigManager.getConfig().getBoolean("storage.mysql.verify-server-certificate"));
          }
 
          this.pool = new HikariDataSource(hikariConfig);
-         this.pool.setMaxLifetime(ConfigManager.getConfig().getLong("mysql.pool.maximum-lifetime"));
-         this.pool.setIdleTimeout(ConfigManager.getConfig().getLong("mysql.pool.idle-timeout"));
-         this.pool.setMaximumPoolSize(ConfigManager.getConfig().getInt("mysql.pool.maximum-pool-size"));
-         this.pool.setMinimumIdle(ConfigManager.getConfig().getInt("mysql.pool.minimum-idle"));
+         this.pool.setMaxLifetime(ConfigManager.getConfig().getLong("storage.pool.maximum-lifetime-millis"));
+         this.pool.setIdleTimeout(ConfigManager.getConfig().getLong("storage.pool.idle-timeout-millis"));
+         this.pool.setMaximumPoolSize(ConfigManager.getConfig().getInt("storage.pool.maximum-pool-size"));
+         this.pool.setMinimumIdle(ConfigManager.getConfig().getInt("storage.pool.minimum-idle"));
          this.createTables();
          return true;
       } catch (Exception exception) {

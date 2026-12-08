@@ -23,7 +23,7 @@ import org.bukkit.entity.Player;
 
 /**
  * Embeds transaction notifications in Discord through DiscordSRV when the plugin is present.
- * Configuration is read from the {@code discordsrv-transactions} section; when DiscordSRV is not
+ * Configuration is read from the {@code discord-srv.transactions} section of integrations.yml; when DiscordSRV is not
  * installed the provider stays disabled and every method is a no-op.
  */
 public class DiscordSRVProvider {
@@ -79,23 +79,23 @@ public class DiscordSRVProvider {
             this.authorTitle = section.getString("embed.author.title");
          }
 
-         if (section.contains("embed.author.imageURL")) {
-            this.authorImage = section.getString("embed.author.imageURL");
+         if (section.contains("embed.author.image-url")) {
+            this.authorImage = section.getString("embed.author.image-url");
          }
 
          if (section.contains("embed.footer.title")) {
             this.footerTitle = section.getString("embed.footer.title");
          }
 
-         if (section.contains("embed.footer.imageURL")) {
-            this.footerImage = section.getString("embed.footer.imageURL");
+         if (section.contains("embed.footer.image-url")) {
+            this.footerImage = section.getString("embed.footer.image-url");
          }
 
          ArrayList fieldList = new ArrayList();
-         ConfigurationSection fieldsSection = ConfigManager.getConfig().getConfigurationSection("discordsrv-transactions.embed.fields");
+         ConfigurationSection fieldsSection = ConfigManager.getIntegrations().getConfigurationSection("discord-srv.transactions.embed.fields");
          if (fieldsSection != null) {
             for (String fieldKey : fieldsSection.getKeys(false)) {
-               ConfigurationSection fieldSection = ConfigManager.getConfig().getConfigurationSection("discordsrv-transactions.embed.fields." + fieldKey);
+               ConfigurationSection fieldSection = ConfigManager.getIntegrations().getConfigurationSection("discord-srv.transactions.embed.fields." + fieldKey);
                fieldList.add(new DiscordSRVProvider.Field(fieldSection.getString("title"), fieldSection.getString("message")));
             }
          }
@@ -117,11 +117,11 @@ public class DiscordSRVProvider {
 
    @Subscribe
    public void discordReadyEvent(DiscordReadyEvent event) {
-      this.enabled = this.init(ConfigManager.getConfig().getConfigurationSection("discordsrv-transactions"));
+      this.enabled = this.init(ConfigManager.getIntegrations().getConfigurationSection("discord-srv.transactions"));
    }
 
    private int getRGBColor() {
-      String colorHex = ConfigManager.getConfig().getString("discordsrv-transactions.embed.color");
+      String colorHex = ConfigManager.getIntegrations().getString("discord-srv.transactions.embed.color");
       colorHex = colorHex.replace("#", "");
       if (!colorHex.startsWith("0x")) {
          colorHex = "0x" + colorHex;
@@ -130,8 +130,8 @@ public class DiscordSRVProvider {
       try {
          return Color.decode(colorHex).getRGB();
       } catch (NumberFormatException exception) {
-         SendMessage.logDebugMessage(Lang.RGB_COLOR_FORMATTED_WRONG.get().replace("%path%", "discordsrv-transactions.embed.color"));
-         SendMessage.errorItemConfig("discordsrv-transactions.embed.color");
+         SendMessage.logDebugMessage(Lang.RGB_COLOR_FORMATTED_WRONG.get().replace("%path%", "discord-srv.transactions.embed.color"));
+         SendMessage.errorItemConfig("discord-srv.transactions.embed.color");
          return 255;
       }
    }

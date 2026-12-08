@@ -22,7 +22,7 @@ public class SpawnerPlaceEvent implements Listener {
 
    public SpawnerPlaceEvent(OnyxShop plugin) {
       this.plugin = plugin;
-      this.self = ConfigManager.getConfig().getBoolean("only-mine-plugin-spawners");
+      this.self = ConfigManager.getModules().getBoolean("spawners.only-plugin-spawners");
    }
 
    @EventHandler(

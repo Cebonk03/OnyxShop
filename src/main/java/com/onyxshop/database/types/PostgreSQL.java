@@ -71,7 +71,7 @@ public class PostgreSQL implements Database {
       return builder.toString();
    }
    private HikariDataSource pool;
-   private final String tablePrefix = ConfigManager.getConfig().getString("postgresql.table-prefix");
+   private final String tablePrefix = ConfigManager.getConfig().getString("storage.table-prefix");
    private final String dynamicStock = this.tablePrefix + "dynamicStock";
    private final String maxStocks = this.tablePrefix + "maxStocks";
    private final String originalStock = this.tablePrefix + "original_stocks";
@@ -97,32 +97,30 @@ public class PostgreSQL implements Database {
          hikariConfig.setDriverClassName("org.postgresql.Driver");
          hikariConfig.setJdbcUrl(
             "jdbc:postgresql://"
-               + ConfigManager.getConfig().getString("postgresql.host")
+               + ConfigManager.getConfig().getString("storage.postgresql.host")
                + ":"
-               + ConfigManager.getConfig().getString("postgresql.port")
+               + ConfigManager.getConfig().getString("storage.postgresql.port")
                + "/"
-               + ConfigManager.getConfig().getString("postgresql.database")
+               + ConfigManager.getConfig().getString("storage.postgresql.database")
          );
-         hikariConfig.setUsername(ConfigManager.getConfig().getString("postgresql.username"));
-         hikariConfig.setPassword(ConfigManager.getConfig().getString("postgresql.password"));
+         hikariConfig.setUsername(ConfigManager.getConfig().getString("storage.postgresql.username"));
+         hikariConfig.setPassword(ConfigManager.getConfig().getString("storage.postgresql.password"));
          hikariConfig.addDataSourceProperty("cachePrepStmts", "true");
          hikariConfig.addDataSourceProperty("prepStmtCacheSize", "250");
          hikariConfig.addDataSourceProperty("prepStmtCacheSqlLimit", "2048");
-         if (ConfigManager.getConfig().contains("postgresql.pool.ssl")) {
-            hikariConfig.addDataSourceProperty("ssl", ConfigManager.getConfig().getBoolean("postgresql.pool.ssl"));
+         if (ConfigManager.getConfig().contains("storage.postgresql.ssl")) {
+            hikariConfig.addDataSourceProperty("ssl", ConfigManager.getConfig().getBoolean("storage.postgresql.ssl"));
          }
 
-         if (ConfigManager.getConfig().contains("postgresql.pool.sslmode")) {
-            hikariConfig.addDataSourceProperty("sslmode", ConfigManager.getConfig().getString("postgresql.pool.sslmode"));
+         if (ConfigManager.getConfig().contains("storage.postgresql.ssl-mode")) {
+            hikariConfig.addDataSourceProperty("sslmode", ConfigManager.getConfig().getString("storage.postgresql.ssl-mode"));
          }
 
          this.pool = new HikariDataSource(hikariConfig);
-         this.pool.setMaxLifetime(ConfigManager.getConfig().getLong("postgresql.pool.maximum-lifetime", ConfigManager.getConfig().getLong("mysql.pool.maximum-lifetime")));
-         this.pool.setIdleTimeout(ConfigManager.getConfig().getLong("postgresql.pool.idle-timeout", ConfigManager.getConfig().getLong("mysql.pool.idle-timeout")));
-         this.pool.setMaximumPoolSize(
-            ConfigManager.getConfig().getInt("postgresql.pool.maximum-pool-size", ConfigManager.getConfig().getInt("mysql.pool.maximum-pool-size"))
-         );
-         this.pool.setMinimumIdle(ConfigManager.getConfig().getInt("postgresql.pool.minimum-idle", ConfigManager.getConfig().getInt("mysql.pool.minimum-idle")));
+         this.pool.setMaxLifetime(ConfigManager.getConfig().getLong("storage.pool.maximum-lifetime-millis"));
+         this.pool.setIdleTimeout(ConfigManager.getConfig().getLong("storage.pool.idle-timeout-millis"));
+         this.pool.setMaximumPoolSize(ConfigManager.getConfig().getInt("storage.pool.maximum-pool-size"));
+         this.pool.setMinimumIdle(ConfigManager.getConfig().getInt("storage.pool.minimum-idle"));
          this.createTables();
          return true;
       } catch (Exception exception) {

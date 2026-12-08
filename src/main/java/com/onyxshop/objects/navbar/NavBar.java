@@ -459,13 +459,13 @@ public class NavBar extends CreateItem {
    }
 
    public void loadNavBars() {
-      this.mainMenuNavBar = new NavBar.InventoryNavBar(ConfigManager.getGui().getConfigurationSection("main-menu-nav-bar"));
-      this.transactionNavBar = new NavBar.InventoryNavBar(ConfigManager.getGui().getConfigurationSection("transaction-screens-nav-bar"));
-      this.sellGUINavBar = new NavBar.InventoryNavBar(ConfigManager.getGui().getConfigurationSection("sellgui-nav-bar"));
-      this.searchNavBar = new NavBar.InventoryNavBar(ConfigManager.getGui().getConfigurationSection("shop-search-nav-bar"));
+      this.mainMenuNavBar = new NavBar.InventoryNavBar(ConfigManager.getGui().getConfigurationSection("navigation-bars.main"));
+      this.transactionNavBar = new NavBar.InventoryNavBar(ConfigManager.getGui().getConfigurationSection("navigation-bars.transactions"));
+      this.sellGUINavBar = new NavBar.InventoryNavBar(ConfigManager.getGui().getConfigurationSection("navigation-bars.sellgui"));
+      this.searchNavBar = new NavBar.InventoryNavBar(ConfigManager.getGui().getConfigurationSection("navigation-bars.search"));
       this.loadShopNavBars();
       if (this.plugin.shopStands) {
-         this.shopStandsNavBar = new NavBar.InventoryNavBar(ConfigManager.getGui().getConfigurationSection("shopstands-transaction-screens-nav-bar"));
+         this.shopStandsNavBar = new NavBar.InventoryNavBar(ConfigManager.getGui().getConfigurationSection("navigation-bars.shopstand-transactions"));
       }
    }
 
@@ -474,7 +474,7 @@ public class NavBar extends CreateItem {
          this.shopNavBars.clear();
       }
 
-      this.shopsNavBar = new NavBar.InventoryNavBar(ConfigManager.getGui().getConfigurationSection("shops-nav-bar"));
+      this.shopsNavBar = new NavBar.InventoryNavBar(ConfigManager.getGui().getConfigurationSection("navigation-bars.shops"));
       this.plugin.getShopSections().forEach(this::loadShopNavBar);
    }
 
@@ -554,10 +554,10 @@ public class NavBar extends CreateItem {
    }
 
    public void createCustomPlayerProfile() {
-      if (!ConfigManager.getGui().getBoolean("custom-bedrock-player-profile.enabled", true)) {
+      if (!ConfigManager.getGui().getBoolean("bedrock.player-profile.enabled", true)) {
          this.customPlayerProfile = null;
       } else {
-         ConfigurationSection section = ConfigManager.getGui().getConfigurationSection("custom-bedrock-player-profile.item");
+         ConfigurationSection section = ConfigManager.getGui().getConfigurationSection("bedrock.player-profile.item");
          if (section != null && !section.getKeys(false).isEmpty()) {
             this.customPlayerProfile = this.createFillItem(section, null);
          } else {

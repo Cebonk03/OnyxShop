@@ -85,9 +85,9 @@ public class ItemEconomy implements EconomyProvider, DelayedItemProvider {
             SendMessage.logDebugMessage("Ignored tags: " + String.join(", ", this.iTags));
          }
 
-         String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.item:" + this.itemFormat.getId());
+         String pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.item:" + this.itemFormat.getId());
          if (!ConfigManager.getConfig().contains(pathIgnoreCase)) {
-            pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.item");
+            pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.item");
          }
 
          String materialName = plugin.getMaterialName(this.item.getType().toString());

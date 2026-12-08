@@ -41,15 +41,15 @@ public class UpdateHandler {
    public static final long token = new SecureRandom().nextLong();
 
    private static String getEndpoint() {
-      String configuredEndpoint = ConfigManager.getConfig().getString("cloud-features.endpoint", "");
+      String configuredEndpoint = ConfigManager.getIntegrations().getString("marketplace.endpoint", "");
       return configuredEndpoint.isEmpty() ? s : configuredEndpoint;
    }
 
    public static String getData() {
       return "i/?user_id="
-         + ConfigManager.getConfig().getString("cloud-features.user-id", "0")
+         + ConfigManager.getIntegrations().getString("marketplace.user-id", "0")
          + "&nonce="
-         + ConfigManager.getConfig().getString("cloud-features.nonce", "0")
+         + ConfigManager.getIntegrations().getString("marketplace.nonce", "0")
          + "&key="
          + token
          + "&uuid=";
@@ -175,8 +175,8 @@ public class UpdateHandler {
    }
 
    private static boolean downloadFile(String version, File targetFile) {
-      String endpoint = ConfigManager.getConfig().getString("update-checker.endpoint", "");
-      String downloadToken = ConfigManager.getConfig().getString("update-checker.download-token", "");
+      String endpoint = ConfigManager.getIntegrations().getString("update-checker.endpoint", "");
+      String downloadToken = ConfigManager.getIntegrations().getString("update-checker.download-token", "");
       if (endpoint.isEmpty() || downloadToken.isEmpty()) {
          SendMessage.errorMessage(Lang.UPDATE_DISABLED.get());
          return false;

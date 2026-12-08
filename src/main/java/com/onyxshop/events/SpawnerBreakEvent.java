@@ -35,9 +35,9 @@ public class SpawnerBreakEvent implements Listener {
 
    public SpawnerBreakEvent(OnyxShop plugin) {
       this.plugin = plugin;
-      this.dropEXP = ConfigManager.getConfig().getBoolean("player-placed-spawners-drop-exp");
-      this.self = ConfigManager.getConfig().getBoolean("only-mine-plugin-spawners");
-      this.interact = ConfigManager.getConfig().getBoolean("allow-spawner-type-change");
+      this.dropEXP = ConfigManager.getModules().getBoolean("spawners.drop-experience");
+      this.self = ConfigManager.getModules().getBoolean("spawners.only-plugin-spawners");
+      this.interact = ConfigManager.getModules().getBoolean("spawners.allow-type-change");
    }
 
    public void initDelayed() {

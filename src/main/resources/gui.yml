@@ -8,41 +8,16 @@
 
 #---------------------------------------------Inventory's------------------------------------------------
 
-# The delay between clicks in GUI's in milliseconds
-click-cooldown: 125
+general:
+  # The delay between clicks in GUI's in milliseconds
+  # Note: This option requires a server restart for changes
+  click-cooldown-millis: 125
 
-# Note: This option requires a server restart for changes
-
-# Whether the previous GUI menu should open when pressing the escape button
-# Example: Pressing escape to close the inventory when inside the buy/sell screen, will open the shop page of the shop section from this item
-escape-back: false
-
-# This option will respect the disabled back button
-# Note: This option requires a server restart for changes
-
-main-menu:
-  # The size of the main shop inventory in rows
-  # Possible values: 2 | 3 | 4 | 5 | 6
-  # Note that the navigation bar also is 1 row(unless disabled)
-  gui-rows: 6
-  # The fill item for inside the main menu which will fill empty spots
-  fill-item:
-    material: "GRAY_STAINED_GLASS_PANE"
-    name: " "
-    enable: true
-
-shop-search:
-  # Enabled/disables the command /shop search
-  enabled: true
-  # Allows to change the default search method used by /shop search
-  # Possible values are 'BY_NAME', 'BY_TYPE'
-  default-mode: BY_NAME
-  # Whether to include items from hidden shop sections in the search menu
-  hidden-shops: true
-  # The shop category's which its items shouldn't be listed in the /shop search menu
-  excluded-shops:
-  - Example_Shop
-  - AdminShop
+  # Whether the previous GUI menu should open when pressing the escape button
+  # Example: Pressing escape to close the inventory when inside the buy/sell screen, will open the shop page of the shop section from this item
+  # This option will respect the disabled back button
+  # Note: This option requires a server restart for changes
+  escape-back: false
 
 # Assign custom click actions when clicking a shop item
 # Possible actions: BUY, SELL, SELL_ALL, GUI_EDITOR
@@ -55,21 +30,47 @@ click-mappings:
 
 # These are globally specified mappings, meaning if a section does not override these mappings, it will default to this
 
-# Inventory settings for the /sellgui screen
-sellgui-screen:
-  gui-rows: 6
+#-----------------------------------------------Menus---------------------------------------------------
 
-#  items:
-#    filler1:
-#      material: GRAY_STAINED_GLASS_PANE
-#      name: " "
-#      slot: 1-9,10,18,19,27,28,36,37,45
+menus:
+  main:
+    # The size of the main shop inventory in rows
+    # Possible values: 2 | 3 | 4 | 5 | 6
+    # Note that the navigation bar also is 1 row(unless disabled)
+    rows: 6
+    # The fill item for inside the main menu which will fill empty spots
+    fill-item:
+      material: "BLACK_STAINED_GLASS_PANE"
+      name: " "
+      enabled: true
 
-# Inventory settings for the /shop search result screen
-shop-search-screen:
-  # Set to any amount from 1-6 to set the size of the inventory
-  # leave at -1 to make the size automatically adjust to how many items fit inside the inventory
-  gui-rows: -1
+  # Inventory settings for the /sellgui screen
+  sellgui:
+    rows: 6
+
+  #  items:
+  #    filler1:
+  #      material: BLACK_STAINED_GLASS_PANE
+  #      name: " "
+  #      slot: 1-9,10,18,19,27,28,36,37,45
+
+  search:
+    # Enabled/disables the command /shop search
+    enabled: true
+    # Set to any amount from 1-6 to set the size of the inventory
+    # leave at -1 to make the size automatically adjust to how many items fit inside the inventory
+    rows: -1
+    # Allows to change the default search method used by /shop search
+    # Possible values are 'BY_NAME', 'BY_TYPE'
+    default-mode: BY_NAME
+    # Whether to include items from hidden shop sections in the search menu
+    include-hidden-shops: true
+    # The shop category's which its items shouldn't be listed in the /shop search menu
+    excluded-shops:
+    - Example_Shop
+    - AdminShop
+
+#------------------------------------------NavigationBars------------------------------------------------
 
 # These settings allow you to customize the items in the bottom row of the GUI, aka the navigation bar
 # Valid placeholders:
@@ -89,250 +90,272 @@ shop-search-screen:
 # PAGE_NEXT = Open the next page when clicked
 # BACK = Open the previous menu when clicked
 
-# The navigation bar that appears in the main menu
-main-menu-nav-bar:
-  enabled: true
-  items:
-    1:
-      material: player_head
-      skullowner: '%player_name%'
-      name: '%player_displayname%'
-      lore:
-        - '%translations-money%: &c%player_balance%'
-    2:
-      material: GRAY_STAINED_GLASS_PANE
-      name: " "
-    3:
-      material: GRAY_STAINED_GLASS_PANE
-      name: " "
-    4:
-      material: GRAY_STAINED_GLASS_PANE
-      name: " "
-    5:
-      material: GRAY_STAINED_GLASS_PANE
-      name: " "
-    6:
-      material: GRAY_STAINED_GLASS_PANE
-      name: " "
-    7:
-      material: GRAY_STAINED_GLASS_PANE
-      name: " "
-    8:
-      material: GRAY_STAINED_GLASS_PANE
-      name: " "
-    9:
-      material: ARROW
-      name: '%translations-cancel%'
-      action: CLOSE
+navigation-bars:
+  # The navigation bar that appears in the main menu
+  main:
+    enabled: true
+    items:
+      1:
+        material: player_head
+        skullowner: '%player_name%'
+        name: '%player_displayname%'
+        lore:
+          - '%translations-money%: &c%player_balance%'
+          - '%translations-level%: &e%player_level%'
+      2:
+        material: CYAN_STAINED_GLASS_PANE
+        name: " "
+      3:
+        material: CYAN_STAINED_GLASS_PANE
+        name: " "
+      4:
+        material: CYAN_STAINED_GLASS_PANE
+        name: " "
+      5:
+        material: CYAN_STAINED_GLASS_PANE
+        name: " "
+      6:
+        material: CYAN_STAINED_GLASS_PANE
+        name: " "
+      7:
+        material: CYAN_STAINED_GLASS_PANE
+        name: " "
+      8:
+        material: CYAN_STAINED_GLASS_PANE
+        name: " "
+      9:
+        material: ARROW
+        name: '%translations-cancel%'
+        action: CLOSE
 
-# The 'default' navigation bar for every shop category
-# Note that disabling the navigation bar here, will disable it for every shop category which does not have its own navigation bar configured
-shops-nav-bar:
-  enabled: true
-  items:
-    1:
-      material: GRAY_STAINED_GLASS_PANE
-      name: " "
-    2:
-      material: GRAY_STAINED_GLASS_PANE
-      name: " "
-    3:
-      material: GRAY_STAINED_GLASS_PANE
-      name: " "
-    4:
-      material: PLAYER_HEAD
-      name: '%translations-previous-page%'
-      skull-texture: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZjZkYWI3MjcxZjRmZjA0ZDU0NDAyMTkwNjdhMTA5YjVjMGMxZDFlMDFlYzYwMmMwMDIwNDc2ZjdlYjYxMjE4MCJ9fX0=
-      action: PAGE_BACK
-      paginated:
-        enabled: true
-        orElse:
-          material: GRAY_STAINED_GLASS_PANE
-          name: " "
-    5:
-      material: NETHER_STAR
-      name: '%translations-current-page%'
-    6:
-      material: PLAYER_HEAD
-      name: '%translations-next-page%'
-      skull-texture: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvOGFhMTg3ZmVkZTg4ZGUwMDJjYmQ5MzA1NzVlYjdiYTQ4ZDNiMWEwNmQ5NjFiZGM1MzU4MDA3NTBhZjc2NDkyNiJ9fX0=
-      action: PAGE_NEXT
-      paginated:
-        enabled: true
-        orElse:
-          material: GRAY_STAINED_GLASS_PANE
-          name: " "
-    7:
-      material: GRAY_STAINED_GLASS_PANE
-      name: " "
-    8:
-      material: GRAY_STAINED_GLASS_PANE
-      name: " "
-    9:
-      material: ARROW
-      name: '%translations-back%'
-      action: BACK
+  # The 'default' navigation bar for every shop category
+  # Note that disabling the navigation bar here, will disable it for every shop category which does not have its own navigation bar configured
+  shops:
+    enabled: true
+    items:
+      1:
+        material: BLACK_STAINED_GLASS_PANE
+        name: " "
+      2:
+        material: BLACK_STAINED_GLASS_PANE
+        name: " "
+      3:
+        material: BLACK_STAINED_GLASS_PANE
+        name: " "
+      4:
+        material: PLAYER_HEAD
+        name: '%translations-previous-page%'
+        skull-texture: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZjZkYWI3MjcxZjRmZjA0ZDU0NDAyMTkwNjdhMTA5YjVjMGMxZDFlMDFlYzYwMmMwMDIwNDc2ZjdlYjYxMjE4MCJ9fX0=
+        action: PAGE_BACK
+        paginated:
+          enabled: true
+          orElse:
+            material: BLACK_STAINED_GLASS_PANE
+            name: " "
+      5:
+        material: NETHER_STAR
+        name: '%translations-current-page%'
+      6:
+        material: PLAYER_HEAD
+        name: '%translations-next-page%'
+        skull-texture: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvOGFhMTg3ZmVkZTg4ZGUwMDJjYmQ5MzA1NzVlYjdiYTQ4ZDNiMWEwNmQ5NjFiZGM1MzU4MDA3NTBhZjc2NDkyNiJ9fX0=
+        action: PAGE_NEXT
+        paginated:
+          enabled: true
+          orElse:
+            material: BLACK_STAINED_GLASS_PANE
+            name: " "
+      7:
+        material: BLACK_STAINED_GLASS_PANE
+        name: " "
+      8:
+        material: BLACK_STAINED_GLASS_PANE
+        name: " "
+      9:
+        material: ARROW
+        name: '%translations-back%'
+        action: BACK
 
-# The navigation bar that appears in the buy/sell screens and the buy stacks screen
-# Available action: 'TOGGLE_MODE' - Switches between buy/sell mode
-transaction-screens-nav-bar:
-  enabled: true
-  items:
-    1:
-      material: player_head
-      skullowner: "%player_name%"
-      name: "%player_displayname%"
-      lore:
-        - "%translations-money%: &c%player_balance%"
-    2:
-      material: GRAY_STAINED_GLASS_PANE
-      name: " "
-    3:
-      material: GRAY_STAINED_GLASS_PANE
-      name: " "
-    4:
-      material: GRAY_STAINED_GLASS_PANE
-      name: " "
-    5:
-      material: REDSTONE_TORCH
-      name: '&c&lToggle buying/selling'
-      action: TOGGLE_MODE
-      onlyEnableForGeyserPlayers: true
-      paginated:
-        enabled: true
-        orElse:
-          material: GRAY_STAINED_GLASS_PANE
-          name: " "
-    6:
-      material: GRAY_STAINED_GLASS_PANE
-      name: " "
-    7:
-      material: GRAY_STAINED_GLASS_PANE
-      name: " "
-    8:
-      material: GRAY_STAINED_GLASS_PANE
-      name: " "
-    9:
-      material: ARROW
-      name: "%translations-back%"
-      action: BACK
+  # The navigation bar that appears in the buy/sell screens and the buy stacks screen
+  # Available action: 'TOGGLE_MODE' - Switches between buy/sell mode
+  transactions:
+    enabled: true
+    items:
+      1:
+        material: player_head
+        skullowner: "%player_name%"
+        name: "%player_displayname%"
+        lore:
+          - "%translations-money%: &c%player_balance%"
+          - "%translations-level%: &e%player_level%"
+      2:
+        material: LIGHT_BLUE_STAINED_GLASS_PANE
+        name: " "
+      3:
+        material: LIGHT_BLUE_STAINED_GLASS_PANE
+        name: " "
+      4:
+        material: LIGHT_BLUE_STAINED_GLASS_PANE
+        name: " "
+      5:
+        material: REDSTONE_TORCH
+        name: '&c&lToggle buying/selling'
+        action: TOGGLE_MODE
+        onlyEnableForGeyserPlayers: true
+        paginated:
+          enabled: true
+          orElse:
+            material: LIGHT_BLUE_STAINED_GLASS_PANE
+            name: " "
+      6:
+        material: LIGHT_BLUE_STAINED_GLASS_PANE
+        name: " "
+      7:
+        material: LIGHT_BLUE_STAINED_GLASS_PANE
+        name: " "
+      8:
+        material: LIGHT_BLUE_STAINED_GLASS_PANE
+        name: " "
+      9:
+        material: ARROW
+        name: "%translations-back%"
+        action: BACK
 
-# The navigation bar that appears in the buy/sell screens from the shop stands
-# Available action: 'TOGGLE_MODE' - Switches between buy/sell mode
-shopstands-transaction-screens-nav-bar:
-  enabled: false
-  items:
-    1:
-      material: player_head
-      skullowner: "%player_name%"
-      name: "%player_displayname%"
-      lore:
-        - "%translations-money%: &c%player_balance%"
-    2:
-      material: air
-    3:
-      material: air
-    4:
-      material: air
-    5:
-      material: REDSTONE_TORCH
-      name: '&c&lToggle buying/selling'
-      action: TOGGLE_MODE
-      onlyEnableForGeyserPlayers: true
-    6:
-      material: air
-    7:
-      material: air
-    8:
-      material: air
-    9:
-      material: ARROW
-      name: "%translations-close%"
-      action: CLOSE
+  # The navigation bar that appears in the buy/sell screens from the shop stands
+  # Available action: 'TOGGLE_MODE' - Switches between buy/sell mode
+  shopstand-transactions:
+    enabled: false
+    items:
+      1:
+        material: player_head
+        skullowner: "%player_name%"
+        name: "%player_displayname%"
+        lore:
+          - "%translations-money%: &c%player_balance%"
+      2:
+        material: air
+      3:
+        material: air
+      4:
+        material: air
+      5:
+        material: REDSTONE_TORCH
+        name: '&c&lToggle buying/selling'
+        action: TOGGLE_MODE
+        onlyEnableForGeyserPlayers: true
+      6:
+        material: air
+      7:
+        material: air
+      8:
+        material: air
+      9:
+        material: ARROW
+        name: "%translations-close%"
+        action: CLOSE
 
-# The navigation bar that appears in the /sellGUI screen
-sellgui-nav-bar:
-  enabled: true
-  items:
-    1:
-      material: "GRAY_STAINED_GLASS_PANE"
-      name: " "
-    2:
-      material: "GRAY_STAINED_GLASS_PANE"
-      name: " "
-    3:
-      material: "GRAY_STAINED_GLASS_PANE"
-      name: " "
-    4:
-      material: "GRAY_STAINED_GLASS_PANE"
-      name: " "
-    5:
-      material: NETHER_STAR
-      name: "&a&lSellGUI"
-      lore:
-        - "&6Drop items in to sell"
-        - "&6upon closing, everything will be sold."
-        - "&eItems that couldn't be sold"
-        - "&ewill be given back to you."
-    6:
-      material: "GRAY_STAINED_GLASS_PANE"
-      name: " "
-    7:
-      material: "GRAY_STAINED_GLASS_PANE"
-      name: " "
-    8:
-      material: "GRAY_STAINED_GLASS_PANE"
-      name: " "
-    9:
-      material: "GRAY_STAINED_GLASS_PANE"
-      name: " "
+  # The navigation bar that appears in the /sellGUI screen
+  sellgui:
+    enabled: true
+    items:
+      1:
+        material: "LIME_STAINED_GLASS_PANE"
+        name: " "
+      2:
+        material: "LIME_STAINED_GLASS_PANE"
+        name: " "
+      3:
+        material: "LIME_STAINED_GLASS_PANE"
+        name: " "
+      4:
+        material: "LIME_STAINED_GLASS_PANE"
+        name: " "
+      5:
+        material: NETHER_STAR
+        name: "&a&lSellGUI"
+        lore:
+          - "&6Drop items in to sell"
+          - "&6upon closing, everything will be sold."
+          - "&eItems that couldn't be sold"
+          - "&ewill be given back to you."
+      6:
+        material: "LIME_STAINED_GLASS_PANE"
+        name: " "
+      7:
+        material: "LIME_STAINED_GLASS_PANE"
+        name: " "
+      8:
+        material: "LIME_STAINED_GLASS_PANE"
+        name: " "
+      9:
+        material: "LIME_STAINED_GLASS_PANE"
+        name: " "
 
-# The navigation bar for the shop search feature(/shop search)
-shop-search-nav-bar:
-  enabled: true
-  items:
-    1:
-      material: player_head
-      skullowner: "%player_name%"
-      name: "%player_displayname%"
-      lore:
-        - "%translations-money%: &c%player_balance%"
-    2:
-      material: air
-    3:
-      material: air
-    4:
-      material: PLAYER_HEAD
-      name: '%translations-previous-page%'
-      skull-texture: 'eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZjZkYWI3MjcxZjRmZjA0ZDU0NDAyMTkwNjdhMTA5YjVjMGMxZDFlMDFlYzYwMmMwMDIwNDc2ZjdlYjYxMjE4MCJ9fX0='
-      action: PAGE_BACK
-      paginated:
-        enabled: true
-        orElse:
-          material: AIR
-    5:
-      material: NETHER_STAR
-      name: '%translations-current-page%'
-      action: CHANGE_SEARCH_MODE
-      lore:
-        - "%translations-shopsearch-change-search-method%"
-    6:
-      material: PLAYER_HEAD
-      name: '%translations-next-page%'
-      skull-texture: 'eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvOGFhMTg3ZmVkZTg4ZGUwMDJjYmQ5MzA1NzVlYjdiYTQ4ZDNiMWEwNmQ5NjFiZGM1MzU4MDA3NTBhZjc2NDkyNiJ9fX0='
-      action: PAGE_NEXT
-      paginated:
-        enabled: true
-        orElse:
-          material: AIR
-    7:
-      material: air
-    8:
-      material: air
-    9:
-      material: ARROW
-      name: "%translations-back%"
-      action: BACK
+  # The navigation bar for the shop search feature(/shop search)
+  search:
+    enabled: true
+    items:
+      1:
+        material: player_head
+        skullowner: "%player_name%"
+        name: "%player_displayname%"
+        lore:
+          - "%translations-money%: &c%player_balance%"
+          - "%translations-level%: &e%player_level%"
+      2:
+        material: CYAN_STAINED_GLASS_PANE
+        name: " "
+      3:
+        material: CYAN_STAINED_GLASS_PANE
+        name: " "
+      4:
+        material: PLAYER_HEAD
+        name: '%translations-previous-page%'
+        skull-texture: 'eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZjZkYWI3MjcxZjRmZjA0ZDU0NDAyMTkwNjdhMTA5YjVjMGMxZDFlMDFlYzYwMmMwMDIwNDc2ZjdlYjYxMjE4MCJ9fX0='
+        action: PAGE_BACK
+        paginated:
+          enabled: true
+          orElse:
+            material: AIR
+      5:
+        material: NETHER_STAR
+        name: '%translations-current-page%'
+        action: CHANGE_SEARCH_MODE
+        lore:
+          - "%translations-shopsearch-change-search-method%"
+      6:
+        material: PLAYER_HEAD
+        name: '%translations-next-page%'
+        skull-texture: 'eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvOGFhMTg3ZmVkZTg4ZGUwMDJjYmQ5MzA1NzVlYjdiYTQ4ZDNiMWEwNmQ5NjFiZGM1MzU4MDA3NTBhZjc2NDkyNiJ9fX0='
+        action: PAGE_NEXT
+        paginated:
+          enabled: true
+          orElse:
+            material: AIR
+      7:
+        material: CYAN_STAINED_GLASS_PANE
+        name: " "
+      8:
+        material: CYAN_STAINED_GLASS_PANE
+        name: " "
+      9:
+        material: ARROW
+        name: "%translations-back%"
+        action: BACK
+
+#-------------------------------------------DisableBackButton-------------------------------------------
+
+back-button:
+  # When enabled, the back button will be disabled on direct shop command(/shop <section>)
+  direct-command: false
+  # When enabled, the back button will be disabled on direct shop command executed from console(/shop <section> <player>)
+  # Useful for NPC shops which are opened using /shop <section> <player> to prevent the player returning to the main menu
+  console-command: false
+  # If true, the back button is disabled when purchasing a item found within the /shop search screen,
+  # false to leave it enabled and allow players to go back to the main shop menu
+  search: true
+
+#-----------------------------------------------Lore----------------------------------------------------
 
 # Shop item lore is separated into 9 different 'parts' which can be changed in order.
 # The default order of lore is as follows:
@@ -346,155 +369,146 @@ shop-search-nav-bar:
 # 8. sell-limit
 # 9. admin-lore
 # Use the list below to re-arrange it
-lore-arrangement:
-  - 'special-lore'
-  - 'item-requirements'
-  - 'buy-prices'
-  - 'sell-prices'
-  - 'decoration-lore'
-  - 'item-lore'
-  - 'item-stock'
-  - 'sell-limit'
-  - 'admin-lore'
+lore:
+  order:
+    - 'special-lore'
+    - 'item-requirements'
+    - 'buy-prices'
+    - 'sell-prices'
+    - 'decoration-lore'
+    - 'item-lore'
+    - 'item-stock'
+    - 'sell-limit'
+    - 'admin-lore'
 
-# Allows customization of display lore displayed on shop items.
-# Note that only pricing and decoration lore support multiple lines of lore,
-# adding multiple lines to lore which does not support it, will not work.
-# It is possible to remove language placeholders('%translations-<message>%') and modify the lore directly in here.
-# Color codes and RGB colors are supported!
-display-lore-layout:
-  # Top lore of a shop item
-  special-lore:
-    # Displayed when missing shop item permission
-    missing-item-permission:
-      # If the item's permission is a part of a permission group and if the group has a displayname,
-      # this message will be displayed instead
-      with-rank:
-      - "%translations-missing-required-item-permissions-rank%"
-      without-rank:
-      - "%translations-missing-required-item-permissions%"
-    seasonal-pricing:
-    - "%translations-item-seasonal-price%"
-    already-purchased:
-    - "%translations-already-purchased-item%"
-  # Displayed when the player doesn't meet a item requirement
-  item-requirements:
-    level-requirement-not-met:
-    - "%translations-level-requirement-lore%"
-    playtime-requirement-not-met:
-    - "%translations-playtime-requirement-lore%"
-    placeholder-equals-requirement-not-met:
-    - "%translations-placeholder-equals-requirement-lore%"
-    placeholder-differs-requirement-not-met:
-    - "%translations-placeholder-differs-requirement-lore%"
-    placeholder-larger-requirement-not-met:
-    - "%translations-placeholder-larger-requirement-lore%"
-    placeholder-smaller-requirement-not-met:
-    - "%translations-placeholder-smaller-requirement-lore%"
-    time-requirement-not-met:
-    - '%translations-time-requirement-lore%'
-    quest-requirement-not-met:
-    - "%translations-quest-requirement-lore%"
-    region-requirement-not-met:
-    - "%translations-region-requirement-lore%"
-    permission-requirement-not-met:
-    - '%translations-permission-requirement-lore%'
-    item-requirement-not-met:
-    - '%translations-item-requirement-lore%'
-  # One of the following lore is displayed on shop items with buy prices based on the items state
-  buy-prices:
-    normal:
-    - "%translations-left-click-buy%"
-    disabled:
-    - "%translations-item-cannot-be-bought%"
-    undefined:
-    - ""
-    dynamic-price:
-    - "%translations-dynamic-buy-price%"
-    discounted:
-    - "%translations-discounted-buy-price%"
-    seasonal:
-    - "%translations-seasonal-buy-price%"
-  # One of the following lore is displayed on shop items with sell prices based on the items state
-  sell-prices:
-    normal:
-    - "%translations-right-click-sell%"
-    disabled:
-    - "%translations-item-cannot-be-sold%"
-    undefined:
-    - ""
-    dynamic-price:
-    - "%translations-dynamic-sell-price%"
-    multiplied:
-    - "%translations-multiplied-sell-price%"
-    seasonal:
-    - "%translations-seasonal-sell-price%"
-    # The following lore is displayed on any shop item with a sell price
-    # AND if the shift-right-click-sell-all config option is enabled
-    sell-all:
-    - ""
-  # Item lore displayed for items with limited item stock
-  item-stock:
-    current-stock:
-    - "%translations-current-item-stock%"
-    out-of-stock:
-    - "%translations-item-out-of-stock%"
-    restocking:
-    - "%translations-restocking-item%"
-  # Item lore displayed for items with limited sell limits
-  sell-limit:
-    current-limit:
-    - "%translations-sell-limit%"
-    limit-reached:
-    - "%translations-sell-limit-reached%"
-    restocking:
-    - "%translations-sell-limit-restocking%"
-  # Extra item lore displayed on every shop items
-  # Can be used to decorate lore, or add information inside lore which applies for all items
-  decoration-lore:
-    # The following decoration lore is displayed on every shop item with a buy and/or sell price
-    extra-lore:
-    - "%translations-decoration-lore%"
-    # The following decoration lore is displayed on any shop item with a buy price
-    extra-buy-lore:
-    - "%translations-decoration-lore-buy%"
-    # The following decoration lore is displayed on any shop item with a sell price
-    # AND if the shift-right-click-sell-all config option is enabled
-    extra-sell-all-lore:
-    - "%translations-decoration-lore-sell-all%"
-    # The following decoration lore is displayed on any shop item with a sell price
-    extra-sell-lore:
-    - "%translations-decoration-lore-sell%"
-    # Lore displayed for bedrock players instead of the buy/sell/sell all decoration lore
-    extra-view-lore:
-    - "%translations-decoration-lore-view%"
-  # More detailed item lore which is only shown for specific permissions
-  admin-lore:
-    # The following lore is only displayed on shop items if players have the 'OnyxShop.itemindexes' permission
-    item-index:
-    - "%translations-item-location-in-shop%"
-    # The following lore is only displayed on shop items if players have the 'OnyxShop.editshop.editor' permission
-    item-editor:
-    - "%translations-shift-click-item-editor%"
+  # Allows customization of display lore displayed on shop items.
+  # Note that only pricing and decoration lore support multiple lines of lore,
+  # adding multiple lines to lore which does not support it, will not work.
+  # It is possible to remove language placeholders('%translations-<message>%') and modify the lore directly in here.
+  # Color codes and RGB colors are supported!
+  layout:
+    # Top lore of a shop item
+    special-lore:
+      # Displayed when missing shop item permission
+      missing-item-permission:
+        # If the item's permission is a part of a permission group and if the group has a displayname,
+        # this message will be displayed instead
+        with-rank:
+        - "%translations-missing-required-item-permissions-rank%"
+        without-rank:
+        - "%translations-missing-required-item-permissions%"
+      seasonal-pricing:
+      - "%translations-item-seasonal-price%"
+      already-purchased:
+      - "%translations-already-purchased-item%"
+    # Displayed when the player doesn't meet a item requirement
+    item-requirements:
+      level-requirement-not-met:
+      - "%translations-level-requirement-lore%"
+      playtime-requirement-not-met:
+      - "%translations-playtime-requirement-lore%"
+      placeholder-equals-requirement-not-met:
+      - "%translations-placeholder-equals-requirement-lore%"
+      placeholder-differs-requirement-not-met:
+      - "%translations-placeholder-differs-requirement-lore%"
+      placeholder-larger-requirement-not-met:
+      - "%translations-placeholder-larger-requirement-lore%"
+      placeholder-smaller-requirement-not-met:
+      - "%translations-placeholder-smaller-requirement-lore%"
+      time-requirement-not-met:
+      - '%translations-time-requirement-lore%'
+      quest-requirement-not-met:
+      - "%translations-quest-requirement-lore%"
+      region-requirement-not-met:
+      - "%translations-region-requirement-lore%"
+      permission-requirement-not-met:
+      - '%translations-permission-requirement-lore%'
+      item-requirement-not-met:
+      - '%translations-item-requirement-lore%'
+    # One of the following lore is displayed on shop items with buy prices based on the items state
+    buy-prices:
+      normal:
+      - "%translations-left-click-buy%"
+      disabled:
+      - "%translations-item-cannot-be-bought%"
+      undefined:
+      - ""
+      dynamic-price:
+      - "%translations-dynamic-buy-price%"
+      discounted:
+      - "%translations-discounted-buy-price%"
+      seasonal:
+      - "%translations-seasonal-buy-price%"
+    # One of the following lore is displayed on shop items with sell prices based on the items state
+    sell-prices:
+      normal:
+      - "%translations-right-click-sell%"
+      disabled:
+      - "%translations-item-cannot-be-sold%"
+      undefined:
+      - ""
+      dynamic-price:
+      - "%translations-dynamic-sell-price%"
+      multiplied:
+      - "%translations-multiplied-sell-price%"
+      seasonal:
+      - "%translations-seasonal-sell-price%"
+      # The following lore is displayed on any shop item with a sell price
+      # AND if the selling.shift-right-click-all config option is enabled
+      sell-all:
+      - ""
+    # Item lore displayed for items with limited item stock
+    item-stock:
+      current-stock:
+      - "%translations-current-item-stock%"
+      out-of-stock:
+      - "%translations-item-out-of-stock%"
+      restocking:
+      - "%translations-restocking-item%"
+    # Item lore displayed for items with limited sell limits
+    sell-limit:
+      current-limit:
+      - "%translations-sell-limit%"
+      limit-reached:
+      - "%translations-sell-limit-reached%"
+      restocking:
+      - "%translations-sell-limit-restocking%"
+    # Extra item lore displayed on every shop items
+    # Can be used to decorate lore, or add information inside lore which applies for all items
+    decoration-lore:
+      # The following decoration lore is displayed on every shop item with a buy and/or sell price
+      extra-lore:
+      - "%translations-decoration-lore%"
+      # The following decoration lore is displayed on any shop item with a buy price
+      extra-buy-lore:
+      - "%translations-decoration-lore-buy%"
+      # The following decoration lore is displayed on any shop item with a sell price
+      # AND if the selling.shift-right-click-all config option is enabled
+      extra-sell-all-lore:
+      - "%translations-decoration-lore-sell-all%"
+      # The following decoration lore is displayed on any shop item with a sell price
+      extra-sell-lore:
+      - "%translations-decoration-lore-sell%"
+      # Lore displayed for bedrock players instead of the buy/sell/sell all decoration lore
+      extra-view-lore:
+      - "%translations-decoration-lore-view%"
+    # More detailed item lore which is only shown for specific permissions
+    admin-lore:
+      # The following lore is only displayed on shop items if players have the 'OnyxShop.itemindexes' permission
+      item-index:
+      - "%translations-item-location-in-shop%"
+      # The following lore is only displayed on shop items if players have the 'OnyxShop.editshop.editor' permission
+      item-editor:
+      - "%translations-shift-click-item-editor%"
+
+#------------------------------------------TransactionScreens-------------------------------------------
 
 # Enabling this option will allow players to select up to x64 to buy in the transaction screens, even if the max stack size of the item is 16 for example
 
 # Whether the ADD/REMOVE buttons of the transaction screens are changed
 # to help players visually see when the min/max amount is reached which they can select using the buttons
 # If this is disabled, players can still only select to the max stack size of the item(depending on the allow-illegal-stacks option)
-visual-transaction-limits:
-  # The action to take when min/max amount is reached
-  # Valid actions are NONE, RENAME, REMOVE
-  # RENAME will rename the item buttons, whereas REMOVE will remove the button from the transaction screen for the time the limit is reached
-  action: REMOVE
-  # If disabled, the ADD/REMOVE buttons will not change (depending on the action specified above) for the initial amount of the item only,
-  # where the initial amount is the amount which is preselected when first opening the buy/sell screens
-  # When enabled, for example a unstackable item will not show or have renamed ADD/REMOVE buttons even if the user did not click any buttons
-  initial-amount: true
-
-# These settings can be changed to customize the option items inside the buy/sell screen
-# See more info about transaction screens and there possibility's here:
-
+#
 # The following placeholders can be used to get the displayname of the item from your language file
 # %translations-min-thirty-two%
 # %translations-min-sixteen%
@@ -506,392 +520,391 @@ visual-transaction-limits:
 # %translations-buy-stacks%
 # %translations-sell-all%
 # %translations-sell%
+transaction-screens:
+  visual-limits:
+    # The action to take when min/max amount is reached
+    # Valid actions are NONE, RENAME, REMOVE
+    # RENAME will rename the item buttons, whereas REMOVE will remove the button from the transaction screen for the time the limit is reached
+    action: REMOVE
+    # If disabled, the ADD/REMOVE buttons will not change (depending on the action specified above) for the initial amount of the item only,
+    # where the initial amount is the amount which is preselected when first opening the buy/sell screens
+    # When enabled, for example a unstackable item will not show or have renamed ADD/REMOVE buttons even if the user did not click any buttons
+    initial-amount: true
 
-# Buy screen
-buy-screen:
-  menu-size: 5
-  fill-item:
-    material: GRAY_STAINED_GLASS_PANE
-    name: " "
-  items:
-    1:
-      material: magenta_stained_glass_pane
-      name: "%translations-min-thirty-two%"
-      stack-size: 32
-      action: REMOVE32
-      slot: 19
+  # Buy screen
+  buy:
+    rows: 5
+    fill-item:
+      material: BLACK_STAINED_GLASS_PANE
+      name: " "
+    items:
+      1:
+        material: RED_STAINED_GLASS_PANE
+        name: "%translations-min-thirty-two%"
+        stack-size: 32
+        action: REMOVE32
+        slot: 19
 
-    2:
-      material: magenta_stained_glass_pane
-      name: "%translations-min-sixteen%"
-      stack-size: 16
-      action: REMOVE16
-      slot: 20
+      2:
+        material: RED_STAINED_GLASS_PANE
+        name: "%translations-min-sixteen%"
+        stack-size: 16
+        action: REMOVE16
+        slot: 20
 
-    3:
-      material: magenta_stained_glass_pane
-      name: "%translations-min-one%"
-      action: REMOVE1
-      slot: 21
+      3:
+        material: RED_STAINED_GLASS_PANE
+        name: "%translations-min-one%"
+        action: REMOVE1
+        slot: 21
 
-    4:
-      material: light_blue_stained_glass_pane
-      name: "%translations-plus-one%"
-      action: ADD1
-      slot: 23
+      4:
+        material: LIME_STAINED_GLASS_PANE
+        name: "%translations-plus-one%"
+        action: ADD1
+        slot: 23
 
-    5:
-      material: light_blue_stained_glass_pane
-      name: "%translations-plus-sixteen%"
-      stack-size: 16
-      action: ADD16
-      slot: 24
+      5:
+        material: LIME_STAINED_GLASS_PANE
+        name: "%translations-plus-sixteen%"
+        stack-size: 16
+        action: ADD16
+        slot: 24
 
-    6:
-      material: light_blue_stained_glass_pane
-      name: "%translations-plus-thirty-two%"
-      stack-size: 32
-      action: ADD32
-      slot: 25
+      6:
+        material: LIME_STAINED_GLASS_PANE
+        name: "%translations-plus-thirty-two%"
+        stack-size: 32
+        action: ADD32
+        slot: 25
 
-    7: # Confirm buy
-      material: paper
-      name: "%translations-buy%"
-      lore:
-      - "%translations-transaction-screen-total-price%"
-      action: CONFIRM_TRANSACTION
-      slot: 13
-      type: CONFIRM
+      7: # Confirm buy
+        material: EMERALD
+        name: "&a&l%translations-buy%"
+        lore:
+        - "%translations-transaction-screen-total-price%"
+        action: CONFIRM_TRANSACTION
+        slot: 31
+        type: CONFIRM
 
-    8: # Selected shop item
-      lore:
-      - "%translations-transaction-screen-total-amount%"
-      slot: 22
-      type: SELECTED_ITEM
+      8: # Selected shop item
+        lore:
+        - "%translations-transaction-screen-total-amount%"
+        slot: 22
+        type: SELECTED_ITEM
 
-    9: # Open buy-stacks screen
-      material: chest
-      name: "%translations-buy-stacks%"
-      slot: 31
-      action: OPEN_BUY_STACKS
+      9: # Open buy-stacks screen
+        material: CHEST
+        name: "%translations-buy-stacks%"
+        slot: 32
+        action: OPEN_BUY_STACKS
 
-# Sell screen
-sell-screen:
-  menu-size: 5
-  fill-item:
-    material: GRAY_STAINED_GLASS_PANE
-    name: " "
-  items:
-    1:
-      material: magenta_stained_glass_pane
-      name: "%translations-min-thirty-two%"
-      stack-size: 32
-      action: REMOVE32
-      slot: 19
+  # Sell screen
+  sell:
+    rows: 5
+    fill-item:
+      material: BLACK_STAINED_GLASS_PANE
+      name: " "
+    items:
+      1:
+        material: RED_STAINED_GLASS_PANE
+        name: "%translations-min-thirty-two%"
+        stack-size: 32
+        action: REMOVE32
+        slot: 19
 
-    2:
-      material: magenta_stained_glass_pane
-      name: "%translations-min-sixteen%"
-      stack-size: 16
-      action: REMOVE16
-      slot: 20
+      2:
+        material: RED_STAINED_GLASS_PANE
+        name: "%translations-min-sixteen%"
+        stack-size: 16
+        action: REMOVE16
+        slot: 20
 
-    3:
-      material: magenta_stained_glass_pane
-      name: "%translations-min-one%"
-      action: REMOVE1
-      slot: 21
+      3:
+        material: RED_STAINED_GLASS_PANE
+        name: "%translations-min-one%"
+        action: REMOVE1
+        slot: 21
 
-    4:
-      material: light_blue_stained_glass_pane
-      name: "%translations-plus-one%"
-      action: ADD1
-      slot: 23
+      4:
+        material: LIME_STAINED_GLASS_PANE
+        name: "%translations-plus-one%"
+        action: ADD1
+        slot: 23
 
-    5:
-      material: light_blue_stained_glass_pane
-      name: "%translations-plus-sixteen%"
-      stack-size: 16
-      action: ADD16
-      slot: 24
+      5:
+        material: LIME_STAINED_GLASS_PANE
+        name: "%translations-plus-sixteen%"
+        stack-size: 16
+        action: ADD16
+        slot: 24
 
-    6:
-      material: light_blue_stained_glass_pane
-      name: "%translations-plus-thirty-two%"
-      stack-size: 32
-      action: ADD32
-      slot: 25
+      6:
+        material: LIME_STAINED_GLASS_PANE
+        name: "%translations-plus-thirty-two%"
+        stack-size: 32
+        action: ADD32
+        slot: 25
 
-    7: # Confirm sell
-      material: paper
-      name: "%translations-sell%"
-      lore:
-      - "%translations-transaction-screen-total-price%"
-      action: CONFIRM_TRANSACTION
-      slot: 13
-      type: CONFIRM
+      7: # Confirm sell
+        material: GOLD_INGOT
+        name: "&6&l%translations-sell%"
+        lore:
+        - "%translations-transaction-screen-total-price%"
+        action: CONFIRM_TRANSACTION
+        slot: 31
+        type: CONFIRM
 
-    8: # Selected shop item
-      lore:
-      - "%translations-transaction-screen-total-amount%"
-      slot: 22
-      type: SELECTED_ITEM
+      8: # Selected shop item
+        lore:
+        - "%translations-transaction-screen-total-amount%"
+        slot: 22
+        type: SELECTED_ITEM
 
-    9: # Sell all items
-      material: emerald
-      name: "%translations-sell-all%"
-      slot: 31
-      action: SELL_ALL
+      9: # Sell all items
+        material: HOPPER
+        name: "%translations-sell-all%"
+        slot: 32
+        action: SELL_ALL
 
-# Buy stacks screen
-buy-stacks-screen:
-  menu-size: 5
-  fill-item:
-    material: GRAY_STAINED_GLASS_PANE
-    name: " "
-  items:
-    1:
-      material: magenta_stained_glass
-      name: "%translations-min-thirty-two%"
-      stack-size: 32
-      action: REMOVE32
-      slot: 19
+  # Buy stacks screen
+  buy-stacks:
+    rows: 5
+    fill-item:
+      material: BLACK_STAINED_GLASS_PANE
+      name: " "
+    items:
+      1:
+        material: RED_STAINED_GLASS_PANE
+        name: "%translations-min-thirty-two%"
+        stack-size: 32
+        action: REMOVE32
+        slot: 19
 
-    2:
-      material: magenta_stained_glass
-      name: "%translations-min-sixteen%"
-      stack-size: 16
-      action: REMOVE16
-      slot: 20
+      2:
+        material: RED_STAINED_GLASS_PANE
+        name: "%translations-min-sixteen%"
+        stack-size: 16
+        action: REMOVE16
+        slot: 20
 
-    3:
-      material: magenta_stained_glass
-      name: "%translations-min-one%"
-      action: REMOVE1
-      slot: 21
+      3:
+        material: RED_STAINED_GLASS_PANE
+        name: "%translations-min-one%"
+        action: REMOVE1
+        slot: 21
 
-    4:
-      material: light_blue_stained_glass
-      name: "%translations-plus-one%"
-      action: ADD1
-      slot: 23
+      4:
+        material: LIME_STAINED_GLASS_PANE
+        name: "%translations-plus-one%"
+        action: ADD1
+        slot: 23
 
-    5:
-      material: light_blue_stained_glass
-      name: "%translations-plus-sixteen%"
-      stack-size: 16
-      action: ADD16
-      slot: 24
+      5:
+        material: LIME_STAINED_GLASS_PANE
+        name: "%translations-plus-sixteen%"
+        stack-size: 16
+        action: ADD16
+        slot: 24
 
-    6:
-      material: light_blue_stained_glass
-      name: "%translations-plus-thirty-two%"
-      stack-size: 32
-      action: ADD32
-      slot: 25
+      6:
+        material: LIME_STAINED_GLASS_PANE
+        name: "%translations-plus-thirty-two%"
+        stack-size: 32
+        action: ADD32
+        slot: 25
 
-    7: # Confirm buy
-      material: paper
-      name: "%translations-buy%"
-      lore:
-      - "%translations-transaction-screen-total-price%"
-      action: CONFIRM_TRANSACTION
-      slot: 13
-      type: CONFIRM
+      7: # Confirm buy
+        material: EMERALD
+        name: "&a&l%translations-buy%"
+        lore:
+        - "%translations-transaction-screen-total-price%"
+        action: CONFIRM_TRANSACTION
+        slot: 31
+        type: CONFIRM
 
-    8: # Selected shop item
-      lore:
-      - "%translations-transaction-screen-total-amount%"
-      slot: 22
-      type: SELECTED_ITEM
+      8: # Selected shop item
+        lore:
+        - "%translations-transaction-screen-total-amount%"
+        slot: 22
+        type: SELECTED_ITEM
 
-shopstand-buy-screen:
-  menu-size: 1
-  items:
-    1:
-      material: '%selected_item%'
-      name: '%translations-shopstand-click-to-buy%'
-      lore:
-        - '%translations-shopstand-total-price%'
-      stack-size: 1
-      hideDefaultLore: true
-      action: INSTA_BUY
-      slot: 0
-    2:
-      material: '%selected_item%'
-      name: '%translations-shopstand-click-to-buy%'
-      lore:
-        - '%translations-shopstand-total-price%'
-      stack-size: 4
-      hideDefaultLore: true
-      action: INSTA_BUY
-      slot: 1
-    3:
-      material: '%selected_item%'
-      name: '%translations-shopstand-click-to-buy%'
-      lore:
-        - '%translations-shopstand-total-price%'
-      stack-size: 10
-      hideDefaultLore: true
-      action: INSTA_BUY
-      slot: 2
-    4:
-      material: '%selected_item%'
-      name: '%translations-shopstand-click-to-buy%'
-      lore:
-        - '%translations-shopstand-total-price%'
-      stack-size: 16
-      hideDefaultLore: true
-      action: INSTA_BUY
-      slot: 3
-    5:
-      material: '%selected_item%'
-      name: '%translations-shopstand-click-to-buy%'
-      lore:
-        - '%translations-shopstand-total-price%'
-      stack-size: 32
-      hideDefaultLore: true
-      action: INSTA_BUY
-      slot: 4
-    6:
-      material: '%selected_item%'
-      name: '%translations-shopstand-click-to-buy%'
-      lore:
-        - '%translations-shopstand-total-price%'
-      stack-size: 64
-      hideDefaultLore: true
-      action: INSTA_BUY
-      slot: 5
-    7:
-      material: '%selected_item%'
-      name: '%translations-shopstand-click-to-buy%'
-      lore:
-        - '%translations-shopstand-total-price%'
-      stack-size: 128
-      hideDefaultLore: true
-      action: INSTA_BUY
-      slot: 6
-    8:
-      material: '%selected_item%'
-      name: '%translations-shopstand-click-to-buy%'
-      lore:
-        - '%translations-shopstand-total-price%'
-      stack-size: 256
-      hideDefaultLore: true
-      action: INSTA_BUY
-      slot: 7
-    9:
-      material: '%selected_item%'
-      name: '%translations-shopstand-click-to-buy%'
-      lore:
-        - '%translations-shopstand-total-price%'
-      stack-size: 512
-      hideDefaultLore: true
-      action: INSTA_BUY
-      slot: 8
+  shopstand-buy:
+    rows: 1
+    items:
+      1:
+        material: '%selected_item%'
+        name: '%translations-shopstand-click-to-buy%'
+        lore:
+          - '%translations-shopstand-total-price%'
+        stack-size: 1
+        hideDefaultLore: true
+        action: INSTA_BUY
+        slot: 0
+      2:
+        material: '%selected_item%'
+        name: '%translations-shopstand-click-to-buy%'
+        lore:
+          - '%translations-shopstand-total-price%'
+        stack-size: 4
+        hideDefaultLore: true
+        action: INSTA_BUY
+        slot: 1
+      3:
+        material: '%selected_item%'
+        name: '%translations-shopstand-click-to-buy%'
+        lore:
+          - '%translations-shopstand-total-price%'
+        stack-size: 10
+        hideDefaultLore: true
+        action: INSTA_BUY
+        slot: 2
+      4:
+        material: '%selected_item%'
+        name: '%translations-shopstand-click-to-buy%'
+        lore:
+          - '%translations-shopstand-total-price%'
+        stack-size: 16
+        hideDefaultLore: true
+        action: INSTA_BUY
+        slot: 3
+      5:
+        material: '%selected_item%'
+        name: '%translations-shopstand-click-to-buy%'
+        lore:
+          - '%translations-shopstand-total-price%'
+        stack-size: 32
+        hideDefaultLore: true
+        action: INSTA_BUY
+        slot: 4
+      6:
+        material: '%selected_item%'
+        name: '%translations-shopstand-click-to-buy%'
+        lore:
+          - '%translations-shopstand-total-price%'
+        stack-size: 64
+        hideDefaultLore: true
+        action: INSTA_BUY
+        slot: 5
+      7:
+        material: '%selected_item%'
+        name: '%translations-shopstand-click-to-buy%'
+        lore:
+          - '%translations-shopstand-total-price%'
+        stack-size: 128
+        hideDefaultLore: true
+        action: INSTA_BUY
+        slot: 6
+      8:
+        material: '%selected_item%'
+        name: '%translations-shopstand-click-to-buy%'
+        lore:
+          - '%translations-shopstand-total-price%'
+        stack-size: 256
+        hideDefaultLore: true
+        action: INSTA_BUY
+        slot: 7
+      9:
+        material: '%selected_item%'
+        name: '%translations-shopstand-click-to-buy%'
+        lore:
+          - '%translations-shopstand-total-price%'
+        stack-size: 512
+        hideDefaultLore: true
+        action: INSTA_BUY
+        slot: 8
 
-shopstand-sell-screen:
-  menu-size: 1
-  items:
-    1:
-      material: '%selected_item%'
-      name: '%translations-shopstand-click-to-sell%'
-      lore:
-        - '%translations-shopstand-total-price%'
-      stack-size: 1
-      hideDefaultLore: true
-      action: INSTA_SELL
-      slot: 0
-    2:
-      material: '%selected_item%'
-      name: '%translations-shopstand-click-to-sell%'
-      lore:
-        - '%translations-shopstand-total-price%'
-      stack-size: 4
-      hideDefaultLore: true
-      action: INSTA_SELL
-      slot: 1
-    3:
-      material: '%selected_item%'
-      name: '%translations-shopstand-click-to-sell%'
-      lore:
-        - '%translations-shopstand-total-price%'
-      stack-size: 10
-      hideDefaultLore: true
-      action: INSTA_SELL
-      slot: 2
-    4:
-      material: '%selected_item%'
-      name: '%translations-shopstand-click-to-sell%'
-      lore:
-        - '%translations-shopstand-total-price%'
-      stack-size: 16
-      hideDefaultLore: true
-      action: INSTA_SELL
-      slot: 3
-    5:
-      material: '%selected_item%'
-      name: '%translations-shopstand-click-to-sell%'
-      lore:
-        - '%translations-shopstand-total-price%'
-      stack-size: 32
-      hideDefaultLore: true
-      action: INSTA_SELL
-      slot: 4
-    6:
-      material: '%selected_item%'
-      name: '%translations-shopstand-click-to-sell%'
-      lore:
-        - '%translations-shopstand-total-price%'
-      stack-size: 64
-      hideDefaultLore: true
-      action: INSTA_SELL
-      slot: 5
-    7:
-      material: '%selected_item%'
-      name: '%translations-shopstand-click-to-sell%'
-      lore:
-        - '%translations-shopstand-total-price%'
-      stack-size: 128
-      hideDefaultLore: true
-      action: INSTA_SELL
-      slot: 6
-    8:
-      material: '%selected_item%'
-      name: '%translations-shopstand-click-to-sell%'
-      lore:
-        - '%translations-shopstand-total-price%'
-      stack-size: 256
-      hideDefaultLore: true
-      action: INSTA_SELL
-      slot: 7
-    9:
-      material: '%selected_item%'
-      name: '%translations-shopstand-click-to-sell%'
-      lore:
-        - '%translations-shopstand-total-price%'
-      stack-size: 512
-      hideDefaultLore: true
-      action: INSTA_SELL
-      slot: 8
+  shopstand-sell:
+    rows: 1
+    items:
+      1:
+        material: '%selected_item%'
+        name: '%translations-shopstand-click-to-sell%'
+        lore:
+          - '%translations-shopstand-total-price%'
+        stack-size: 1
+        hideDefaultLore: true
+        action: INSTA_SELL
+        slot: 0
+      2:
+        material: '%selected_item%'
+        name: '%translations-shopstand-click-to-sell%'
+        lore:
+          - '%translations-shopstand-total-price%'
+        stack-size: 4
+        hideDefaultLore: true
+        action: INSTA_SELL
+        slot: 1
+      3:
+        material: '%selected_item%'
+        name: '%translations-shopstand-click-to-sell%'
+        lore:
+          - '%translations-shopstand-total-price%'
+        stack-size: 10
+        hideDefaultLore: true
+        action: INSTA_SELL
+        slot: 2
+      4:
+        material: '%selected_item%'
+        name: '%translations-shopstand-click-to-sell%'
+        lore:
+          - '%translations-shopstand-total-price%'
+        stack-size: 16
+        hideDefaultLore: true
+        action: INSTA_SELL
+        slot: 3
+      5:
+        material: '%selected_item%'
+        name: '%translations-shopstand-click-to-sell%'
+        lore:
+          - '%translations-shopstand-total-price%'
+        stack-size: 32
+        hideDefaultLore: true
+        action: INSTA_SELL
+        slot: 4
+      6:
+        material: '%selected_item%'
+        name: '%translations-shopstand-click-to-sell%'
+        lore:
+          - '%translations-shopstand-total-price%'
+        stack-size: 64
+        hideDefaultLore: true
+        action: INSTA_SELL
+        slot: 5
+      7:
+        material: '%selected_item%'
+        name: '%translations-shopstand-click-to-sell%'
+        lore:
+          - '%translations-shopstand-total-price%'
+        stack-size: 128
+        hideDefaultLore: true
+        action: INSTA_SELL
+        slot: 6
+      8:
+        material: '%selected_item%'
+        name: '%translations-shopstand-click-to-sell%'
+        lore:
+          - '%translations-shopstand-total-price%'
+        stack-size: 256
+        hideDefaultLore: true
+        action: INSTA_SELL
+        slot: 7
+      9:
+        material: '%selected_item%'
+        name: '%translations-shopstand-click-to-sell%'
+        lore:
+          - '%translations-shopstand-total-price%'
+        stack-size: 512
+        hideDefaultLore: true
+        action: INSTA_SELL
+        slot: 8
 
-#-------------------------------------------DisableBackButton-------------------------------------------
-
-# Disables the ability to go back to the previous shop menu
-disable-back:
-  # When enabled, the back button will be disabled on direct shop command(/shop <section>)
-  direct-shop-command: false
-  # When enabled, the back button will be disabled on direct shop command executed from console(/shop <section> <player>)
-  # Useful for NPC shops which are opened using /shop <section> <player> to prevent the player returning to the main menu
-  direct-shop-command-console: false
-  # If true, the back button is disabled when purchasing a item found within the /shop search screen,
-  # false to leave it enabled and allow players to go back to the main shop menu
-  shop-search: true
+#-----------------------------------------------Sounds--------------------------------------------------
 
 # The sound effects played when a player purchases items from the shop
 # You can visit this page for all available sound effects: https://hub.spigotmc.org/javadocs/spigot/org/bukkit/Sound.html
 # To disable a sound effect you can empty out the string like ""
-sound-effects:
+sounds:
   volume: 1
   pitch: 1
   purchase-item: "ENTITY_EXPERIENCE_ORB_PICKUP"
@@ -910,69 +923,70 @@ sound-effects:
 
 # NOTE: All features related to bedrock require Floodgate to be installed on the same server OnyxShop runs
 
-bedrock-forms:
-  # When enabled, bedrock players will be shown the shop menus as Bedrock Forms
-  enable: true
+bedrock:
+  forms:
+    # When enabled, bedrock players will be shown the shop menus as Bedrock Forms
+    enabled: true
 
-  # When enabled, uses the custom JSON forms pack for Geyser, overriding the list style of vanilla forms
-  # This solves several issues which Geyser's default menus cannot:
-  # - Bedrock players with small screens do not have the inventory contents scrambled
-  # - Supports all GUI sizes (Unlike Geyser's translated menus which only support a full sized or a half sized chest)
-  # - Easy support for custom GUI textures for bedrock players
-  # - No floating chest above your screen when opening a /shop menu
-  use-grid-forms: false
-  # When this is disabled, it will show the forms regularly in a list style
-  # NOTE that this feature requires to install and setup the ShopForms pack, else this will show the regular forms
-  # see more info here:
+    # When enabled, uses the custom JSON forms pack for Geyser, overriding the list style of vanilla forms
+    # This solves several issues which Geyser's default menus cannot:
+    # - Bedrock players with small screens do not have the inventory contents scrambled
+    # - Supports all GUI sizes (Unlike Geyser's translated menus which only support a full sized or a half sized chest)
+    # - Easy support for custom GUI textures for bedrock players
+    # - No floating chest above your screen when opening a /shop menu
+    # When this is disabled, it will show the forms regularly in a list style
+    # NOTE that this feature requires to install and setup the ShopForms pack, else this will show the regular forms
+    # see more info here:
+    grid: false
 
-  # Originally the bedrock forms were added to solve one big issue for bedrock players:
-  # Devices that use tap/toutch to interact and have smaller screens like phones, have the GUI/chest menus squashed
-  # which ruins the experience as buttons do not appear on the places they should be and the whole grid gets scrambled
-  # So enabling this will only display the bedrock Forms for such players and use the
-  # regular/default translated chest GUI from Geyser for players that can hover over items with a mouse like Bedrock for Windows
-  only-enable-for-touch-devices: false
+    # Originally the bedrock forms were added to solve one big issue for bedrock players:
+    # Devices that use tap/toutch to interact and have smaller screens like phones, have the GUI/chest menus squashed
+    # which ruins the experience as buttons do not appear on the places they should be and the whole grid gets scrambled
+    # So enabling this will only display the bedrock Forms for such players and use the
+    # regular/default translated chest GUI from Geyser for players that can hover over items with a mouse like Bedrock for Windows
+    touch-only: false
 
-  # On bedrock clients which rely on touch to interact (Like on phones, ipads, ...)
-  # Clicking a item would normally execute its actions without the bedrock player getting a chance to see its tooltip
-  # So when this is enabled, bedrock clients require to double click a item to execute its action, whereas the first click
-  # selects the item and shows its tooltip, that way they can see a shop/section item's item name/lore
-  use-double-click-for-touch-devices: true
+    # On bedrock clients which rely on touch to interact (Like on phones, ipads, ...)
+    # Clicking a item would normally execute its actions without the bedrock player getting a chance to see its tooltip
+    # So when this is enabled, bedrock clients require to double click a item to execute its action, whereas the first click
+    # selects the item and shows its tooltip, that way they can see a shop/section item's item name/lore
+    double-click-touch: true
 
-  # The settings below are only used when Geyser is not installed
-  # on the backend server where OnyxShop runs and instead runs on the proxy server
-  item-ids:
-    # Bedrock forms use item icons, unlike chests which use actual items
-    # These icons ID's are directly resolved from Geyser, but when not installed on the same server as the plugin,
-    # it will automatically download the latest version from their github
-    # Use below interval to prevent the server from downloading the file over again on every plugin load
-    # and cache them for a certain amount of hours, set to -1 to disable caching and to make sure the server downloads a fresh copy every reboot
-    # When a new version of bedrock is released, icon id's can change, so if these id's aren't up to date, item textures might be mixed for something else or new items might fail to load their icon
-    # Redownloading these files happens async and is not noticeable at all in server performance, so leave these at the default settings if you don't know what you're doing
-    cache: 48
-    # By default the plugin uses the latest version of the item id's, but if for whatever reason this does not work or item textures get mixed up,
-    # you may override this by setting the value below to a specific version, like '26_0' or '26_40'
-    geyser-palette-version: ""
-    # Set to true to force update the cache on next /sreload or server restart, ignoring the expiry time
-    # When a force update completes, this config option disables itself automatically to prevent entering a loop and skipping the cache time
-    force-update: false
+    # The settings below are only used when Geyser is not installed
+    # on the backend server where OnyxShop runs and instead runs on the proxy server
+    item-ids:
+      # Bedrock forms use item icons, unlike chests which use actual items
+      # These icons ID's are directly resolved from Geyser, but when not installed on the same server as the plugin,
+      # it will automatically download the latest version from their github
+      # Use below interval to prevent the server from downloading the file over again on every plugin load
+      # and cache them for a certain amount of hours, set to -1 to disable caching and to make sure the server downloads a fresh copy every reboot
+      # When a new version of bedrock is released, icon id's can change, so if these id's aren't up to date, item textures might be mixed for something else or new items might fail to load their icon
+      # Redownloading these files happens async and is not noticeable at all in server performance, so leave these at the default settings if you don't know what you're doing
+      cache-hours: 48
+      # By default the plugin uses the latest version of the item id's, but if for whatever reason this does not work or item textures get mixed up,
+      # you may override this by setting the value below to a specific version, like '26_0' or '26_40'
+      palette-version: ""
+      # Set to true to force update the cache on next /sreload or server restart, ignoring the expiry time
+      # When a force update completes, this config option disables itself automatically to prevent entering a loop and skipping the cache time
+      force-update: false
 
-# When this option is true, all GUI screens opened for bedrock players will default to a full sized inventory
-resize-gui-for-bedrock: true
+  # When this option is true, all GUI screens opened for bedrock players will default to a full sized inventory
+  resize-menus: true
 
-# Enabling this option will enable support for bedrock players to see textured player heads by loading a custom resource pack
-pre-register-skulls: false
+  # Enabling this option will enable support for bedrock players to see textured player heads by loading a custom resource pack
+  pre-register-skulls: false
 
-# NOTE: This requires Geyser, and the setting inside the config of Geyser 'add-non-bedrock-items' to be enabled for this to work
-# NOTE: This feature only loads textured player heads for shop items, navigation bars and transaction items,
-# meaning that the bedrock player's head won't be loaded when using 'skullowner: %player_name%'
-# NOTE: Since newer versions of Geyser disable itself when it runs on both backend and proxy servers, this feature can no longer be used for servers running behind a proxy!
-# NOTE: Adding a new textured player head to shop when the server is running won't work, this requires a full server restart
+  # NOTE: This requires Geyser, and the setting inside the config of Geyser 'add-non-bedrock-items' to be enabled for this to work
+  # NOTE: This feature only loads textured player heads for shop items, navigation bars and transaction items,
+  # meaning that the bedrock player's head won't be loaded when using 'skullowner: %player_name%'
+  # NOTE: Since newer versions of Geyser disable itself when it runs on both backend and proxy servers, this feature can no longer be used for servers running behind a proxy!
+  # NOTE: Adding a new textured player head to shop when the server is running won't work, this requires a full server restart
 
-# This option enables a custom player profile item for bedrock players instead of the 'skullowner: %player_name%' texture
-custom-bedrock-player-profile:
-  enabled: true
-  item:
-    material: SUNFLOWER
-    name: "%player_displayname%"
-    lore:
-    - "%translations-money%: &c%player_balance%"
+  # This option enables a custom player profile item for bedrock players instead of the 'skullowner: %player_name%' texture
+  player-profile:
+    enabled: true
+    item:
+      material: SUNFLOWER
+      name: "%player_displayname%"
+      lore:
+      - "%translations-money%: &c%player_balance%"

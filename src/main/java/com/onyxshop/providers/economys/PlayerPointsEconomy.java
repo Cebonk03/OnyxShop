@@ -19,7 +19,7 @@ import org.bukkit.OfflinePlayer;
  * Economy provider bridging the PlayerPoints plugin API.
  *
  * Point balances are integral; decimal amounts are rounded before deposit and
- * withdrawal. Currency strings come from {@code currency-formats.player-points}.
+ * withdrawal. Currency strings come from {@code economy.currency-formats.player-points}.
  */
 public class PlayerPointsEconomy implements EconomyProvider {
    private PlayerPointsAPI pp;
@@ -41,7 +41,7 @@ public class PlayerPointsEconomy implements EconomyProvider {
             throw new EconomyLoadException("Failed to hook into PlayerPoints economy");
          } else {
             SendMessage.infoMessage("Successfully hooked into PlayerPoints");
-            String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.player-points");
+            String pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.player-points");
             this.formatSingular(pathIgnoreCase);
             this.formatPlural(pathIgnoreCase);
             this.friendly = ChatUtil.formatColors(ConfigManager.getConfig().getString(pathIgnoreCase + ".friendly", "Points"));

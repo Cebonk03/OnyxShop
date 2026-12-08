@@ -321,27 +321,33 @@ public class CreateItem {
    }
 
    /**
-    * Builds the items listed under {@code spawner-break-tools}; invalid entries are logged and
+    * Builds the items listed under {@code spawners.break-tools}; invalid entries are logged and
     * skipped.
     */
    public List<ItemStack> getAllowedTools() {
       ArrayList<ItemStack> tools = new ArrayList<>();
-      ConfigurationSection section = ConfigManager.getConfig().getConfigurationSection("spawner-break-tools");
-      if (section == null) {
-         return new ArrayList<>();
-      } else {
-         for (String toolId : section.getKeys(false)) {
-            try {
-               ItemStack itemStack = CreateItemMethodes.createItemMaterialFromString(null, section.getString(toolId + ".material"));
-               tools.add(CreateItemMethodes.setEnchantments(itemStack, section.getStringList(toolId + ".enchantments"), null, section.getCurrentPath(), null));
-            } catch (ItemLoadException exception) {
-               SendMessage.logDebugMessage(exception.getMessage());
-               SendMessage.errorItemConfig("spawner-break-tools." + toolId);
-            }
-         }
 
-         return tools;
+      for (Map<?, ?> tool : ConfigManager.getModules().getMapList("spawners.break-tools")) {
+         try {
+            ItemStack itemStack = CreateItemMethodes.createItemMaterialFromString(null, String.valueOf(tool.get("material")));
+            Object rawEnchantments = tool.get("enchantments");
+            ArrayList<String> enchantments = new ArrayList<>();
+            if (rawEnchantments instanceof List) {
+               for (Object rawEnchantment : (List)rawEnchantments) {
+                  if (rawEnchantment != null) {
+                     enchantments.add(String.valueOf(rawEnchantment));
+                  }
+               }
+            }
+
+            tools.add(CreateItemMethodes.setEnchantments(itemStack, enchantments, null, "spawners.break-tools", null));
+         } catch (ItemLoadException exception) {
+            SendMessage.logDebugMessage(exception.getMessage());
+            SendMessage.errorItemConfig("spawners.break-tools");
+         }
       }
+
+      return tools;
    }
 
    public double getShopItemSellPrice(ItemStack itemStack, String shopId) {
@@ -601,7 +607,7 @@ public class CreateItem {
 
    public void isLatestVersion(boolean latestVersion) {
       if (!latestVersion) {
-         if (!ConfigManager.getConfig().getBoolean("cloud-features.enabled", false)) {
+         if (ConfigManager.getIntegrations() == null || !ConfigManager.getIntegrations().getBoolean("marketplace.enabled", false)) {
             this.itemMethodes.useLatestVersion(this.plugin, true);
             return;
          }
@@ -814,8 +820,8 @@ public class CreateItem {
 
    public TransactionScreen getTransactionScreen(Transaction.Type type) {
       ArrayList<TransactionItem> menuItems = new ArrayList<>();
-      String name = type.name().toLowerCase().replace("_", "-");
-      int invSlots = CalculateAmount.getInvSlots(ConfigManager.getGui().getInt(name + ".menu-size", 5));
+      String name = "transaction-screens." + type.name().toLowerCase(Locale.ROOT).replace("_screen", "").replace('_', '-');
+      int invSlots = CalculateAmount.getInvSlots(ConfigManager.getGui().getInt(name + ".rows", 5));
       if (ConfigManager.getGui().contains(name + ".fill-item")) {
          LocalizedItemStack localizedItemStack = this.createFillItem(ConfigManager.getGui().getConfigurationSection(name + ".fill-item"), null);
          menuItems.add(

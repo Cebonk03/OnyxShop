@@ -3,7 +3,6 @@ package com.onyxshop.methodes;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import java.io.BufferedInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
@@ -19,7 +18,6 @@ import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -30,7 +28,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -57,7 +54,6 @@ import net.md_5.bungee.api.chat.ClickEvent;
 import net.md_5.bungee.api.chat.TextComponent;
 import net.md_5.bungee.api.chat.ClickEvent.Action;
 import org.bukkit.ChatColor;
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 
 /**
@@ -71,72 +67,43 @@ public class MarketplaceIntegration {
    private final File dir = new File(this.plugin.getDataFolder() + "/layouts");
    public static String i;
 
+   /**
+    * Marketplace endpoint from a healthy {@code integrations.yml}; empty when that file failed to
+    * load, so layout commands degrade instead of throwing.
+    */
    public static String getServer() {
-      return ConfigManager.getConfig().getString("cloud-features.endpoint", "");
+      return ConfigManager.getIntegrations() == null ? "" : ConfigManager.getIntegrations().getString("marketplace.endpoint", "");
+   }
+
+   /** True only when a healthy {@code integrations.yml} enables the marketplace. */
+   private static boolean cloudEnabled() {
+      return ConfigManager.getIntegrations() != null && ConfigManager.getIntegrations().getBoolean("marketplace.enabled", false);
    }
    public static HashSet<String> bannedOptions = new HashSet<>(
       Arrays.asList(
-         "update-checker",
-         "cloud-features",
-         "metrics",
-         "storage-type",
-         "mysql",
-         "postgresql",
+         "storage",
+         "scheduler",
+         "performance",
          "debug",
-         "use-nms",
-         "transaction-log",
-         "advanced-transaction-log",
+         "economy",
          "placeholders",
-         "enable-disabled-worlds",
-         "disabled-worlds-per-command",
-         "economy-provider",
-         "spawner-provider",
-         "enable-discordsrv-hook",
-         "discordsrv-transactions",
-         "log-player-transactions",
-         "drop-remaining-items-on-ground",
-         "sell-shulker-boxes",
-         "banned-gamemodes",
-         "override-sell-command",
          "commands",
-         "enable-spawnerbreak",
-         "enable-spawnerplace",
-         "allow-spawner-type-change",
-         "player-placed-spawners-drop-exp",
-         "only-mine-plugin-spawners",
-         "spawner-break-tools"
+         "transactions",
+         "selling",
+         "spawners"
       )
    );
-   public static HashSet<String> listOptions = new HashSet<>(Arrays.asList("shop-commands", "sellall-commands", "sellgui-commands"));
    public static HashSet<String> guiOptions = new HashSet<>(
       Arrays.asList(
-         "click-cooldown",
-         "escape-back",
-         "main-menu",
-         "shop-search",
-         "click-mappings",
-         "sellgui-screen",
-         "shop-search-screen",
-         "main-menu-nav-bar",
-         "shops-nav-bar",
-         "transaction-screens-nav-bar",
-         "shopstands-transaction-screens-nav-bar",
-         "sellgui-nav-bar",
-         "shop-search-nav-bar",
-         "lore-arrangement",
-         "display-lore-layout",
-         "visual-transaction-limits",
-         "buy-screen",
-         "sell-screen",
-         "buy-stacks-screen",
-         "shopstand-buy-screen",
-         "shopstand-sell-screen",
-         "disable-back",
-         "sound-effects",
-         "bedrock-forms",
-         "resize-gui-for-bedrock",
-         "pre-register-skulls",
-         "custom-bedrock-player-profile"
+         "general",
+         "menus",
+         "navigation-bars",
+         "back-button",
+         "lore",
+         "transaction-screens",
+         "sounds",
+         "bedrock",
+         "click-mappings"
       )
    );
 
@@ -151,7 +118,7 @@ public class MarketplaceIntegration {
     * marketplace and then uploads the zipped layout.
     */
    public void startUpload(Player player) {
-      if (!ConfigManager.getConfig().getBoolean("cloud-features.enabled", false)) {
+      if (!cloudEnabled()) {
          SendMessage.errorMessage(player, Lang.CLOUD_DISABLED.get(player));
          return;
       }
@@ -229,7 +196,7 @@ public class MarketplaceIntegration {
                   path = this.createZipFile();
                   FileOutputStream fileOutputStream = new FileOutputStream(path.toString());
                   ZipOutputStream zipOutputStream = new ZipOutputStream(fileOutputStream);
-                  this.zipLayout(playerNames, zipOutputStream, true);
+                  this.zipLayout(playerNames, zipOutputStream);
                   zipOutputStream.close();
                   fileOutputStream.close();
                } catch (IOException exception) {
@@ -310,7 +277,7 @@ public class MarketplaceIntegration {
     * Starts an interactive update of an existing layout owned by the player.
     */
    public void startUpdate(Player player, String layoutId) {
-      if (!ConfigManager.getConfig().getBoolean("cloud-features.enabled", false)) {
+      if (!cloudEnabled()) {
          SendMessage.errorMessage(player, Lang.CLOUD_DISABLED.get(player));
          return;
       }
@@ -415,7 +382,7 @@ public class MarketplaceIntegration {
     * @param installConfig true to overwrite {@code config.yml}; false to merge it type-by-type
     */
    public void downloadLayout(Player player, String layoutId, boolean installConfig) {
-      if (!ConfigManager.getConfig().getBoolean("cloud-features.enabled", false)) {
+      if (!cloudEnabled()) {
          SendMessage.errorMessage(player, Lang.CLOUD_DISABLED.get(player));
          return;
       }
@@ -566,12 +533,7 @@ public class MarketplaceIntegration {
                      }
 
                      Config targetConfig = guiEntry ? ConfigManager.getGui() : ConfigManager.getConfig();
-                     if (listOptions.contains(layoutEntry) && targetConfig.contains(layoutEntry)) {
-                        this.addValues(targetConfig, config, layoutEntry);
-                     } else {
-                        targetConfig.set(layoutEntry, config.get(layoutEntry));
-                     }
-
+                     targetConfig.set(layoutEntry, config.get(layoutEntry));
                      guiChanged |= guiEntry;
                   }
                }
@@ -612,26 +574,6 @@ public class MarketplaceIntegration {
       }
    }
 
-   private void addValues(Config targetConfig, Config sourceConfig, String configKey) {
-      Object targetValue = targetConfig.get(configKey);
-      Object sourceValue = sourceConfig.get(configKey);
-      if (targetValue instanceof List && sourceValue instanceof List) {
-         for (Object sourceElement : (List)sourceValue) {
-            if (!((List)targetValue).contains(sourceElement)) {
-               ((List)targetValue).add(sourceElement);
-            }
-         }
-
-         targetConfig.set(configKey, targetValue);
-      } else if (targetValue instanceof ConfigurationSection && sourceValue instanceof ConfigurationSection) {
-         for (String sectionId : ((ConfigurationSection)sourceValue).getKeys(false)) {
-            ((ConfigurationSection)targetValue).set(sectionId, ((ConfigurationSection)sourceValue).get(sectionId));
-         }
-
-         targetConfig.set(configKey, targetValue);
-      }
-   }
-
    private boolean backupCurrentLayout(Player player, boolean layoutIncludesConfig) {
       ArrayList<String> filesToBackup = new ArrayList<>(Arrays.asList("config.yml", "gui.yml"));
       this.listFiles(new File(this.plugin.getDataFolder() + File.separator + "shops"), true).forEach(relativePath -> filesToBackup.add("shops/" + relativePath));
@@ -641,7 +583,7 @@ public class MarketplaceIntegration {
          SendMessage.chatToPlayer(player, ChatColor.GREEN + "Saving backup from current layout as layouts/" + path.getFileName());
          FileOutputStream fileOutputStream = new FileOutputStream(path.toString());
          ZipOutputStream zipOutputStream = new ZipOutputStream(fileOutputStream);
-         this.zipLayout(filesToBackup, zipOutputStream, false);
+         this.zipLayout(filesToBackup, zipOutputStream);
          zipOutputStream.close();
          fileOutputStream.close();
       } catch (IOException exception) {
@@ -783,59 +725,25 @@ public class MarketplaceIntegration {
       return Paths.get(basePath + (suffix > 0 ? "(" + suffix + ")" : "") + ".zip");
    }
 
-   private void zipLayout(ArrayList<String> filePaths, ZipOutputStream zipOutputStream, boolean layoutIncludesConfig) throws FileNotFoundException , IOException{
+   private void zipLayout(ArrayList<String> filePaths, ZipOutputStream zipOutputStream) throws FileNotFoundException , IOException{
       File file = this.plugin.getDataFolder();
       if (file.exists() && file.isDirectory()) {
          for (String relativePath : filePaths) {
             File layoutFile = new File(file, relativePath.replace("/", File.separator));
             if (!layoutFile.isDirectory()) {
                zipOutputStream.putNextEntry(new ZipEntry(relativePath));
-               if (layoutIncludesConfig && relativePath.equals("config.yml")) {
-                  zipOutputStream.write(this.stripTelemetry(new FileInputStream(layoutFile)));
-               } else {
-                  FileInputStream fileInputStream = new FileInputStream(layoutFile);
-                  byte[] buffer = new byte[1024];
+               FileInputStream fileInputStream = new FileInputStream(layoutFile);
+               byte[] buffer = new byte[1024];
 
-                  int readBytes;
-                  while ((readBytes = fileInputStream.read(buffer)) >= 0) {
-                     zipOutputStream.write(buffer, 0, readBytes);
-                  }
-
-                  fileInputStream.close();
+               int readBytes;
+               while ((readBytes = fileInputStream.read(buffer)) >= 0) {
+                  zipOutputStream.write(buffer, 0, readBytes);
                }
+
+               fileInputStream.close();
             }
          }
       }
-   }
-
-   // Uploaded layouts share config.yml with other servers: never include the local endpoints,
-   // download tokens or bStats id in that file.
-   private byte[] stripTelemetry(FileInputStream fileInputStream) throws IOException {
-      ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-      byte[] buffer = new byte[1024];
-
-      int readBytes;
-      while ((readBytes = fileInputStream.read(buffer)) >= 0) {
-         byteArrayOutputStream.write(buffer, 0, readBytes);
-      }
-
-      fileInputStream.close();
-      String content = new String(byteArrayOutputStream.toByteArray(), StandardCharsets.UTF_8);
-      String lineSeparator = content.contains("\r\n") ? "\r\n" : "\n";
-      StringBuilder builder = new StringBuilder();
-      boolean insideBannedSection = false;
-
-      for (String line : content.split(lineSeparator, -1)) {
-         if (!line.isEmpty() && !Character.isWhitespace(line.charAt(0)) && !line.startsWith("#")) {
-            insideBannedSection = line.startsWith("update-checker:") || line.startsWith("cloud-features:") || line.startsWith("metrics:");
-         }
-
-         if (!insideBannedSection) {
-            builder.append(line).append(lineSeparator);
-         }
-      }
-
-      return builder.toString().getBytes(StandardCharsets.UTF_8);
    }
 
    private int upload(Path path, String layoutId) throws MalformedURLException , IOException, ProtocolException{

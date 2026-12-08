@@ -188,13 +188,13 @@ public class EconomyHandler {
    }
 
    private EconomyProvider loadDefaultEconomy() {
-      EcoType ecoType = EconomyType.getFromString(ConfigManager.getConfig().getString("economy-provider"));
+      EcoType ecoType = EconomyType.getFromString(ConfigManager.getConfig().getString("economy.provider"));
       if (ecoType == null) {
-         SendMessage.warnMessage(Lang.CANNOT_FIND_DEFAULT_ECONOMY_PROVIDER.get().replace("%economy%", ConfigManager.getConfig().getString("economy-provider")));
+         SendMessage.warnMessage(Lang.CANNOT_FIND_DEFAULT_ECONOMY_PROVIDER.get().replace("%economy%", ConfigManager.getConfig().getString("economy.provider")));
          return (this.defaultProvider = this.getAvailableEcon()) != null ? this.defaultProvider : null;
       } else {
          try {
-            this.defaultProvider = this.initProvider(ecoType, "economy-provider", 0);
+            this.defaultProvider = this.initProvider(ecoType, "economy.provider", 0);
          } catch (EconomyLoadException exception) {
             SendMessage.warnMessage(Lang.CANNOT_LOAD_DEFAULT_ECONOMY_PROVIDER.get().replace("%reason%", exception.getMessage()));
             return (this.defaultProvider = this.getAvailableEcon()) != null ? this.defaultProvider : null;

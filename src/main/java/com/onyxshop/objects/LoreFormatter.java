@@ -54,15 +54,15 @@ public final class LoreFormatter {
    }
 
    private void init() {
-      List<String> stringList = ConfigManager.getGui().getStringList("lore-arrangement");
+      List<String> stringList = ConfigManager.getGui().getStringList("lore.order");
       int index = stringList.indexOf("item-lore");
       if (index == -1) {
          SendMessage.warnMessage("Failed to load lore arrangement, cannot find 'item-lore' which is required!");
-         stringList = ConfigManager.getGui().getDef().getStringList("lore-arrangement");
+         stringList = ConfigManager.getGui().getDef().getStringList("lore.order");
          index = stringList.indexOf("item-lore");
       }
 
-      String lore = "display-lore-layout.";
+      String lore = "lore.layout.";
       ArrayList<LoreFormatter.DisplayLore> displayLores = new ArrayList<>();
 
       for (String loreKey : stringList) {

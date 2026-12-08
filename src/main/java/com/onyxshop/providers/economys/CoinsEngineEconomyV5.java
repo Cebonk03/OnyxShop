@@ -23,7 +23,7 @@ import su.nightexpress.excellenteconomy.api.currency.ExcellentCurrency;
  *
  * Supports multi-currency: the optional currency id selects one, otherwise the
  * first available currency is used. Currency strings come from
- * {@code currency-formats.excellent-economy[:currency]}.
+ * {@code economy.currency-formats.excellent-economy[:currency]}.
  */
 public class CoinsEngineEconomyV5 implements EconomyProvider {
    private ExcellentEconomyAPI api;
@@ -74,9 +74,9 @@ public class CoinsEngineEconomyV5 implements EconomyProvider {
          SendMessage.infoMessage("Successfully hooked into ExcellentEconomy and using default currency: " + this.cur.getName());
       }
 
-      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.excellent-economy:" + currencyKey);
+      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.excellent-economy:" + currencyKey);
       if (!ConfigManager.getConfig().contains(pathIgnoreCase)) {
-         pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.excellent-economy");
+         pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.excellent-economy");
       }
 
       this.formatSingular(pathIgnoreCase);

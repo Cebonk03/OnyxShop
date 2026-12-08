@@ -1,172 +1,336 @@
 # OnyxShop configuration
-# Keys are documented inline below. GUI settings live in gui.yml, shops in shops/.
-#
+# Keys are documented inline below.
+# Feature modules live in modules.yml, third-party hooks in integrations.yml,
+# GUI settings in gui.yml and the shop layout in shops/.
+
 #----------------------------------------------Language-------------------------------------------------
 
-# Here you can change the language of the plugin.
-language-file: lang-en.yml
+language:
+  # Here you can change the language of the plugin.
+  file: lang-en.yml
 
-# See this link for all available language files
+  # If enabled, chat messages, gui titles and item lore used with %translations-<message>% placeholders will be translated in the players client language
+  # If a message is not translated into the players locale or the language file does not exist for the players client language, it will use the language file configured above
+  per-player: false
 
-# If enabled, chat messages, gui titles and item lore used with %translations-<message>% placeholders will be translated in the players client language
-# If a message is not translated into the players locale or the language file does not exist for the players client language, it will use the language file configured above
-per-player-languages: false
+  # The locale which will be used to format currencies.
+  # Examples:
+  # 'en-US' has a format of '#,##0.00'
+  # 'nl-NL' has a format of '#.##0,00'
+  #
+  # Note: This is not the locale at which messages will be translated, see 'per-player' above for that.
+  # The locale is set in BCP 47 language tag.
+  # See this website for some example BCP 74 language tag you can use: https://gist.github.com/typpo/b2b828a35e683b9bf8db91b5404f1bd1
+  locale: en-US
 
-#--------------------------------------------CurrencyFormat---------------------------------------------
+  # Currency display format
+  currency-format: "#,##0.00"
 
-# The locale which will be used to format currencies.
-# Examples:
-# 'en-US' has a format of '#,##0.00'
-# 'nl-NL' has a format of '#.##0,00'
-locale: en-US
+  # Use price amount abbreviations(shortcuts) for display prices
+  abbreviations:
+    enabled: false
+    # This list is processed from top to bottom
+    # Each entry in the list represents a shorthand notation for a certain magnitude,
+    # with magnitudes increasing by a factor of 1000 as you move down the list
+    formats:
+    - "k" # 5,420 -> 5.4k
+    - "m" # 7,084,651 -> 7m
+    - "b" # 3,186,724,500.79 -> 3.1b
+    - "t" # 4,200,520,000,000 -> 4.2t
+    - "q" # 9,521,684,000,000,000 -> 9.5q
 
-# Note: This is not the locale at which messages will be translated, see the above section for that.
-# The locale is set in BCP 47 language tag.
-# See this website for some example BCP 74 language tag you can use: https://gist.github.com/typpo/b2b828a35e683b9bf8db91b5404f1bd1
+#---------------------------------------------EconomyProvider--------------------------------------------
 
-# Currency display format
-currency-format: "#,##0.00"
+economy:
+  # The default economy provider used
+  # Supported economy types:
+  # EXP = Raw XP points used to enchant items
+  # LEVELS = XP Levels used to enchant items
+  # VAULT = Economy API which requires a separate economy plugin to be installed like Essentials or CMI
+  # VAULTUNLOCKED = A fork of the original Vault supporting multi currency economy plugins using 'VAULTUNLOCKED:<currency>'
+  # PLAYER_POINTS = Economy provider which supports MySQL
+  # GEMS_ECONOMY = Economy provider which supports multiple currencies using 'GEMS_ECONOMY:<currency>'
+  # ULTRA_ECONOMY = Economy provider which supports multiple currencies using 'ULTRA_ECONOMY:<currency>'
+  # EXCELLENT_ECONOMY = Economy provider(formerly known as CoinsEngine or GamePoints) which supports multiple currencies using 'EXCELLENT_ECONOMY:<currency>'
+  # VOTING_PLUGIN = Points economy from VotingPlugin
+  # ECOBITS = A lightweight economy provider which supports multiple currencies using 'ECOBITS:<currency>'
+  # ZESSENTIALS = Alternative essentials plugin supporting multiple currencies using 'ZESSENTIALS:<currency>'
+  # ITEM:material:<item> = Item currency which supports custom item meta for custom item meta syntax
+  provider: VAULT
 
-# Use price amount abbreviations(shortcuts) for display prices
-abbreviations:
-  enabled: false
-  # This list is processed from top to bottom
-  # Each entry in the list represents a shorthand notation for a certain magnitude,
-  # with magnitudes increasing by a factor of 1000 as you move down the list
-  formats:
-  - "k" # 5,420 -> 5.4k
-  - "m" # 7,084,651 -> 7m
-  - "b" # 3,186,724,500.79 -> 3.1b
-  - "t" # 4,200,520,000,000 -> 4.2t
-  - "q" # 9,521,684,000,000,000 -> 9.5q
+  # The economy provider above will be used for every item except when you specify a specific section economy or a per item economy.
+  # See our wiki here on how to use multiple economy's at the same time for specific sections or items:
 
-#-----------------------------------------------Updates-------------------------------------------------
+  # The formatted names for currency's
+  # Any currency's from GemsEconomy, UltraEconomy and CoinsEngine will use the formats when the currency was created/set by the economy plugin,
+  # though this can be overridden by setting it manually below per currency if desired
+  # Dynamic paths which can be set here: gems-economy:<currency>, ultra-economy:<currency>, excellent-economy:<currency>,
+  # ecobits:<currency>, zEssentials:<currency>, vaultunlocked:<currency>, voting-plugin, exp and item:<id>
+  currency-formats:
+    player-points:
+      singular: "Point"
+      plural: "Points"
+      friendly: "Points"
+    vault:
+      singular: "%currency-symbol%"
+      plural: "%currency-symbol%"
+      friendly: "money"
+    item:
+      singular: "%item-name%"
+      plural: "%item-name%s"
+      friendly: "%item-name%s"
+    levels:
+      singular: "%translations-levels-currency-name-singular%"
+      plural: "%translations-levels-currency-name-plural%"
+      friendly: "%translations-levels-currency-name-plural%"
 
-# Update checking and bStats are configured in the Telemetry section at the end of this file.
-# (update-checker.enabled, update-checker.endpoint, metrics.bstats-id)
-
+  # To set the formatted names of a custom item currency, add it under 'item:<id>' above.
+  # For a detailed guide on how to use item currency's, see our wiki here:
 
 #-----------------------------------------------Storage-------------------------------------------------
 
-# Select the storage type which should be used
-# Valid options are 'MySQL', 'PostgreSQL' and 'SQLite'
-storage-type: SQLite
+storage:
+  # Select the storage type which should be used
+  # Valid options are 'MySQL', 'PostgreSQL' and 'SQLite'
+  type: SQLite
 
-# Tip: Unless you plan on using the database to sync shop data between multiple servers,
-# SQLite is recommended for performance reasons over MySQL/PostgreSQL and you should not have to change these settings
-# unless you want to sync data between servers in your server network
+  # Tip: Unless you plan on using the database to sync shop data between multiple servers,
+  # SQLite is recommended for performance reasons over MySQL/PostgreSQL and you should not have to change these settings
+  # unless you want to sync data between servers in your server network
 
-# Configure this to use MySQL
-mysql:
-  # The name of the database
-  database: database
-  # The host where this database is hosted
-  host: localhost
-  # The port of the database connection
-  port: 3306
-  # The username
-  username: root
-  # The password
-  password: password
   # The prefix for all tables created by this instance of the plugin
   #
-  # Keep in mind that using MySQL to sync item stock/dynamic pricing data across multiple servers
+  # Keep in mind that using MySQL/PostgreSQL to sync item stock/dynamic pricing data across multiple servers
   # requires all instances of the plugin which are connected to the same database to use the same table prefix and the same(or similar) shop layout or this won't work
-  # With that said, you should change the table prefix if you want to use different shop layouts in different servers connected to the same MySQL database
+  # With that said, you should change the table prefix if you want to use different shop layouts in different servers connected to the same database
   table-prefix: "ONYX_"
-  # Display cache for dynamic pricing/limited stock data for MySQL databases
+
+  # Display cache for dynamic pricing/limited stock data for the database
   # Set this setting to AUTO(default) to automatically determine the best interval time for your server, based on whether you are running a proxy or stand-alone server
   # Set to DISABLED to disable
   display-cache: AUTO
+
   # Configure the pool settings if needed, if you don't know what this is then just leave it to the default settings
   pool:
-    maximum-lifetime: 1800000
-    idle-timeout: 600000
+    maximum-lifetime-millis: 1800000
+    idle-timeout-millis: 600000
     maximum-pool-size: 10
     minimum-idle: 10
 
-# Configure this to use PostgreSQL
-postgresql:
-  # The name of the database
-  database: database
-  # The host where this database is hosted
-  host: localhost
-  # The port of the database connection
-  port: 5432
-  # The username
-  username: postgres
-  # The password
-  password: password
-  # The prefix for all tables created by this instance of the plugin
-  #
-  # Keep in mind that using PostgreSQL to sync item stock/dynamic pricing data across multiple servers
-  # requires all instances of the plugin which are connected to the same database to use the same table prefix and the same(or similar) shop layout or this won't work
-  # With that said, you should change the table prefix if you want to use different shop layouts in different servers connected to the same PostgreSQL database
-  table-prefix: "ONYX_"
-  # Display cache for dynamic pricing/limited stock data for PostgreSQL databases
-  # Set this setting to AUTO(default) to automatically determine the best interval time for your server, based on whether you are running a proxy or stand-alone server
-  # Set to DISABLED to disable
-  display-cache: AUTO
-  # Configure the pool settings if needed, if you don't know what this is then just leave it to the default settings
-  pool:
-    maximum-lifetime: 1800000
-    idle-timeout: 600000
-    maximum-pool-size: 10
-    minimum-idle: 10
+  # Configure this to use MySQL
+  mysql:
+    # The name of the database
+    database: database
+    # The host where this database is hosted
+    host: localhost
+    # The port of the database connection
+    port: 3306
+    # The username
+    username: root
+    # The password
+    password: password
+    # Optional: leave commented out to use the driver defaults
+    # use-ssl: false
+    # verify-server-certificate: false
 
-# Timezone used by cron schedules, e.g. UTC, Europe/Amsterdam
+  # Configure this to use PostgreSQL
+  postgresql:
+    # The name of the database
+    database: database
+    # The host where this database is hosted
+    host: localhost
+    # The port of the database connection
+    port: 5432
+    # The username
+    username: postgres
+    # The password
+    password: password
+    # Optional: leave commented out to use the driver defaults
+    # ssl: false
+    # ssl-mode: prefer
+
+  # Overtime the database will collect redundant amounts of player/item data which can be considered 'expired',
+  # this feature will remove such data which will result in a faster database, and a reduced file size when using SQLite.
+  # The settings below are used when the database gets cleaned using the '/onyx database cleanup' command
+  cleanup:
+    # Players that haven't rejoined since the specified time below will be considered 'expired', default is 6 months
+    # (Expired player data refers to player stock and player sell limits for players that have not logged in for a while)
+    player-data-after: "6mo"
+    # Transaction log rows older than this are pruned from the main database, default is 6 months
+    transaction-data-after: "6mo"
+
 scheduler:
+  # Timezone used by cron schedules, e.g. UTC, Europe/Amsterdam
   timezone: "UTC"
 
-# Settings for job pools to prevent the plugin creating a ton of tasks within a very small time frame
-# This is really usefull for example if all shop items restock all at the same time at midnight
-job-pools:
-  # The max tasks a single pool can hold
-  max-pool-size: 50
-  # The execution delay for pools that do not reach their max pool size in ticks
-  execution-delay: 2
+  # Settings for job pools to prevent the plugin creating a ton of tasks within a very small time frame
+  # This is really usefull for example if all shop items restock all at the same time at midnight
+  job-pool:
+    # The max tasks a single pool can hold
+    max-size: 50
+    # The execution delay for pools that do not reach their max pool size in ticks
+    execution-delay-ticks: 2
 
-# Overtime the database will collect redundant amounts of player/item data which can be considered 'expired',
-# this feature will remove such data which will result in a faster database, and a reduced file size when using SQLite.
-# The settings below are used when the database gets cleaned using the '/onyx database cleanup' command
-database-cleanup:
-  # Players that haven't rejoined since the specified time below will be considered 'expired', default is 6 months
-  # (Expired player data refers to player stock and player sell limits for players that have not logged in for a while)
-  remove-player-data-after: "6mo"
-  # Transaction log rows older than this are pruned from the main database, default is 6 months
-  remove-transaction-data-after: "6mo"
+#---------------------------------------------Performance-----------------------------------------------
+
+performance:
+  # When this option is true, nms will be used for item loading and opening shops
+  # The benefit of using NMS is that test results prove that it is almost twice as fast for loading items/opening shops
+  # The plugin is always tested using NMS and so you should not need to disable this option
+  # The only reason why you would want to disable this is if you're experiencing version compatibility issues or if support tells you to do so
+  use-nms: true
+
+  # When enabled, the plugin will utilize the paper API on paper 1.21.3+ servers to apply item name/lore to items and create inventory's,
+  # which also allows the use of advanced MiniMessage formats in inventory titles and item names/lore
+  # When disabled, NMS will be used for item displays(unless disabled)
+  use-paper-meta: true
 
 #----------------------------------------------DebugMode------------------------------------------------
 
-# Set this value to false to disable debug mode and do not send debug messages to the console.
-debug: true
+debug:
+  # Set this value to false to disable debug mode and do not send debug messages to the console.
+  enabled: false
+  # Verbose developer output, on top of the debug messages above.
+  verbose: false
 
-# When this option is true, nms will be used for item loading and opening shops
-use-nms: true
+#---------------------------------------------ItemSettings----------------------------------------------
 
-# The benefit of using NMS is that test results prove that it is almost twice as fast for loading items/opening shops
-# The plugin is always tested using NMS and so you should not need to disable this option
-# The only reason why you would want to disable this is if you're experiencing version compatibility issues or if support tells you to do so
+items:
+  # Allows items with a different name to be sold to the shop
+  allow-renamed: true
 
-# When enabled, the plugin will utilize the paper API on paper 1.21.3+ servers to apply item name/lore to items and create inventory's,
-# which also allows the use of advanced MiniMessage formats in inventory titles and item names/lore
-use-paper-meta: true
+  # Allows items with different lore to be sold to the shop
+  allow-lore: true
 
-# When disabled, NMS will be used for item displays(unless disabled)
+  # When disabled, all sold items will be sold regardless of their item meta(name, lore, enchantments, armor color, potion types, spawner types, recipes, etc...)
+  # and will only be matched according the item type
+  match-meta: true
 
+  # Allow enchants greater than the max level that Mojang has specified.
+  allow-unsafe-enchants: true
+
+  # This option will toggle whether non-stackable/over-stacked items are allowed inside the shop
+  # When having troubles with illegal-stack plugins and this plugin, disable this option to limit item stacking to their natural stack size to prevent future issues
+  allow-illegal-stacks: true
+
+  # Enable/disable the lore on items given to players when an item is bought from shop
+  show-bought-lore: true
+
+  # This setting will enable/disable the lore on shop items which have limited stock that tells you how many items are in stock
+  show-stock-lore: true
+
+  # Players which do not have permissions for specific shop items(using per item permissions) will be shown a lore message on shop items by default.
+  show-permission-lore: true
+
+  # Should we include the permissions group displayname which has this permission inside that lore?
+  # When false, the item will say 'No permissions' instead
+  show-permission-group-name: true
+
+  # When enabled, item lore configured on a shop item is placed above the generated shop lore
+  prioritize-item-lore: false
+
+  # When enabled, items that are sold to shop can have additional enchantments on top of the matched shop item,
+  # adding a price on top of the base item's sell price for each enchantment.
+  # The cost of each enchantment can be configured inside 'enchant-costs.yml'
+  # !! NOTE that this option allows all shop items to be sold with additional prices for enchants, instead look at per shop or per item settings if needed!
+  enchanted-variants: false
+
+  damaged:
+    # Enable or disable this
+    # When disabled, items that are damaged cannot be sold to shop unless added separately
+    enabled: true
+
+    # Formula: (original price * durability percent) * price multiplier
+    # For example a diamond sword that has only half the durability left and with a price multiplier of 0.85
+    # where a regular diamond sword costs 2000, will now cost only 1700 for the damaged sword
+    price-multiplier: 0.85
+
+  # !! NOTE that the options above allow all shop items to sell damaged variants, instead look at per shop settings if needed!
+
+  # The NBT Tags listed below will be ignored when a item gets sold to the shop
+  # For example:
+  # When a tool/armor is damaged it cannot be sold to the server by default, if you add the 'Damage' tag to the list below. A damaged item can be sold to the shop
+  #
+  # The 'RepairCost' tag is added by default since all items that get repaired by anvil/mending will get it,
+  # if we don't add it to the ignored list, a item repaired will not be able to be sold to the server
+  ignored-nbt-tags:
+    - "RepairCost"
+    - 'SkullOwner::Id'
+
+  # Set the limit for maximum pages inside a shop section, default is 50 but you can expand it to 100 if needed
+  # Note: 50 pages is already a limit of 2250 items(50 * 45) inside one shop section which will most likely never be used.
+  # We only decided to add a limit to this to prevent people from making a shop with a redundant amount of pages(1000/5000/...),
+  # if you really need more pages inside your shop which will most likely never happen, just join our support server and tell us why you need it, we will increase this limit only if we see this being a need.
+  max-shop-pages: 50
+
+#-----------------------------------------------Selling-------------------------------------------------
+
+selling:
+  # Sort the shop items that match each other using a custom order in the list,
+  # that way the highest/lowest priced item is prioritized when selling items via /sellall or /sellgui
+  #
+  # SHOP_LOAD_ORDER = Items will be loaded in the load order of the shop they are located in(Default)
+  # DESCENDING_SELL_PRICE = Sort items from HIGH sell prices to LOW sell prices
+  # ASCENDING_SELL_PRICE = Sort items from LOW sell prices to HIGH sell prices
+  sort-by: DESCENDING_SELL_PRICE
+
+  # By default, when set to DESCENDING, items that match each other(or duplicate) are prioritized by the highest sell price when selling them
+  # For example when having two similar apples in shop, one sold for 20$ and one sold for 5$, players will sell the apple with the highest price when sold via /sellall or /sellgui
+
+  # Whether to prioritize shop items which are currently in rotation
+  # from a rotating shop when selling items, when disabled, the items will be prioritized by the setting above
+  prioritize-rotating: true
+
+  # Globally enable or disable the feature to use Shift-Right-Click to sell all items
+  shift-right-click-all: true
+
+  # Whether to sell shulker contents
+  # When false, shulker boxes inside the player's inventory when selling items won't be emptied/sold
+  # When true, the plugin will try to sell any item inside a shulker box when selling items
+  shulker-boxes: true
 
 #---------------------------------------------Transactions----------------------------------------------
 
-# Whether transactions should be logged to a text file
-transaction-log: false
+transactions:
+  # Whether transactions should be logged to a text file
+  # Tip: The transaction history is logged inside a database by default with more details for transactions
+  # So the transactions text file feature became redundant and may be disabled to save disk space
+  log-file: false
 
-# Tip: Since OnyxShop v5.5.0 the transaction history is logged inside a database by default with more details for transactions
-# So the transactions text file feature became redundant and may be disabled to save disk space
+  # Whether the transaction history should be stored inside a database
+  # Note that this feature is required for transaction placeholders to work and may be used for upcoming features,
+  # so it is recommended to leave this enabled
+  log-database: true
 
-# Whether the transaction history should be stored inside a database
-# Note that this feature is required for transaction placeholders to work and may be used for upcoming features,
-# so it is recommended to leave this enabled
-advanced-transaction-log: true
+  # When this option is set to true, every time a player sells/buys something from the server, it will output it in the console.
+  # This way the server owner or staff can see when a item is bought/sold many times or control/correct prices and exploits in the shop.
+  log-console: true
+
+  # This option sends an on-screen title to the player with the price of the items being bought/sold
+  # When this setting is enabled, it will only show when items get sold either thru /sellgui, /sellall commands or when the item has the 'close-menu' item option enabled
+  show-title: true
+
+  # When purchasing a item from shop, should the transaction message say which material was sold/bought from shop or should it be the item name?
+  use-item-name: true
+
+  # Should we drop the remaining items on the ground when the players inventory is full?
+  # When this option is false, the plugin will only give the items that fit inside the inventory and the remaining items will be cancelled. The player will only pay for the amount of items that fit inside the inventory.
+  # Warning: When this option is true, players could lag out your server by buying an insane amount of items that fall on the ground!
+  drop-remaining-items: false
+
+  # Players will not be able to buy/sell items, nor use /sellall and /sellgui while inside any of the below gamemodes
+  # Possible values: ADVENTURE, CREATIVE, SPECTATOR and SURVIVAL
+  # This behavior can be overridden with the 'OnyxShop.bypassgamemode' permission for specific players
+  banned-gamemodes:
+    - CREATIVE
+    - SPECTATOR
+
+#---------------------------------------------PlayerDisplay-----------------------------------------------
+
+players:
+  # Whether the plugin should add the player's Vault prefix/suffix manually
+  # When using a chat plugin like EssentialsChat or any other plugin that modifies the player displayname you may disable this when experiencing issues with duplicate prefix/suffixes
+  use-vault-prefix-suffix: true
 
 #---------------------------------------------Placeholders----------------------------------------------
 
@@ -174,486 +338,25 @@ placeholders:
   # Specify the caching period for refreshing the transactions in seconds from the database
   # Default is 1 minute, even shorter times allow transaction placeholders to be refreshed more frequently
   # Note that this overrides how frequently the placeholder can be refreshed by PlaceholderAPI
-  transaction-cache: 60
+  transaction-cache-seconds: 60
   # The default message to display for transaction placeholders when there is no data yet for the placeholder's timeframe
   transaction-default: "%translations-transaction-placeholder-default%"
   # Caching period for pricing placeholders for shop items with dynamic pricing enabled
-  dynamic-prices-placeholder-cache: 20
-
-#--------------------------------------------DynamicPricing---------------------------------------------
-
-# Simple explanation of DynamicPricing:
-# Items will be worth more or less depending on supply and demand meaning, example:
-# When players are selling a lot of dirt, the item's buy and sell price in the shop will drop, as more items will be inside the market.
-# When players are buying a lot of dirt, the item's buy and sell price in the shop will go up again, as fewer items will be inside the market.
-dynamic-pricing:
-  # Enable or disable DynamicPricing here
-  enabled: false
-  # This feature is only available when the database type is SQLLite,
-  # Which acts as a fallback which saves the cache to database every set period to prevent data loss caused by server crashes
-  save-period: 1h
-  # Percentage in price difference for min. and max. sell price
-  # Ex: 25% means that items which sell for 20$, minimum can cost 15$ and maximum 25$ depending on demand and supply
-  sellPriceScaling: 25
-  # Percentage in price difference for min. and max. buy price
-  # Ex: 35% means that items which are bought for 50$, minimum can cost 32.5$ and maximum 67.5$ depending on demand and supply
-  buyPriceScaling: 35
-
-  # The maximum (virtual) stock a item can have
-  # When a item has more (virtual) stock, the price will increase/decrease more when items are bought/sold
-  # On the other hand, when items have less (virtual) stock, their prices will increase/decrease slower when bought/sold
-  max-stock: 250
-  # Default is 250 which means that the item needs to be sold/bought 125 times
-  # before the minimum price(defaultPrice - priceScaling) or maximum price(defaultPrice + priceScaling) is reached
-  # Expensive items(items with overall high prices) in shop will reach their minimum/maximum prices quicker compared to cheaper items
-  # Tip: It is possible to change the maxStock setting per section or per item manually to override this and get different results per section/item
-
-  # The minimum amount of (virtual) stock a item can have
-  min-stock: 10
-
-  # The default rate of price restoration is similar to the rate at which prices raise/drop in DynamicPricing, aka it is bound to the price of the item by default
-  price-restoration:
-    # When enabled, shop items with a dynamic price, will automatically restore prices back to their original price(prices configured in config) in a configurable time frame
-    enabled: true
-    # The time frame the plugin will check for dynamic price restoration
-    frequency: 5m
-    # The percent at which the price will raise/drop towards the original price every configured frequency(default 5 minutes)
-    percent: 1.0
-    # Whether the plugin should log in console when an item's dynamic price has fully restored to its original price
-    logging: false
-
-#-----------------------------------------------ShopStands-----------------------------------------------
-
-# ShopStands allow physical stands to be placed down as blocks,
-# allowing players to right/left-click the stand to purchase the item linked
-shop-stands:
-  # Enable or disable the module
-  enable: false
-  # Set the default behavior for holograms from a ShopStand
-  # TIP: When enabled, the holograms of shop stands can still be disabled individually by shift clicking the stand
-  holograms: true
-
-# ShopStands is a separate module of the plugin, so when disabled, it will completely disable this feature and its listeners
-# Due to its smart design, ShopStands aren't persistent(1.13+) unlike regular entities, and the impact on performance is minimal
-
-#---------------------------------------DisabledCommandsInWorlds----------------------------------------
-
-# The setting below enables or disables the disabled commands inside certain worlds feature
-# When this option is true, the commands that are added to the world inside the list below will be disabled
-enable-disabled-worlds: false
-
-# List of commands with disabled worlds
-# Each command has its own list of worlds that will be disabled.
-# If a command is not added or the list with worlds for the specified command is empty,
-# the command will work in every world.
-disabled-worlds-per-command:
-
-  shop:
-    - "testbuilding"
-
-  sellall:
-    - "randompvp"
-
-  editshop:
-    - "boss-fights"
-    - "Survival-Spawn"
-
-# NOTE: Commands disabled inside worlds with the feature above will still be registered inside the server,
-# meaning that a command still can conflict with the same command from another plugin.
-
-
-#--------------------------------------------EconomyProvider--------------------------------------------
-
-# The default economy provider used
-# Supported economy types:
-# EXP = Raw XP points used to enchant items
-# LEVELS = XP Levels used to enchant items
-# VAULT = Economy API which requires a separate economy plugin to be installed like Essentials or CMI
-# VAULTUNLOCKED = A fork of the original Vault supporting multi currency economy plugins using 'VAULTUNLOCKED:<currency>'
-# PLAYER_POINTS = Economy provider which supports MySQL
-# GEMS_ECONOMY = Economy provider which supports multiple currencies using 'GEMS_ECONOMY:<currency>'
-# ULTRA_ECONOMY = Economy provider which supports multiple currencies using 'ULTRA_ECONOMY:<currency>'
-# EXCELLENT_ECONOMY = Economy provider(formerly known as CoinsEngine or GamePoints) which supports multiple currencies using 'EXCELLENT_ECONOMY:<currency>'
-# VOTING_PLUGIN = Points economy from VotingPlugin
-# ECOBITS = A lightweight economy provider which supports multiple currencies using 'ECOBITS:<currency>'
-# ZESSENTIALS = Alternative essentials plugin supporting multiple currencies using 'ZESSENTIALS:<currency>'
-# ITEM:material:<item> = Item currency which supports custom item meta for custom item meta syntax
-economy-provider: VAULT
-
-# The economy provider above will be used for every item except when you specify a specific section economy or a per item economy.
-# See our wiki here on how to use multiple economy's at the same time for specific sections or items:
-
-# The formatted names for currency's
-# Any currency's from GemsEconomy, UltraEconomy and CoinsEngine will use the formats when the currency was created/set by the economy plugin,
-# though this can be overridden by setting it manually below per currency if desired
-currency-formats:
-  player-points:
-    singular: "Point"
-    plural: "Points"
-    friendly: "Points"
-  vault:
-    singular: "%currency-symbol%"
-    plural: "%currency-symbol%"
-    friendly: "money"
-  item:
-    singular: "%item-name%"
-    plural: "%item-name%s"
-    friendly: "%item-name%s"
-  gems-economy:Example:
-    singular: "Example"
-    plural: "Examples"
-    friendly: "Examples"
-  levels:
-    singular: "%translations-levels-currency-name-singular%"
-    plural: "%translations-levels-currency-name-plural%"
-    friendly: "%translations-levels-currency-name-plural%"
-  item:Skys:
-    singular: 'Sky Crystal'
-    plural: 'Sky Crystals'
-    friendly: 'Sky Crystals'
-
-# To set the formatted names of a custom item currency, you can add the 'id:<name>' property.
-# See for example the Skys currency above which uses a property of 'id:Skys'
-# For a detailed guide on how to use item currency's, see our wiki here:
-
-
-#--------------------------------------------SpawnerProvider--------------------------------------------
-
-# This option can be used to set an external spawner provider to use for the spawners inside the shop
-# Available values:
-# DISABLED = This will disable both spawner place and break event which disables the spawner provider
-# DEFAULT = The default spawner provider inside OnyxShop
-# AUTO = Automatically searches for compatible spawner provider, if no provider was found, DEFAULT will be used
-# SILKSPAWNERS = An external spawner provider created by Timbru(1.18)
-# SILKSPAWNERSV2 = An external spawner provider created by CandC_9_12(1.19)
-# WILDSTACKER = An external spawner provider that can stack & upgrade spawners
-# ULTIMATESTACKER = An external spawner provider that can stack spawners
-# ROSESTACKER = An external spawner provider that can stack spawners
-# EPICSPAWNERS = An external spawner provider that can stack spawners
-# UPGRADEABLE_SPAWNERS = An external spawner provider that allows to upgrade spawners
-# MINEABLESPAWNERS = An external spawner provider
-# SPAWNERMETA = An external spawner provider that can stack & upgrade spawners
-# SPAWNERLEGACY = The premium version of SpawnerMeta with more features/customize-ability
-# SMART_SPAWNER = A spawner provider which supports stacking spawners
-# PURPUR = Build in spawner provider in Purpur servers
-spawner-provider: AUTO
-
-# NOTE: When there is no spawner provider set, the default will be used
-
-
-#-----------------------------------------------DiscordSRV----------------------------------------------
-
-# The DiscordSRV hook allows you to log transaction directly to a discord text channel in your guild when someone makes a transaction
-enable-discordsrv-hook: false
-
-# Note: The channel configured under the 'channel' option also needs to exist inside config.yml of DiscordSRV or this won't work
-# See their documentation on how to add channels: https://docs.discordsrv.com/installation/initial-setup#set-up-a-basic-channel-relay
-
-# Configure the message sent to a channel when a transaction is made
-# Available placeholders:
-# %translations-discord-srv-transaction% - The DiscordSRV message configured inside your language file
-# %player_skull_texture% - The player's skull texture
-# %player_name% - The player triggering the transaction
-# %player_displayname% = The player displayname with prefixes/suffixes
-# %bought/sold% - Either 'bought' or 'sold'
-# %amount% - The amount of items used in this transaction
-# %items% - The item names used in this transaction
-# %price% - The total price for all items used in this transaction
-discordsrv-transactions:
-  channel: shop-transactions
-  raw: ""
-  embed:
-    color: "0x006FFF"
-    title: ""
-    description: ""
-    author:
-      title: "New shop transaction"
-      imageURL: "https://api.creepernation.net/avatar/%player_name%"
-    fields:
-      1:
-        title: "Player"
-        message: "```%player_displayname%```"
-      2:
-        title: "Mode"
-        message: "```%bought/sold%```"
-      3:
-        title: "Amount"
-        message: "```%amount%```"
-      4:
-        title: "Product(s)"
-        message: "```%items%```"
-      5:
-        title: "Price"
-        message: "```%price%```"
-    footer:
-      title: ""
-      imageURL: ""
-
-#------------------------------------------PlayerTransactions-------------------------------------------
-
-# When this option is set to true, every time a player sells/buys something from the server, it will output it in the console.
-# This way the server owner or staff can see when a item is bought/sold many times or control/correct prices and exploits in the shop.
-log-player-transactions: true
-
-# Set to false to disable this.
-
-# This option sends an on-screen title to the player with the price of the items being bought/sold
-# When this setting is enabled, it will only show when items get sold either thru /sellgui, /sellall commands or when the item has the 'close-menu' item option enabled
-on-screen-title: true
-
-# Should we drop the remaining items on the ground when the players inventory is full?
-drop-remaining-items-on-ground: false
-
-# When this option is false, the plugin will only give the items that fit inside the inventory and the remaining items will be cancelled. The player will only pay for the amount of items that fit inside the inventory.
-# Warning: When this option is true, players could lag out your server by buying an insane amount of items that fall on the ground!
-
-# Whether to sell shulker contents
-# When false, shulker boxes inside the player's inventory when selling items won't be emptied/sold
-# When true, the plugin will try to sell any item inside a shulker box when selling items
-sell-shulker-boxes: true
-
-# Players will not be able to buy/sell items, nor use /sellall and /sellgui while inside any of the below gamemodes
-# Possible values: ADVENTURE, CREATIVE, SPECTATOR and SURVIVAL
-banned-gamemodes:
-  - CREATIVE
-  - SPECTATOR
-
-# This behavior can be overridden with the 'OnyxShop.bypassgamemode' permission for specific players
-
-# When purchasing a item from shop, should the transaction message say which material was sold/bought from shop or should it be the item name?
-use-item-name: true
-
-#---------------------------------------------PlayerDisplay-----------------------------------------------
-
-# Whether the plugin should add the player's Vault prefix/suffix manually
-# When using a chat plugin like EssentialsChat or any other plugin that modifies the player displayname you may disable this when experiencing issues with duplicate prefix/suffixes
-use-vault-prefix-suffix: true
-
-#---------------------------------------------ItemSettings----------------------------------------------
-
-# Allows items with a different name to be sold to the shop
-allow-renamed-items: true
-
-# Allows items with different lore to be sold to the shop
-allow-lore-items: true
-
-# When disabled, all sold items will be sold regardless of their item meta(name, lore, enchantments, armor color, potion types, spawner types, recipes, etc...)
-# and will only be matched according the item type
-match-item-meta: true
-
-# Sort the shop items that match each other using a custom order in the list,
-# that way the highest/lowest priced item is prioritized when selling items via /sellall or /sellgui
-#
-# SHOP_LOAD_ORDER = Items will be loaded in the load order of the shop they are located in(Default)
-# DESCENDING_SELL_PRICE = Sort items from HIGH sell prices to LOW sell prices
-# ASCENDING_SELL_PRICE = Sort items from LOW sell prices to HIGH sell prices
-sort-items-by: DESCENDING_SELL_PRICE
-
-# By default, when set to DESCENDING, items that match each other(or duplicate) are prioritized by the highest sell price when selling them
-# For example when having two similar apples in shop, one sold for 20$ and one sold for 5$, players will sell the apple with the highest price when sold via /sellall or /sellgui
-
-# Whether to prioritize shop items which are currently in rotation
-# from a rotating shop when selling items, when disabled, the items will be prioritized by the setting above
-prioritize-rotating-shop-items: true
-
-# Enable/disable the lore on items given to players when an item is bought from shop
-bought-items-lore: true
-
-# Allow enchants greater than the max level that Mojang has specified.
-allow-unsafe-enchants: true
-
-# This option will toggle whether non-stackable/over-stacked items are allowed inside the shop
-# When having troubles with illegal-stack plugins and this plugin, disable this option to limit item stacking to their natural stack size to prevent future issues
-allow-illegal-stacks: true
-
-# Globally enable or disable the feature to use Shift-Right-Click to sell all items
-shift-right-click-sell-all: true
-
-# This setting will enable/disable the lore on shop items which have limited stock that tells you how many items are in stock
-item-stock-lore: true
-
-# Players which do not have permissions for specific shop items(using per item permissions) will be shown a lore message on shop items by default.
-# Should we include the permissions group displayname which has this permission inside the lore?
-# When false, the item will say 'No permissions' instead
-show-group-displayname: true
-
-# When enabled, items that are sold to shop can have additional enchantments on top of the matched shop item,
-# adding a price on top of the base item's sell price for each enchantment.
-# The cost of each enchantment can be configured inside 'enchant-costs.yml'
-enchanted-variants: false
-
-# !! NOTE that this option allows all shop items to be sold with additional prices for enchants, instead look at per shop or per item settings if needed!
-
-damaged-items:
-  # Enable or disable this
-  # When disabled, items that are damaged cannot be sold to shop unless added separately
-  enabled: true
-
-  # Formula: (original price * durability percent) * price diff
-  # For example a diamond sword that has only half the durability left and with a price difference of 100%(eg 1)
-  # where a regular diamond sword costs 2000, will now cost only 1000 for the damaged sword
-  price-difference: 0.85
-
-# !! NOTE that the options above allow all shop items to sell damaged variants, instead look at per shop settings if needed!
-
-# The NBT Tags listed below will be ignored when a item gets sold to the shop
-# For example:
-# When a tool/armor is damaged it cannot be sold to the server by default, if you add the 'Damage' tag to the list below. A damaged item can be sold to the shop
-sold-items-ignored-NBTtags:
-  - "RepairCost"
-  - 'SkullOwner::Id'
-
-# The 'RepairCost' tag is added by default since all items that get repaired by anvil/mending will get it, if we don't add it to the ignored list, a item repaired will not be able to be sold to the server
-
-# Set the limit for maximum pages inside a shop section, default is 50 but you can expand it to 100 if needed
-# Note: 50 pages is already a limit of 2250 items(50 * 45) inside one shop section which will most likely never be used.
-# We only decided to add a limit to this to prevent people from making a shop with a redundant amount of pages(1000/5000/...),
-# if you really need more pages inside your shop which will most likely never happen, just join our support server and tell us why you need it, we will increase this limit only if we see this being a need.
-
-max-shop-pages: 50
-
-#------------------------------------------------Seasons------------------------------------------------
-
-# In combination with the plugin RealisticSeasons, it is possible to add price modifiers for items per season
-enable-seasonal-pricing: false
-
-# All price modifiers below are calculated of the original price specified inside the shops.yml
-# For example: +50% on an item with buy price of $7 = (7+50%) $10.5
-# Note that when a season changes, all prices will reset to the original price configured in your shops.yml,
-# meaning that if on the same shop/item a multiplier for the new seasons is present, it'll be calculated of the original price.
-season-price-modifiers:
-  Spring:
-    Dyes:
-      # Increased amount of flowers in Spring
-      all: "-50%"
-    Food:
-      # Increased amount of mobs spawn in Spring
-      all: "-25%"
-    Blocks:
-      # No ice will spawn in Spring
-      page1:items:6: "+50%"
-    Spawners:
-      # Increased amount of Sheeps spawn in Spring
-      page1:items:26: "-25%"
-      # Increased amount of Cows spawn in Spring
-      page1:items:10: "-25%"
-      # Increased amount of Rabbits spawn in Spring
-      page1:item:25: "-25%"
-      # Increased amount of Chickens spawn in Spring
-      page1:items:8: "-25%"
-    Farming:
-      # Players will require Leather armor to warm up
-      page1:items:15: "+30%"
-  Summer:
-    Farming:
-      # Most crops/plants will grow twice as fast in Summer
-      all: "+35%"
-  Fall:
-    Spawners:
-      # Increased amount of Mooshrooms spawn
-      page1:items:20: "-50%"
-      # Increased amount of frogs spawn
-      page1:items:13: "-50%"
-      # Increased amount of Spiders spawn
-      page1:items:31: "-40%"
-      # Increased amount of Cave Spiders spawn
-      page1:items:7: "-25%"
-    Farming:
-      # Increased amount of Red Mushrooms spawn
-      page1:items:24: "-75%"
-      # Increased amount of Brown Mushrooms spawn
-      page1:items:7: "-75%"
-    Mobs:
-      # Increased amount of foxes spawn
-      page1:items:18: "+25%"
-  Winter:
-    Blocks:
-      # Increased amount of Ice will spawn
-      page1:items:6: "+50%"
-    Spawners:
-      # Increased amount of Wolves will spawn
-      page1:items:35: "-50%"
-    Farming:
-      # Most crops/plants won't grow in Winter
-      all: "-20%"
-      # Players will require Leather armor to warm up
-      page1:items:15: "+45%"
-
-# Should shop items notify players when a seasonal price is present?
-# When this is enabled, shop items with a seasonal price will display so in there shop lore
-seasonal-lore:
-  enabled: true
-  Summer:
-    icon: '&e&l☀'
-  Spring:
-    icon: '&6&l☘'
-  Fall:
-    icon: '&c☔'
-  Winter:
-    icon: '&b&l❄'
-
-#-----------------------------------------------Discounts-----------------------------------------------
-
-# Enable or disable discounts inside the shop
-enable-discounts: false
-
-# Here you can set all discounts active inside the shop
-# Every entry is a shop section that holds the permission nodes with its discounts
-discounts:
-  # Section blocks
-  Blocks:
-    # Players with the permission node OnyxShop.discounts.vip inside your permissions system will get 20% discount on every item inside this section.
-    vip: 20
-    # Players with the permission node OnyxShop.discounts.gold inside your permissions system will get 5% discount on every item inside this section.
-    gold: 5
-  Farming:
-    vip: 15
-  Redstone:
-    diamond: 30
-  all: # Players will get 2.5% discount on any item inside any section they buy items from
-    coal: 2.5
-
-# If a player has for example access to 2 permission discounts inside the same shop section, the discount with the highest value will be active
-
-
-#--------------------------------------------SellMultipliers--------------------------------------------
-
-# Enable or disable sell multipliers
-enable-sell-multipliers: false
-
-# Configure this option to use sell multipliers
-# Every entry is a shop section that holds the permission nodes with its multipliers
-sell-multipliers:
-  all:
-    # Players with the permission 'OnyxShop.sell-multipliers.vip' will get an 20% multiplier on any item
-    vip: 20
-    # Players with the permission 'OnyxShop.sell-multipliers.gold' will get an 2.5% multiplier on any item
-    gold: 2.5
-    # Players with the permission 'OnyxShop.sell-multipliers.coal' will get an 1% multiplier on any item
-    coal: 1
-  Spawners:
-    # Players with the permission 'OnyxShop.sell-multipliers.gold' will get an extra 10% multiplier in this section
-    gold: 12.5
-
-# If a player has for example access to 2 sell multipliers inside the same shop section, the multiplier with the highest value will be active
-
+  dynamic-price-cache-seconds: 20
 
 #-----------------------------------------------Commands------------------------------------------------
 
-# When this option is turned on it will automatically override the essential's sell command with an alias to /sellall.
-# There are a few reasons why this setting is turned on for default, and you should use /sellall instead of /sell
-# 1. OnyxShop's /sellall command is capable of differentiating item meta data whereas the /sell command from essentials sells items according to their material
-# 2. Players accidentally use /sell instead of /sellall ending up in giving them a different sell price for the item
-override-sell-command: true
-
-# Note: Disabling this feature will get rid of the command alias, but you will need to restart your server to see changes
-
-# These are the commands included in OnyxShop
-# Set a command to true to enable it, and set a command to false in order to disable it.
 commands:
+  # When this option is turned on it will automatically override the essential's sell command with an alias to /sellall.
+  # There are a few reasons why this setting is turned on for default, and you should use /sellall instead of /sell
+  # 1. OnyxShop's /sellall command is capable of differentiating item meta data whereas the /sell command from essentials sells items according to their material
+  # 2. Players accidentally use /sell instead of /sellall ending up in giving them a different sell price for the item
+  #
+  # Note: Disabling this feature will get rid of the command alias, but you will need to restart your server to see changes
+  override-essentials-sell: true
 
-  # SellAll command lets you sell all items inside your inventory that are listed in the shop, or you can sell a specific item.
-  sellall: true
+  # These are the commands included in OnyxShop
+  # Set a command its 'enabled' option to true to enable it, and set it to false in order to disable it.
 
   # The shop command opens the main shop.
   shop: true
@@ -661,96 +364,23 @@ commands:
   # Reload command allows you to reload all configuration files.
   sreload: true
 
-  # With this command you can add/remove items without configuring the shops config
-  editshop: true
-
   # This command opens a sell GUI to sell items
-  sellgui: true
+  sellgui:
+    enabled: true
+    # Set different aliases for the sellgui command, defaults to /sellgui if empty
+    aliases:
+      - "sellgui"
+    disabled-worlds: []
 
   # Allows to give shop items to certain players or yourself
-  shopgive: true
+  shopgive:
+    enabled: true
+    disabled-worlds: []
 
-# Set different aliases for the main shop command, defaults to /shop if empty
-# Do not use a slash('/') before the command name or it will not work
-shop-commands:
-  - "shop"
-  - "market"
+  # Reload command allows you to reload all configuration files.
+  sreload:
+    enabled: true
+    disabled-worlds: []
 
-# Set different aliases for the sellall command, defaults to /sellall if empty
-sellall-commands:
-  - "sellall"
-
-# Set different aliases for the sellgui command, defaults to /sellgui if empty
-sellgui-commands:
-  - "sellgui"
-
-#----------------------------------------------JoinMessage----------------------------------------------
-
-# Here you can enable or disable the JoinMessage
-enable-joinmessage: false
-
-#-----------------------------------------------LevelEvent----------------------------------------------
-
-# Here you can enable or disable the LevelEvent
-enable-levelevent: false
-
-# Here you can set the amount of money a player gets when he is level 5, 10, 15
-leveleventmoney5/10/15: 10
-
-# Here you can set the amount of money a player gets when he is level 20, 25, 30
-leveleventmoney20/25/30: 50
-
-#-----------------------------------------------SpawnerSettings---------------------------------------
-
-# NOTE: Changing any of the below settings requires a server restart to take effect
-
-# If you set this to 'false' you can only place spawners that are bought, you won't be able to get them back with an (Silk Touch) pickaxe.
-enable-spawnerbreak: true
-
-# When this option is set to false, you will no longer be able to place spawners bought from the shop with the OnyxShop spawner system.
-enable-spawnerplace: true
-
-# This option disallows players to right-click a spawner with a spawn egg to change its spawned type when disabled
-# This is default Minecraft behavior and is disabled by default by OnyxShop to prevent players from exploiting this feature
-# Though, if you still wanted to allow players to do this(like in default Minecraft), you may set this option to 'true'
-allow-spawner-type-change: false
-
-# This option will disable/enable the XP dropped when a spawner is broken.
-player-placed-spawners-drop-exp: false
-
-# This option defines whether the default spawner provider should be able to mine vanilla spawners aswell
-only-mine-plugin-spawners: false
-
-# Set the items that are allowed to break a spawner
-# If a spawner gets broken with another item then listed here, the spawner will not be given to the player
-spawner-break-tools:
-
-  1:
-    material: DIAMOND_PICKAXE
-    enchantments:
-    - "SILK_TOUCH"
-  2:
-    material: IRON_PICKAXE
-    enchantments:
-    - "SILK_TOUCH"
-    - "EFFICIENCY:2" # This means that the pickaxe needs ATLEAST efficiency 2 for a spawner to be mined
-  3:
-    material: NETHERITE_PICKAXE
-    enchantments:
-      - "SILK_TOUCH"
-
-# NOTE: When any other 3rd party spawner provider is enabled and setup, these options will no longer work since they are not controlled anymore by OnyxShop
-#----------------------------------------------Telemetry-----------------------------------------------
-update-checker:
-  enabled: false
-  endpoint: ""       # full URL returning {"current_version":"x.y.z"}
-  download-token: "" # optional token appended to the download URL
-
-cloud-features:
-  enabled: false     # layout marketplace / cloud validation
-  endpoint: ""       # e.g. https://api.example.com:2096/val
-  user-id: 0
-  nonce: 0
-
-metrics:
-  bstats-id: 0       # 0 disables bStats
+# NOTE: Commands disabled inside worlds above will still be registered inside the server,
+# meaning that a command still can conflict with the same command from another plugin.

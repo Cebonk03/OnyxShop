@@ -22,7 +22,7 @@ import org.bukkit.OfflinePlayer;
  *
  * Supports multi-currency: the optional currency id from the constructor selects
  * one, otherwise the first available currency is used. Currency strings come from
- * {@code currency-formats.ultra-economy[:currency]}.
+ * {@code economy.currency-formats.ultra-economy[:currency]}.
  */
 public class UltraEconomy implements EconomyProvider {
    private UltraEconomyAPI ue;
@@ -74,9 +74,9 @@ public class UltraEconomy implements EconomyProvider {
          }
       }
 
-      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.ultra-economy:" + currencyKey);
+      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.ultra-economy:" + currencyKey);
       if (!ConfigManager.getConfig().contains(pathIgnoreCase)) {
-         pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.ultra-economy");
+         pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.ultra-economy");
       }
 
       this.formatSingular(pathIgnoreCase);

@@ -19,7 +19,7 @@ import su.nightexpress.coinsengine.api.currency.Currency;
  * Economy provider bridging the CoinsEngine synchronous API.
  *
  * Resolves the currency by id or falls back to the first available one. Currency
- * strings come from {@code currency-formats.excellent-economy[:currency]}.
+ * strings come from {@code economy.currency-formats.excellent-economy[:currency]}.
  */
 public class CoinsEngineEconomyV3 implements EconomyProvider {
    private String currency;
@@ -64,9 +64,9 @@ public class CoinsEngineEconomyV3 implements EconomyProvider {
          SendMessage.infoMessage("Successfully hooked into CoinsEngine and using default currency: " + this.cur.getName());
       }
 
-      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.excellent-economy:" + currencyKey);
+      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.excellent-economy:" + currencyKey);
       if (!ConfigManager.getConfig().contains(pathIgnoreCase)) {
-         pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.excellent-economy");
+         pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.excellent-economy");
       }
 
       this.formatSingular(pathIgnoreCase);

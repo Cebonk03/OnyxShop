@@ -18,7 +18,7 @@ import org.bukkit.entity.Player;
  * Economy provider backed by the player's vanilla experience levels.
  *
  * Operations mutate the player's level directly and therefore must run on the
- * server thread. Currency strings come from {@code currency-formats.levels}.
+ * server thread. Currency strings come from {@code economy.currency-formats.levels}.
  */
 public class LevelsEconomy implements EconomyProvider {
    private String friendly;
@@ -33,7 +33,7 @@ public class LevelsEconomy implements EconomyProvider {
 
    @Override
    public void setup(OnyxShop plugin) throws EconomyLoadException {
-      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.levels");
+      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.levels");
       this.formatSingular(pathIgnoreCase);
       this.formatPlural(pathIgnoreCase);
       this.friendly = ChatUtil.formatColors(

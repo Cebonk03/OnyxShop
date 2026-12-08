@@ -17,7 +17,7 @@ public enum SortOrder {
 
    /** Resolves the configured sort order, defaulting to shop load order. */
    public static SortOrder fromConfig() {
-      String configuredName = ConfigManager.getConfig().getString("sort-items-by", "DESCENDING_PRICE");
+      String configuredName = ConfigManager.getConfig().getString("selling.sort-by", "DESCENDING_PRICE");
 
       try {
          return valueOf(configuredName.toUpperCase(Locale.ROOT));

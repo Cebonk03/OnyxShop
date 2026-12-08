@@ -35,7 +35,7 @@ public enum RequirementType {
 
    private RequirementType(Class<? extends ItemRequirement> requirementClass, String messageKey) {
       this.clazz = requirementClass;
-      this.lorePath = "display-lore-layout.item-requirements." + messageKey;
+      this.lorePath = "lore.layout.item-requirements." + messageKey;
    }
 
    public Class<? extends ItemRequirement> getClazz() {

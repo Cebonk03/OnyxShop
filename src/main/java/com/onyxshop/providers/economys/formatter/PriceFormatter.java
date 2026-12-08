@@ -17,7 +17,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Factory for price formatters that render currency amounts for display.
  *
- * Each formatter is configured from the {@code currency-formats} config section
+ * Each formatter is configured from the {@code economy.currency-formats} config section
  * (optionally per section id) and falls back to the global format settings. Format
  * instances wrap a mutable {@link NumberFormat} and are not thread-safe.
  */
@@ -27,8 +27,8 @@ public class PriceFormatter {
 
    /** Returns a formatter for the global currency format settings. */
    public static PriceFormatter.Format getFormatter() {
-      Locale locale = Locale.forLanguageTag(ConfigManager.getConfig().getString("locale", "en-US"));
-      NumberFormat numberFormat = getCurrencyFormat(locale, ConfigManager.getConfig().getString("currency-format", "#,##0.00"), "currency-format");
+      Locale locale = Locale.forLanguageTag(ConfigManager.getConfig().getString("language.locale", "en-US"));
+      NumberFormat numberFormat = getCurrencyFormat(locale, ConfigManager.getConfig().getString("language.currency-format", "#,##0.00"), "language.currency-format");
       List<String> magnitudes = getMagnitudes((String)null);
       return (PriceFormatter.Format)(magnitudes.isEmpty()
          ? new PriceFormatter.LongFormat(locale, numberFormat)
@@ -56,19 +56,19 @@ public class PriceFormatter {
    }
 
    private static String getFormat(String sectionId) {
-      String defaultFormat = ConfigManager.getConfig().getString("currency-format", "#,##0.00");
+      String defaultFormat = ConfigManager.getConfig().getString("language.currency-format", "#,##0.00");
       return ConfigManager.getConfig().getString(sectionId + ".format", defaultFormat);
    }
 
    private static String getLocale(String sectionId) {
-      String defaultLocale = ConfigManager.getConfig().getString("locale", "en-US");
+      String defaultLocale = ConfigManager.getConfig().getString("language.locale", "en-US");
       return ConfigManager.getConfig().getString(sectionId + ".locale", defaultLocale);
    }
 
    private static List<String> getMagnitudes(@Nullable String sectionId) {
       if (sectionId == null || !ConfigManager.getConfig().contains(sectionId + ".abbreviations.enabled")) {
-         return (List<String>)(ConfigManager.getConfig().getBoolean("abbreviations.enabled")
-            ? ConfigManager.getConfig().getStringList("abbreviations.formats")
+         return (List<String>)(ConfigManager.getConfig().getBoolean("language.abbreviations.enabled")
+            ? ConfigManager.getConfig().getStringList("language.abbreviations.formats")
             : new ArrayList<>());
       } else {
          return (List<String>)(ConfigManager.getConfig().getBoolean(sectionId + ".abbreviations.enabled")

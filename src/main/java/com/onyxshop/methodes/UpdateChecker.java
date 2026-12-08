@@ -19,9 +19,9 @@ public class UpdateChecker {
    public boolean updateAvailable;
 
    public UpdateChecker() {
-      String configuredEndpoint = ConfigManager.getConfig().getString("update-checker.endpoint", "");
+      String configuredEndpoint = ConfigManager.getIntegrations().getString("update-checker.endpoint", "");
       this.endpoint = configuredEndpoint;
-      this.enabled = ConfigManager.getConfig().getBoolean("update-checker.enabled", false) && !configuredEndpoint.isEmpty();
+      this.enabled = ConfigManager.getIntegrations().getBoolean("update-checker.enabled", false) && !configuredEndpoint.isEmpty();
       if (!this.enabled) {
          this.LATEST_VERSION = this.CURRENT_VERSION;
          this.updateAvailable = false;

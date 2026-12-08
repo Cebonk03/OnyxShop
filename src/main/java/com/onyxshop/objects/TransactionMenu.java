@@ -35,7 +35,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 */
 public class TransactionMenu extends ShopInventory {
    private static final TransactionMenu.VisualLimitAction visualLimitAction = TransactionMenu.VisualLimitAction.get();
-   private static final boolean checkInitialAmount = ConfigManager.getGui().getBoolean("visual-transaction-limits.initial-amount");
+   private static final boolean checkInitialAmount = ConfigManager.getGui().getBoolean("transaction-screens.visual-limits.initial-amount");
    private final ShopItem shopItem;
    private final boolean disabledBackButton;
    private final TransactionMenu.SelectedItem selectedItem;
@@ -916,10 +916,10 @@ public class TransactionMenu extends ShopInventory {
 
       public static TransactionMenu.VisualLimitAction get() {
          try {
-            return valueOf(ConfigManager.getGui().getString("visual-transaction-limits.action").toUpperCase(Locale.ROOT));
+            return valueOf(ConfigManager.getGui().getString("transaction-screens.visual-limits.action").toUpperCase(Locale.ROOT));
          } catch (IllegalArgumentException exception) {
             SendMessage.logDebugMessage(
-               "Failed to load transaction visual limit for " + ConfigManager.getGui().getString("visual-transaction-limits.action")
+               "Failed to load transaction visual limit for " + ConfigManager.getGui().getString("transaction-screens.visual-limits.action")
             );
             return REMOVE;
          }

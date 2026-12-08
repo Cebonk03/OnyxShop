@@ -22,7 +22,7 @@ import su.nightexpress.coinsengine.data.impl.CoinsUser;
  * Balances are read synchronously; deposits and withdrawals are dispatched through
  * {@code getUserDataAsync(...).thenAccept(...)} and are applied/saved on the callback
  * thread, so they complete later than the call returns. Currency strings come from
- * {@code currency-formats.excellent-economy[:currency]}.
+ * {@code economy.currency-formats.excellent-economy[:currency]}.
  */
 public class CoinsEngineEconomyV1 implements EconomyProvider {
    private String currency;
@@ -69,9 +69,9 @@ public class CoinsEngineEconomyV1 implements EconomyProvider {
          SendMessage.infoMessage("Successfully hooked into CoinsEngine and using default currency: " + this.cur.getName());
       }
 
-      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.excellent-economy:" + currencyKey);
+      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.excellent-economy:" + currencyKey);
       if (!ConfigManager.getConfig().contains(pathIgnoreCase)) {
-         pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.excellent-economy");
+         pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.excellent-economy");
       }
 
       this.formatSingular(pathIgnoreCase);

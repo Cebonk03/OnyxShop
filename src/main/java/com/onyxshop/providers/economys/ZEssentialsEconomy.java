@@ -22,7 +22,7 @@ import org.bukkit.OfflinePlayer;
  * Economy provider bridging the zEssentials plugin API.
  *
  * Resolves the configured or default currency at setup time. Currency strings
- * come from {@code currency-formats.zEssentials[:currency]}.
+ * come from {@code economy.currency-formats.zEssentials[:currency]}.
  */
 public class ZEssentialsEconomy implements EconomyProvider {
    private EconomyManager manager;
@@ -74,9 +74,9 @@ public class ZEssentialsEconomy implements EconomyProvider {
          }
       }
 
-      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.zEssentials:" + currencyKey);
+      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.zEssentials:" + currencyKey);
       if (!ConfigManager.getConfig().contains(pathIgnoreCase)) {
-         pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.zEssentials");
+         pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.zEssentials");
       }
 
       this.manager = economyManager;

@@ -15,7 +15,7 @@ import org.bukkit.OfflinePlayer;
  *
  * Only price formatting is implemented here; balance operations are no-ops and
  * must be overridden by a concrete adapter. Currency strings come from
- * {@code currency-formats.<type>[:<currency>]}.
+ * {@code economy.currency-formats.<type>[:<currency>]}.
  */
 public class ExternalEconomyProvider implements EconomyProvider {
    private PriceFormatter.Format formatter;
@@ -25,7 +25,7 @@ public class ExternalEconomyProvider implements EconomyProvider {
 
    @Override
    public final void setup(OnyxShop plugin) throws EconomyLoadException {
-      String type = "currency-formats." + this.getType().getType().name() + ":" + this.getName();
+      String type = "economy.currency-formats." + this.getType().getType().name() + ":" + this.getName();
       String name = this.getCurrencyName() != null ? ConfigManager.getPathIgnoreCase(type + ":" + this.getCurrencyName()) : null;
       if (name == null || !ConfigManager.getConfig().contains(name)) {
          name = ConfigManager.getPathIgnoreCase(type);

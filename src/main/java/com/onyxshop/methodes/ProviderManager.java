@@ -57,7 +57,7 @@ public class ProviderManager {
    public void reloadProviders() {
       boolean limitedStockEnabled = this.usesLimitedStock();
       boolean limitedSellEnabled = this.usesLimitedSell();
-      boolean enabled = ConfigManager.getConfig().getBoolean("dynamic-pricing.enabled");
+      boolean enabled = ConfigManager.getModules().getBoolean("dynamic-pricing.enabled");
       if (this.db == null) {
          if (this.setupDatabase()) {
             SendMessage.infoMessage(Lang.DATABASE_CONNECTED.get().replace("%database-type%", this.db.getClass().getSimpleName()));
@@ -125,7 +125,7 @@ public class ProviderManager {
       }
 
       if (this.db instanceof MySQL || this.db instanceof PostgreSQL) {
-         String displayCacheSetting = ConfigManager.getConfig().getString((this.db instanceof PostgreSQL ? "postgresql" : "mysql") + ".display-cache", "AUTO");
+         String displayCacheSetting = ConfigManager.getConfig().getString("storage.display-cache", "AUTO");
          if (displayCacheSetting.equals("-1") || displayCacheSetting.equals("DISABLED")) {
             this.plugin.displayCache = false;
             if (this.displayCacheProvider != null) {
@@ -187,7 +187,7 @@ public class ProviderManager {
    }
 
    private boolean setupDatabase() {
-      String storageType = ConfigManager.getConfig().getString("storage-type", "");
+      String storageType = ConfigManager.getConfig().getString("storage.type", "");
       Object database;
       switch (storageType) {
          case "MySQL":

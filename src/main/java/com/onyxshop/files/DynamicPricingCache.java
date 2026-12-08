@@ -105,7 +105,7 @@ public class DynamicPricingCache {
             }
          }
       } catch (Exception exception) {
-         return ConfigManager.getConfig().getInt("dynamic-pricing.max-stock", 250);
+         return ConfigManager.getModules().getInt("dynamic-pricing.max-stock", 250);
       }
    }
 

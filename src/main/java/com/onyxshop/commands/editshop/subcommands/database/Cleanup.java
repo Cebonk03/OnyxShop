@@ -58,7 +58,7 @@ public class Cleanup extends SubCommad {
 
    @Override
    public void perform(Object sender, String[] args) {
-      if (ConfigManager.getConfig().getString("storage-type", "SQLite").equals("SQLite") && !new File(this.plugin.getDataFolder(), "database.db").exists()) {
+      if (ConfigManager.getConfig().getString("storage.type", "SQLite").equals("SQLite") && !new File(this.plugin.getDataFolder(), "database.db").exists()) {
          SendMessage.errorMessage(sender, "Database file does not exist, no database to cleanup...");
       } else {
          if (args.length > 2) {
@@ -76,7 +76,7 @@ public class Cleanup extends SubCommad {
                   + "This command will remove expired player/item data from the database.\n"
                   + ChatColor.RED
                   + (
-                     ConfigManager.getConfig().getString("storage-type", "SQLite").equals("SQLite")
+                     ConfigManager.getConfig().getString("storage.type", "SQLite").equals("SQLite")
                         ? "A backup of the database file will be saved to /OnyxShop/backups/database-<time>.db, please make sure you know what you are doing."
                         : "Backups from your MySQL/PostgreSQL database won't be taken automatically, please make sure you know what you are doing."
                   )
@@ -125,7 +125,7 @@ public class Cleanup extends SubCommad {
    }
 
    private Database getTemporarilyDBConnection() {
-      String storageType = ConfigManager.getConfig().getString("storage-type", "");
+      String storageType = ConfigManager.getConfig().getString("storage.type", "");
       Object database;
       switch (storageType) {
          case "MySQL":
@@ -150,7 +150,7 @@ public class Cleanup extends SubCommad {
       ConfigUtil.createBackup("database.db", false);
       if (dataType == Cleanup.DataType.ALL || dataType == Cleanup.DataType.PLAYER) {
          SendMessage.infoMessage(player, "Starting cleanup of expired player data...");
-         String expiryText = ConfigManager.getConfig().getString("database-cleanup.remove-player-data-after");
+         String expiryText = ConfigManager.getConfig().getString("storage.cleanup.player-data-after");
 
          try {
             long time = TimeUtils.getTime(expiryText);

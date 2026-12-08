@@ -43,7 +43,7 @@ public class ModifierManager {
    }
 
    private void loadSeasonModifier() {
-      if (ConfigManager.getConfig().getBoolean("enable-seasonal-pricing", false)) {
+      if (ConfigManager.getModules().getBoolean("seasonal-pricing.enabled", false)) {
          try {
             SendMessage.infoMessage("Loading season modifiers...");
             seasonProvider = new SeasonProvider(this.plugin);

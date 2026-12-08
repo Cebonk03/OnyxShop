@@ -68,10 +68,10 @@ public class FileUploader extends ShopInventory {
          .setItem(
             14,
             new ItemBuilder(XMaterial.PAPER.parseItem())
-               .withDisplayName("§c§lconfig.yml")
+               .withDisplayName("§c§lconfig.yml, modules.yml")
                .withLore(
                   CalculateAmount.splitLongString(
-                     "§6This file won't be uploaded by default, though, if anything related to §ftransaction screens§6, §foption items§6, §fnavigation bars§6, §finventory sizes§6, §fetc... §6is customized in your shop layout, you may opt-in to also include this file in the upload process."
+                     "§6These files won't be uploaded by default, though, if anything related to §ftransaction screens§6, §foption items§6, §fnavigation bars§6, §finventory sizes§6, §fshop modules§6, §fetc... §6is customized in your shop layout, you may opt-in to also include these files in the upload process."
                   )
                )
                .build()
@@ -152,17 +152,19 @@ public class FileUploader extends ShopInventory {
                   if (!FileUploader.this.files.contains("config.yml")) {
                      itemBuilder = new ItemBuilder(XMaterial.FILLED_MAP.parseItem());
                      itemBuilder.hideFlags();
-                     itemBuilder.withDisplayName("§a§lconfig.yml").withEnchantGlint();
+                     itemBuilder.withDisplayName("§a§lconfig.yml, modules.yml").withEnchantGlint();
                      FileUploader.this.files.add("config.yml");
+                     FileUploader.this.files.add("modules.yml");
                   } else {
                      itemBuilder = new ItemBuilder(XMaterial.PAPER.parseItem());
-                     itemBuilder.withDisplayName("§c§lconfig.yml").removeEnchants();
+                     itemBuilder.withDisplayName("§c§lconfig.yml, modules.yml").removeEnchants();
                      FileUploader.this.files.remove("config.yml");
+                     FileUploader.this.files.remove("modules.yml");
                   }
 
                   itemBuilder.withLore(
                      CalculateAmount.splitLongString(
-                        "§6This file won't be uploaded by default, though, if anything related to §ftransaction screens§6, §foption items§6, §fnavigation bars§6, §finventory sizes§6, §fetc... §6is customized in your shop layout, you may opt-in to also include this file in the upload process."
+                        "§6These files won't be uploaded by default, though, if anything related to §ftransaction screens§6, §foption items§6, §fnavigation bars§6, §finventory sizes§6, §fshop modules§6, §fetc... §6is customized in your shop layout, you may opt-in to also include these files in the upload process."
                      )
                   );
                   FileUploader.this.inv.setItem(14, itemBuilder.build());

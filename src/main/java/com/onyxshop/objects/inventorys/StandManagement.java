@@ -55,7 +55,7 @@ public class StandManagement extends ShopInventory {
                )
                .build()
          );
-      if (ConfigManager.getConfig().getBoolean("shop-stands.holograms")) {
+      if (ConfigManager.getModules().getBoolean("shop-stands.holograms")) {
          this.inv
             .setItem(
                6,
@@ -116,7 +116,7 @@ public class StandManagement extends ShopInventory {
             && event.getCurrentItem().getType() != Material.AIR) {
             event.setCancelled(true);
             Player player = (Player)event.getWhoClicked();
-            if (event.getRawSlot() == 6 && ConfigManager.getConfig().getBoolean("shop-stands.holograms")) {
+            if (event.getRawSlot() == 6 && ConfigManager.getModules().getBoolean("shop-stands.holograms")) {
                StandManagement.this.stand.getSettings().toggleHologram();
                StandManagement.this.plugin.getStandProvider().reloadStand(StandManagement.this.stand);
                StandManagement.this.inv

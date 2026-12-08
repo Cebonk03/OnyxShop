@@ -19,7 +19,7 @@ import org.bukkit.entity.Player;
  *
  * Reads and writes experience totals through the player object, so it must be
  * called on the server thread. Currency strings come from
- * {@code currency-formats.exp} in config.yml.
+ * {@code economy.currency-formats.exp} in config.yml.
  */
 public class ExpEconomy implements EconomyProvider {
    private String friendly;
@@ -34,7 +34,7 @@ public class ExpEconomy implements EconomyProvider {
 
    @Override
    public void setup(OnyxShop plugin) throws EconomyLoadException {
-      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.exp");
+      String pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.exp");
       this.formatSingular(pathIgnoreCase);
       this.formatPlural(pathIgnoreCase);
       this.friendly = ChatUtil.formatColors(

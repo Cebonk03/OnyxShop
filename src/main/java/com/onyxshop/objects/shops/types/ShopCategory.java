@@ -66,7 +66,7 @@ public class ShopCategory implements ShopSection {
    private boolean closeMenu = false;
    public final OnyxShop plugin;
    private final boolean nms = OnyxShop.getInstance().versionHandler != null
-      && ConfigManager.getConfig().getBoolean("use-nms", true)
+      && ConfigManager.getConfig().getBoolean("performance.use-nms", true)
       && Bukkit.getPluginManager().getPlugin("EcoEnchants") == null;
    public final List<String> itemLocs = new ArrayList<>();
 

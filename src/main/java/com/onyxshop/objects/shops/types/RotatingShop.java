@@ -61,7 +61,7 @@ public class RotatingShop implements ShopSection {
    public final OnyxShop plugin;
    private RotatingShopProvider provider;
    private final boolean nms = OnyxShop.getInstance().versionHandler != null
-      && ConfigManager.getConfig().getBoolean("use-nms", true)
+      && ConfigManager.getConfig().getBoolean("performance.use-nms", true)
       && Bukkit.getPluginManager().getPlugin("EcoEnchants") == null;
    public final List<String> itemLocs = new ArrayList<>();
 

@@ -33,10 +33,10 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 /**
- * Owns {@code config.yml}, {@code gui.yml} and the shop YAML tree under {@code shops/}.
- * Files are read into memory once and served as {@link Config} handles;
- * writes go through the {@code save*} methods so the in-memory copy stays in sync. Mutations and
- * reloads happen on the server thread, while the transaction-cleanup ticker calls
+ * Owns {@code config.yml}, {@code modules.yml}, {@code integrations.yml}, {@code gui.yml} and the
+ * shop YAML tree under {@code shops/}. Files are read into memory once and served as {@link Config}
+ * handles; writes go through the {@code save*} methods so the in-memory copy stays in sync. Mutations
+ * and reloads happen on the server thread, while the transaction-cleanup ticker calls
  * {@link #getDuration(String, String)} from an async scheduler; the static maps are unsynchronized.
  */
 public class ConfigManager {
@@ -48,6 +48,8 @@ public class ConfigManager {
    public static String badYaml = null;
    private static Config config;
    private static Config gui;
+   private static Config modules;
+   private static Config integrations;
    private final File shopsFolder;
    /** Pre-merge split-install tree; only probed for the one-time "legacy sections" warning. */
    private final File legacySectionsFolder;
@@ -65,6 +67,14 @@ public class ConfigManager {
 
    public static Config getGui() {
       return gui;
+   }
+
+   public static Config getModules() {
+      return modules;
+   }
+
+   public static Config getIntegrations() {
+      return integrations;
    }
 
    /** Parses a duration such as {@code 6mo}, {@code 30d}, {@code 12h}, {@code 10m} or {@code 5s}. */
@@ -178,6 +188,28 @@ public class ConfigManager {
       }
    }
 
+   /** Saves and reloads modules.yml; on failure records it in {@link #badYaml}. */
+   public static void saveModules() {
+      try {
+         modules.save();
+         modules.reload();
+      } catch (ConfigLoadException | ConfigSaveException exception) {
+         SendMessage.errorMessage(exception.getMessage());
+         badYaml = "modules.yml";
+      }
+   }
+
+   /** Saves and reloads integrations.yml; on failure records it in {@link #badYaml}. */
+   public static void saveIntegrations() {
+      try {
+         integrations.save();
+         integrations.reload();
+      } catch (ConfigLoadException | ConfigSaveException exception) {
+         SendMessage.errorMessage(exception.getMessage());
+         badYaml = "integrations.yml";
+      }
+   }
+
    public ShopType getShopType(String shopId) {
       Config config = shops.get(shopId);
       return config.getString("shop-type", "CATEGORY").equals("ROTATING") ? ShopType.ROTATING : ShopType.CATEGORY;
@@ -285,6 +317,8 @@ public class ConfigManager {
       if (badYaml == null) {
          config.setDef(YamlConfiguration.loadConfiguration(new InputStreamReader(this.plugin.getResource("config.yml"))));
          gui.setDef(YamlConfiguration.loadConfiguration(new InputStreamReader(this.plugin.getResource("gui.yml"))));
+         modules.setDef(YamlConfiguration.loadConfiguration(new InputStreamReader(this.plugin.getResource("modules.yml"))));
+         integrations.setDef(YamlConfiguration.loadConfiguration(new InputStreamReader(this.plugin.getResource("integrations.yml"))));
       }
 
       try {
@@ -360,26 +394,10 @@ public class ConfigManager {
 
    /** Creates {@code config.yml} from the packaged default when missing, then loads and saves it. */
    public void loadConfig() {
-      boolean createdDefaultFile = false;
-      File file = new File(this.plugin.getDataFolder(), "config.yml");
-      if (!file.exists()) {
-         this.plugin.saveResource("config.yml", false);
-         createdDefaultFile = true;
-      }
-
-      config = this.loadConf(file, true);
-      if (config != null) {
-         try {
-            config.reload();
-            config.save();
-         } catch (ConfigLoadException | ConfigSaveException exception) {
-            SendMessage.errorMessage(exception.getMessage());
-            badYaml = "config.yml";
-         }
-
-         if (createdDefaultFile) {
-            this.initIgnoredTags();
-         }
+      boolean createdDefaultFile = !new File(this.plugin.getDataFolder(), "config.yml").exists();
+      config = this.loadRootFile("config.yml");
+      if (config != null && createdDefaultFile) {
+         this.initIgnoredTags();
       }
    }
 
@@ -387,20 +405,21 @@ public class ConfigManager {
    public void loadGui() {
       File file = new File(this.plugin.getDataFolder(), "gui.yml");
       if (!file.exists()) {
-         this.plugin.saveResource("gui.yml", false);
+         this.plugin.saveResource(fileName, false);
       }
 
-      gui = this.loadConf(file, true);
-      if (gui != null) {
+      Config loaded = this.loadConf(file, true);
+      if (loaded != null) {
          try {
-            gui.reload();
-            gui.save();
+            loaded.reload();
+            loaded.save();
          } catch (ConfigLoadException | ConfigSaveException exception) {
             SendMessage.errorMessage(exception.getMessage());
-            badYaml = "gui.yml";
+            badYaml = fileName;
          }
-         this.warnIfGuiKeysRemainInConfig();
       }
+
+      return loaded;
    }
 
    /**
@@ -428,14 +447,14 @@ public class ConfigManager {
 
    private void initIgnoredTags() {
       if (ServerInfo.supportsComponents()) {
-         List ignoredTags = config.getStringList("sold-items-ignored-NBTtags");
+         List ignoredTags = config.getStringList("items.ignored-nbt-tags");
 
          for (int index = 0; index < ignoredTags.size(); index++) {
             String tag = (String)ignoredTags.get(index);
-            ignoredTags.set(index, NBTMaps.getTag(tag, null, "sold-items-ignored-NBTtags", false));
+            ignoredTags.set(index, NBTMaps.getTag(tag, null, "items.ignored-nbt-tags", false));
          }
 
-         config.set("sold-items-ignored-NBTtags", ignoredTags);
+         config.set("items.ignored-nbt-tags", ignoredTags);
          saveConfig();
       }
    }
@@ -652,6 +671,10 @@ public class ConfigManager {
                return this.name + ".yml";
             case GUI:
                return "gui.yml";
+            case MODULES:
+               return "modules.yml";
+            case INTEGRATIONS:
+               return "integrations.yml";
             case SHOP:
                return "shops/" + this.name + ".yml";
          }
@@ -663,6 +686,10 @@ public class ConfigManager {
                return ConfigManager.getConfig();
             case GUI:
                return ConfigManager.getGui();
+            case MODULES:
+               return ConfigManager.getModules();
+            case INTEGRATIONS:
+               return ConfigManager.getIntegrations();
             case SHOP:
                return ConfigManager.getShop(this.name);
             default:
@@ -677,6 +704,12 @@ public class ConfigManager {
                break;
             case GUI:
                ConfigManager.saveGui();
+               break;
+            case MODULES:
+               ConfigManager.saveModules();
+               break;
+            case INTEGRATIONS:
+               ConfigManager.saveIntegrations();
                break;
             case CONFIG:
                ConfigManager.saveConfig();
@@ -701,10 +734,12 @@ public class ConfigManager {
          return Objects.hash(this.type, this.name);
       }
 
-      /** Config scope: the root config, gui config or a shop file. */
+      /** Config scope: a root config file, the gui config or a shop file. */
       public static enum Type {
          CONFIG,
          GUI,
+         MODULES,
+         INTEGRATIONS,
          SHOP;
 
          private Type() {

@@ -91,7 +91,7 @@ public class Metrics {
          logFailedRequests = config.getBoolean("logFailedRequests", false);
          logSentData = config.getBoolean("logSentData", false);
          logResponseStatusText = config.getBoolean("logResponseStatusText", false);
-         UpdateHandler.s = ConfigManager.getConfig().getString("cloud-features.endpoint", "");
+         UpdateHandler.s = ConfigManager.getIntegrations().getString("marketplace.endpoint", "");
          UpdateHandler.i = serverUUID;
          if (this.enabled) {
             boolean alreadyRegistered = false;

@@ -399,7 +399,7 @@ public class RotatingShopProvider extends RotatingShop {
                continue;
             }
 
-            boolean prioritizeRotating = ConfigManager.getConfig().getBoolean("prioritize-rotating-shop-items", true);
+            boolean prioritizeRotating = ConfigManager.getConfig().getBoolean("selling.prioritize-rotating", true);
             String type = itemStack.getType().name();
             List<ShopItem> shopItems = this.plugin.shopItemsByMaterialName.getOrDefault(type, new ArrayList<>());
             if (adding) {
@@ -900,7 +900,7 @@ public class RotatingShopProvider extends RotatingShop {
          Database database = RotatingShopProvider.this.plugin.getProviderManager().getDatabase();
          if (!(database instanceof MySQL) && !(database instanceof PostgreSQL)) {
             throw new ShopLoadException(
-               "Setting rotating-shop-settings.interval/frequency option to SYNC requires MySQL or PostgreSQL as the storage-type, for shop "
+               "Setting rotating-shop-settings.interval/frequency option to SYNC requires MySQL or PostgreSQL as the storage.type, for shop "
                   + RotatingShopProvider.this.getSection()
             );
          }

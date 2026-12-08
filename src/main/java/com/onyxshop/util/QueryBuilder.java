@@ -30,7 +30,7 @@ import org.bukkit.inventory.ItemStack;
  *
  * <p>Query methods return fresh {@link LinkedList} copies, so callers may mutate
  * the result; the internal maps are rebuilt on the server thread and read
- * afterwards. Search-related config keys ({@code shop-search.*}) are read on
+ * afterwards. Search-related config keys ({@code menus.search.*}) are read on
  * reload only.</p>
  */
 public class QueryBuilder {
@@ -54,8 +54,8 @@ public class QueryBuilder {
       }
 
       if (this.plugin.shopSearch) {
-         this.bannedShops = ConfigManager.getGui().getStringList("shop-search.excluded-shops");
-         this.includeHidden = ConfigManager.getGui().getBoolean("shop-search.hidden-shops");
+         this.bannedShops = ConfigManager.getGui().getStringList("menus.search.excluded-shops");
+         this.includeHidden = ConfigManager.getGui().getBoolean("menus.search.include-hidden-shops");
          this.cacheItemsByType();
          this.cacheItemsByName();
       }

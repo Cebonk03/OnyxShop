@@ -132,7 +132,7 @@ public class ShopItem implements DisplayItem {
          this.permRequirement = sectionConfig.getBoolean("permission-requirement", true);
       }
 
-      this.priorLore = sectionConfig.getBoolean("prior-lore", ConfigManager.getConfig().getBoolean("prioritize-item-lore", false));
+      this.priorLore = sectionConfig.getBoolean("prior-lore", ConfigManager.getConfig().getBoolean("items.prioritize-item-lore", false));
       this.maxBuy = sectionConfig.getInt("max-buy");
       this.maxSell = sectionConfig.getInt("max-sell");
       this.minBuy = sectionConfig.getInt("min-buy");
@@ -157,12 +157,12 @@ public class ShopItem implements DisplayItem {
       this.matchMeta = sectionConfig.getBoolean("matchMeta", true) && plugin.matchMeta;
       this.allowDamaged = sectionConfig.getBoolean(
          "pages." + this.itemLoc + ".damaged-items.enabled",
-         ConfigManager.getShop(this.section).getBoolean("damaged-items.enabled", ConfigManager.getConfig().getBoolean("damaged-items.enabled", true))
+         ConfigManager.getShop(this.section).getBoolean("damaged-items.enabled", ConfigManager.getConfig().getBoolean("items.damaged.enabled", true))
       );
       this.damagedPriceDifference = sectionConfig.getDouble(
          "pages." + this.itemLoc + ".damaged-items.price-difference",
          ConfigManager.getShop(this.section)
-            .getDouble("damaged-items.price-difference", ConfigManager.getConfig().getDouble("damaged-items.price-difference", 0.85))
+            .getDouble("damaged-items.price-difference", ConfigManager.getConfig().getDouble("items.damaged.price-multiplier", 0.85))
       );
       this.fixedStackSize = sectionConfig.getInt("fixed-stack-size", 0);
       boolean amountIsTotal = false;

@@ -2,7 +2,6 @@ package com.onyxshop.providers;
 
 import java.text.ParseException;
 import com.onyxshop.OnyxShop;
-import com.onyxshop.database.types.PostgreSQL;
 import com.onyxshop.files.ConfigManager;
 import com.onyxshop.methodes.SendMessage;
 import com.onyxshop.util.ReflectUtil;
@@ -49,8 +48,7 @@ public class DisplayCacheProvider {
 
    private ScheduledTask setupTask() {
       try {
-         String cacheIntervalSpec = ConfigManager.getConfig()
-            .getString((this.plugin.getProviderManager().getDatabase() instanceof PostgreSQL ? "postgresql" : "mysql") + ".display-cache", "AUTO");
+         String cacheIntervalSpec = ConfigManager.getConfig().getString("storage.display-cache", "AUTO");
          long time = cacheIntervalSpec.equals("AUTO") ? this.getBestInterval() : TimeUtils.getTime(cacheIntervalSpec) / 1000L * 20L;
          SendMessage.infoMessage("Successfully enabled database display cache with interval of " + TimeUtils.getReadableTime(time * 50L));
          return this.plugin.runTaskAsyncTimer(this::loadDisplayCache, 300L, time);

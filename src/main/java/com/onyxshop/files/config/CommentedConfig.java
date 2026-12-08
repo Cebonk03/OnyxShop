@@ -37,10 +37,14 @@ import org.yaml.snakeyaml.Yaml;
  * to rebuild nested keys; a save may trigger a reload when defaults had to be merged in.
  */
 public class CommentedConfig extends Config {
+   /**
+    * Roots whose nested keys are re-emitted from the packaged defaults. Anything not listed here
+    * keeps the nested keys present in the user's own file, so optional entries such as
+    * {@code storage.mysql.use-ssl} or a transaction item's {@code commands}/{@code bedrock-texture}
+    * survive a save.
+    */
    private final Set<String> specialKeys = new HashSet<>(
-      Arrays.asList(
-         "display-lore-layout", "dynamic-pricing", "visual-transaction-limits", "disable-back", "click-mappings", "sound-effects", "placeholders", "mysql"
-      )
+      Arrays.asList("lore", "dynamic-pricing", "back-button", "click-mappings", "sounds", "placeholders")
    );
    private final Map<String, String> comments;
    private boolean reload = false;
@@ -114,7 +118,7 @@ public class CommentedConfig extends Config {
                bufferedWriter.write(indent + leafKey + ": " + yaml.dump(((ConfigurationSerializable)nodeValue).serialize()));
             } else if (!(nodeValue instanceof String) && !(nodeValue instanceof Character)) {
                if (nodeValue instanceof List) {
-                  bufferedWriter.write(this.getListAsString((List)nodeValue, leafKey, indent));
+                  bufferedWriter.write(getListAsString((List)nodeValue, leafKey, indent));
                } else if (nodeValue instanceof MemorySection) {
                   bufferedWriter.write(indent + leafKey + ":\n");
                } else {
@@ -196,7 +200,7 @@ public class CommentedConfig extends Config {
    }
 
    /** Renders a YAML list without losing readable quoting/indentation. */
-   private String getListAsString(List elements, String key, String indent) {
+   static String getListAsString(List elements, String key, String indent) {
       StringBuilder builder = new StringBuilder(indent).append(key).append(":");
       if (elements.isEmpty()) {
          builder.append(" []\n");
@@ -215,6 +219,14 @@ public class CommentedConfig extends Config {
                builder.append(indent).append("- '").append(element).append("'");
             } else if (elementValue instanceof List) {
                builder.append(indent).append("- ").append(new Yaml().dump(elementValue));
+            } else if (elementValue instanceof Map) {
+               String dumped = new Yaml().dump(elementValue);
+               String[] dumpedLines = dumped.substring(0, dumped.length() - 1).split("\n");
+               builder.append(indent).append("- ").append(dumpedLines[0]);
+
+               for (int lineIndex = 1; lineIndex < dumpedLines.length; lineIndex++) {
+                  builder.append("\n").append(indent).append("  ").append(dumpedLines[lineIndex]);
+               }
             } else {
                builder.append(indent).append("- ").append(elementValue);
             }

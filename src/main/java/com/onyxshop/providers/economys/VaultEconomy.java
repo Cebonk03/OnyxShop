@@ -21,7 +21,7 @@ import org.bukkit.plugin.RegisteredServiceProvider;
  *
  * Balances and transactions are delegated to the {@code net.milkbowl.vault}
  * economy provider resolved through the services manager. Currency strings come
- * from {@code currency-formats.vault}.
+ * from {@code economy.currency-formats.vault}.
  */
 public class VaultEconomy implements EconomyProvider {
    private Economy economy;
@@ -63,7 +63,7 @@ public class VaultEconomy implements EconomyProvider {
          );
          OnyxShop.getInstance().getEcoHandler().mayContinue();
       } else {
-         String pathIgnoreCase = ConfigManager.getPathIgnoreCase("currency-formats.vault");
+         String pathIgnoreCase = ConfigManager.getPathIgnoreCase("economy.currency-formats.vault");
          this.formatSingular(pathIgnoreCase);
          this.formatPlural(pathIgnoreCase);
          this.decimal = this.economy.fractionalDigits() == -1 || this.economy.fractionalDigits() > 0;

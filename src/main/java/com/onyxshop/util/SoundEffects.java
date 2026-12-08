@@ -10,7 +10,7 @@ import com.onyxshop.util.sound.Sound;
 import org.bukkit.entity.Player;
 
 /**
- * Loads the configured {@code sound-effects.*} entries and plays them for shop
+ * Loads the configured {@code sounds.*} entries and plays them for shop
  * events. Volume and pitch are read from the same config section.
  *
  * <p>Sounds are resolved once by {@link #reload()} and then read-only. Playback
@@ -39,23 +39,23 @@ public class SoundEffects {
 
    private void loadEffects() {
       try {
-         this.soundVolume = Float.parseFloat(ConfigManager.getGui().getString("sound-effects.volume", "1"));
-         this.soundPitch = Float.parseFloat(ConfigManager.getGui().getString("sound-effects.pitch", "1"));
+         this.soundVolume = Float.parseFloat(ConfigManager.getGui().getString("sounds.volume", "1"));
+         this.soundPitch = Float.parseFloat(ConfigManager.getGui().getString("sounds.pitch", "1"));
       } catch (NumberFormatException exception) {
          SendMessage.warnMessage("Failed to load sound volume settings in gui.yml, should be a number");
       }
 
-      this.purchaseItem = this.getSound("sound-effects.purchase-item");
-      this.sellItem = this.getSound("sound-effects.sell-item");
-      this.insufficientFunds = this.getSound("sound-effects.insufficient-funds");
-      this.insufficientStock = this.getSound("sound-effects.insufficient-stock");
-      this.openMainMenu = this.getSound("sound-effects.open-main-menu");
-      this.closeMainMenu = this.getSound("sound-effects.close-main-menu");
-      this.openShop = this.getSound("sound-effects.open-shop");
-      this.selectItem = this.getSound("sound-effects.select-shop-item");
-      this.changePage = this.getSound("sound-effects.change-shop-page");
-      this.backButton = this.getSound("sound-effects.use-back-button");
-      this.selectAmount = this.getSound("sound-effects.select-item-amount");
+      this.purchaseItem = this.getSound("sounds.purchase-item");
+      this.sellItem = this.getSound("sounds.sell-item");
+      this.insufficientFunds = this.getSound("sounds.insufficient-funds");
+      this.insufficientStock = this.getSound("sounds.insufficient-stock");
+      this.openMainMenu = this.getSound("sounds.open-main-menu");
+      this.closeMainMenu = this.getSound("sounds.close-main-menu");
+      this.openShop = this.getSound("sounds.open-shop");
+      this.selectItem = this.getSound("sounds.select-shop-item");
+      this.changePage = this.getSound("sounds.change-shop-page");
+      this.backButton = this.getSound("sounds.use-back-button");
+      this.selectAmount = this.getSound("sounds.select-item-amount");
    }
 
    private Sound getSound(String configKey) {

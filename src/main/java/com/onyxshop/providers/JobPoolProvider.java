@@ -27,8 +27,8 @@ public class JobPoolProvider {
    }
 
    public void init() {
-      this.MAX_POOL_SIZE = ConfigManager.getConfig().getInt("max-pool-size", 50);
-      this.delay = ConfigManager.getConfig().getLong("execution-delay", 2L);
+      this.MAX_POOL_SIZE = ConfigManager.getConfig().getInt("scheduler.job-pool.max-size", 50);
+      this.delay = ConfigManager.getConfig().getLong("scheduler.job-pool.execution-delay-ticks", 2L);
       SendMessage.infoMessage("Created job pool provider with max size of " + this.MAX_POOL_SIZE + " and execution delay of " + this.delay + "ticks");
    }
 

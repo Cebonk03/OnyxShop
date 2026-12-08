@@ -57,9 +57,10 @@ import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 
 /**
- * Client for the OnyxShop marketplace: layout upload/update/download, Discord-token validation
- * and telemetry stripping when sharing {@code config.yml}. Network work is dispatched through
- * killable async tasks; layout files under the plugin data folder are written from those tasks.
+ * Client for the OnyxShop marketplace: layout upload/update/download and Discord-token validation.
+ * Uploads ship {@code config.yml}, {@code modules.yml}, {@code gui.yml} and shop files only;
+ * {@code integrations.yml} carries the server's endpoints and tokens and is never uploaded or
+ * installed from a layout. Network work is dispatched through killable async tasks.
  */
 public class MarketplaceIntegration {
    private final OnyxShop plugin = OnyxShop.getInstance();
@@ -482,22 +483,32 @@ public class MarketplaceIntegration {
 
       try {
          boolean configEntrySeen = false;
+         File dataFolder = this.plugin.getDataFolder().getCanonicalFile();
          ZipInputStream zipInputStream = new ZipInputStream(new FileInputStream(file));
 
          for (ZipEntry zipEntry = zipInputStream.getNextEntry(); zipEntry != null; zipEntry = zipInputStream.getNextEntry()) {
-            String name = zipEntry.getName();
-            if (name.equals("config.yml")) {
+            String entryName = zipEntry.getName();
+            File extractedFile = new File(dataFolder, entryName.replace("/", File.separator)).getCanonicalFile();
+            if (!extractedFile.toPath().startsWith(dataFolder.toPath())) {
+               SendMessage.errorMessage("Skipping unsafe layout entry outside the plugin data folder: " + entryName);
+               continue;
+            }
+
+            // Match on the resolved destination, so "./integrations.yml" or "shops/../integrations.yml"
+            // cannot reach the file the plain-name check protects.
+            if (extractedFile.equals(new File(dataFolder, "integrations.yml").getCanonicalFile())) {
+               SendMessage.warnMessage(
+                  "Skipping integrations.yml from the downloaded layout: server-specific credentials are never installed from a layout"
+               );
+               continue;
+            }
+
+            if (extractedFile.equals(new File(dataFolder, "config.yml").getCanonicalFile())) {
                if (!installConfig) {
-                  name = "temp-" + name;
+                  extractedFile = new File(dataFolder, "temp-config.yml");
                }
 
                configEntrySeen = true;
-            }
-
-            File extractedFile = new File(this.plugin.getDataFolder(), name.replace("/", File.separator)).getCanonicalFile();
-            if (!extractedFile.toPath().startsWith(this.plugin.getDataFolder().getCanonicalFile().toPath())) {
-               SendMessage.errorMessage("Skipping unsafe layout entry outside the plugin data folder: " + name);
-               continue;
             }
 
             if (extractedFile.getParentFile() != null && !extractedFile.getParentFile().exists()) {
@@ -575,8 +586,11 @@ public class MarketplaceIntegration {
    }
 
    private boolean backupCurrentLayout(Player player, boolean layoutIncludesConfig) {
-      ArrayList<String> filesToBackup = new ArrayList<>(Arrays.asList("config.yml", "gui.yml"));
-      this.listFiles(new File(this.plugin.getDataFolder() + File.separator + "shops"), true).forEach(relativePath -> filesToBackup.add("shops/" + relativePath));
+      ArrayList<String> shopFiles = new ArrayList<>();
+      this.listFiles(new File(this.plugin.getDataFolder() + File.separator + "shops"), true).forEach(relativePath -> shopFiles.add("shops/" + relativePath));
+
+      ArrayList<String> filesToBackup = new ArrayList<>(Arrays.asList("config.yml", "gui.yml", "modules.yml"));
+      filesToBackup.addAll(shopFiles);
 
       try {
          Path path = this.createZipFile();
@@ -592,13 +606,14 @@ public class MarketplaceIntegration {
          return false;
       }
 
-      if (!layoutIncludesConfig) {
-         filesToBackup.remove("config.yml");
-         filesToBackup.add("temp-config.yml");
-      }
-      filesToBackup.remove("gui.yml");
+      // The layout replaces config and every shop file, nested ones included. gui.yml and
+      // modules.yml are never deleted because a layout may not ship one at all; when it does, the
+      // extraction overwrites the file in place. Everything cleared here is in the backup.
+      ArrayList<String> filesToReplace = new ArrayList<>();
+      filesToReplace.add(layoutIncludesConfig ? "config.yml" : "temp-config.yml");
+      filesToReplace.addAll(shopFiles);
 
-      filesToBackup.forEach(relativePath -> {
+      filesToReplace.forEach(relativePath -> {
          File file = new File(this.plugin.getDataFolder(), relativePath.replace("/", File.separator));
 
          try {

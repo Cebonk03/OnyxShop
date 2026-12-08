@@ -359,10 +359,29 @@ commands:
   # Set a command its 'enabled' option to true to enable it, and set it to false in order to disable it.
 
   # The shop command opens the main shop.
-  shop: true
+  shop:
+    enabled: true
+    # Set different aliases for the main shop command, defaults to /shop if empty
+    # Do not use a slash('/') before the command name or it will not work
+    aliases:
+      - "shop"
+      - "market"
+    # Worlds in which this command is unavailable, leave empty to allow it in every world
+    # Example:
+    # disabled-worlds:
+    #   - "testbuilding"
+    disabled-worlds: []
 
-  # Reload command allows you to reload all configuration files.
-  sreload: true
+  # SellAll command lets you sell all items inside your inventory that are listed in the shop, or you can sell a specific item.
+  sellall:
+    enabled: true
+    # Set different aliases for the sellall command, defaults to /sellall if empty
+    aliases:
+      - "sellall"
+    # Example:
+    # disabled-worlds:
+    #   - "randompvp"
+    disabled-worlds: []
 
   # This command opens a sell GUI to sell items
   sellgui:
@@ -370,6 +389,15 @@ commands:
     # Set different aliases for the sellgui command, defaults to /sellgui if empty
     aliases:
       - "sellgui"
+    disabled-worlds: []
+
+  # With this command you can add/remove items without configuring the shops config
+  editshop:
+    enabled: true
+    # Example:
+    # disabled-worlds:
+    #   - "boss-fights"
+    #   - "Survival-Spawn"
     disabled-worlds: []
 
   # Allows to give shop items to certain players or yourself

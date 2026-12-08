@@ -308,7 +308,7 @@ public final class OnyxShop extends JavaPlugin {
          SendMessage.errorMessage("Skipping all settings and item loading because the configuration files could not be loaded...");
       }
 
-      if (this.checkForGson()) {
+      if (this.checkForGson() && ConfigManager.getIntegrations() != null) {
          int bstatsId = ConfigManager.getIntegrations().getInt("bstats-id", 0);
          if (bstatsId > 0) {
             new Metrics(this, (short)bstatsId);

@@ -351,9 +351,7 @@ public class ConfigManager {
             this.loadConfig();
          }
 
-         if (badYaml != null && badYaml.equals("config.yml")) {
-            badYaml = null;
-         }
+         clearBadYaml("config.yml", config);
       } catch (ConfigLoadException | ConfigSaveException exception) {
          SendMessage.errorMessage(exception.getMessage());
          badYaml = "config.yml";
@@ -374,12 +372,52 @@ public class ConfigManager {
             this.loadGui();
          }
 
-         if (badYaml != null && badYaml.equals("gui.yml")) {
-            badYaml = null;
-         }
+         clearBadYaml("gui.yml", gui);
       } catch (ConfigLoadException | ConfigSaveException exception) {
          SendMessage.errorMessage(exception.getMessage());
          badYaml = "gui.yml";
+         return false;
+      }
+
+      try {
+         if (modules != null) {
+            File file = modules.getFilePath().toFile();
+            if (!file.exists()) {
+               this.plugin.saveResource(file.getName(), false);
+               modules.reload();
+            } else {
+               modules.reload();
+               modules.save();
+            }
+         } else {
+            this.loadModules();
+         }
+
+         clearBadYaml("modules.yml", modules);
+      } catch (ConfigLoadException | ConfigSaveException exception) {
+         SendMessage.errorMessage(exception.getMessage());
+         badYaml = "modules.yml";
+         return false;
+      }
+
+      try {
+         if (integrations != null) {
+            File file = integrations.getFilePath().toFile();
+            if (!file.exists()) {
+               this.plugin.saveResource(file.getName(), false);
+               integrations.reload();
+            } else {
+               integrations.reload();
+               integrations.save();
+            }
+         } else {
+            this.loadIntegrations();
+         }
+
+         clearBadYaml("integrations.yml", integrations);
+      } catch (ConfigLoadException | ConfigSaveException exception) {
+         SendMessage.errorMessage(exception.getMessage());
+         badYaml = "integrations.yml";
          return false;
       }
 
@@ -389,6 +427,17 @@ public class ConfigManager {
       } catch (ConfigSaveException | ConfigLoadException exception) {
          SendMessage.errorMessage(exception.getMessage());
          return false;
+      }
+   }
+
+   /**
+    * Clears a failure latch only when the file ended up with a live handle. A load that failed
+    * inside {@link #loadRootFile(String)} returns {@code null}; clearing the latch there would let
+    * the reload path fall through to the "settings loaded" branch and dereference that null handle.
+    */
+   private static void clearBadYaml(String fileName, Config loaded) {
+      if (loaded != null && fileName.equals(badYaml)) {
+         badYaml = null;
       }
    }
 
@@ -403,7 +452,29 @@ public class ConfigManager {
 
    /** Creates {@code gui.yml} from the packaged default when missing, then loads and saves it. */
    public void loadGui() {
-      File file = new File(this.plugin.getDataFolder(), "gui.yml");
+      gui = this.loadRootFile("gui.yml");
+      if (gui != null) {
+         this.warnIfGuiKeysRemainInConfig();
+      }
+   }
+
+   /** Creates {@code modules.yml} from the packaged default when missing, then loads and saves it. */
+   public void loadModules() {
+      modules = this.loadRootFile("modules.yml");
+   }
+
+   /** Creates {@code integrations.yml} from the packaged default when missing, then loads and saves it. */
+   public void loadIntegrations() {
+      integrations = this.loadRootFile("integrations.yml");
+   }
+
+   /**
+    * Copies one root YAML out of the jar when absent, then loads it and rewrites it with defaults
+    * applied. Returns {@code null} when the file could not be read or written, leaving
+    * {@link #badYaml} naming it so every caller keeps the degraded mode.
+    */
+   private Config loadRootFile(String fileName) {
+      File file = new File(this.plugin.getDataFolder(), fileName);
       if (!file.exists()) {
          this.plugin.saveResource(fileName, false);
       }
@@ -416,6 +487,7 @@ public class ConfigManager {
          } catch (ConfigLoadException | ConfigSaveException exception) {
             SendMessage.errorMessage(exception.getMessage());
             badYaml = fileName;
+            return null;
          }
       }
 

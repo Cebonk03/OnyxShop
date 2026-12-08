@@ -263,7 +263,7 @@ public class StartupReload {
          if (localizedItemStack != null) {
             this.plugin.createItem.fillItem = localizedItemStack.getItem();
          } else {
-            SendMessage.logDebugMessage(Lang.ITEMS_PATH_IN_CONFIG.get().replace("%location%", "main-menu.fill-item"));
+            SendMessage.logDebugMessage(Lang.ITEMS_PATH_IN_CONFIG.get().replace("%location%", "menus.main.fill-item"));
          }
       } else {
          this.plugin.createItem.fillItem = null;

@@ -6,7 +6,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Map.Entry;
 import java.util.stream.Collectors;
 import com.onyxshop.OnyxShop;
 import com.onyxshop.VersionHandler;
@@ -224,15 +223,10 @@ public class StartupReload {
       HashMap<String, SectionItem> map = new HashMap<>();
       Map<Integer, String> mainMenuItemSlots = this.plugin.getMainMenuItemSlots();
 
-      for (Entry<Integer, String> entry : mainMenuItemSlots.entrySet()) {
-         SectionItem sectionItem;
-         if (!map.containsKey(entry.getValue())) {
-            map.put((String)entry.getValue(), sectionItem = new SectionItem(this.plugin, (String)entry.getValue()));
-         } else {
-            sectionItem = (SectionItem)map.get(entry.getValue());
+      for (String sectionId : mainMenuItemSlots.values()) {
+         if (!map.containsKey(sectionId)) {
+            map.put(sectionId, new SectionItem(this.plugin, sectionId));
          }
-
-         sectionItem.addSlot((Integer)entry.getKey());
       }
 
       this.plugin.setSectionItems(map);

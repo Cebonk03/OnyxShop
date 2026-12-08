@@ -1,9 +1,7 @@
 package com.onyxshop.objects;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import com.onyxshop.OnyxShop;
 import com.onyxshop.files.ConfigManager;
 import com.onyxshop.methodes.SendMessage;
@@ -13,20 +11,18 @@ import com.onyxshop.providers.PlaceholderAPIHook;
 import com.onyxshop.util.SimplePair;
 import com.onyxshop.util.exceptions.ItemLoadException;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
 /**
 * A configured icon in the main menu that opens a shop section. It owns the section's display
-* item, optional permission visibility, and the slot set the icon is placed in.
+* item, optional permission visibility, and the rotating placeholder line.
 */
 public class SectionItem {
    private SimplePair<Integer, String> tickLine;
    private final boolean hideIfNoPerms;
    private final boolean rotating;
    private final Map<Integer, String> placeholders;
-   private final Set<Integer> slots = new HashSet<>();
    private ItemStack item;
    private String bedrockTexture;
    public String section;
@@ -52,14 +48,6 @@ public class SectionItem {
       if (ConfigManager.getShop(this.section).getBoolean("display-item")) {
          plugin.removeShopSection(sectionId);
       }
-   }
-
-   public void addSlot(int slot) {
-      this.slots.add(slot);
-   }
-
-   public Set<Integer> getSlots() {
-      return this.slots;
    }
 
    public ItemStack getItem() {
@@ -125,27 +113,22 @@ public class SectionItem {
       return null;
    }
 
-   public Runnable getTickTask(Inventory inventory, ItemStack itemStack) {
-      return () -> {
-         ItemMeta itemMeta = itemStack.getItemMeta();
-         if (this.tickLine.key == -1) {
-            itemMeta.setDisplayName(
-               this.tickLine.value.replace("%nextRotation%", ((RotatingShop)OnyxShop.getInstance().getSection(this.section)).getNextRotation())
-            );
-         } else {
-            List lore = itemMeta.getLore();
-            lore.set(
-               this.tickLine.key,
-               this.tickLine.value.replace("%nextRotation%", ((RotatingShop)OnyxShop.getInstance().getSection(this.section)).getNextRotation())
-            );
-            itemMeta.setLore(lore);
-         }
+   /** Rewrites the next-rotation placeholder on a rendered copy of this section icon. */
+   public void updateRotating(ItemStack itemStack) {
+      ItemMeta itemMeta = itemStack.getItemMeta();
+      if (this.tickLine.key == -1) {
+         itemMeta.setDisplayName(
+            this.tickLine.value.replace("%nextRotation%", ((RotatingShop)OnyxShop.getInstance().getSection(this.section)).getNextRotation())
+         );
+      } else {
+         List lore = itemMeta.getLore();
+         lore.set(
+            this.tickLine.key,
+            this.tickLine.value.replace("%nextRotation%", ((RotatingShop)OnyxShop.getInstance().getSection(this.section)).getNextRotation())
+         );
+         itemMeta.setLore(lore);
+      }
 
-         itemStack.setItemMeta(itemMeta);
-
-         for (Integer slot : this.slots) {
-            inventory.setItem(slot, itemStack);
-         }
-      };
+      itemStack.setItemMeta(itemMeta);
    }
 }

@@ -12,7 +12,7 @@ import com.onyxshop.files.Lang;
 import com.onyxshop.methodes.CreateItem;
 import com.onyxshop.methodes.SendMessage;
 import com.onyxshop.objects.ActionItem;
-import com.onyxshop.objects.MainMenu;
+import com.onyxshop.objects.CarouselMenu;
 import com.onyxshop.objects.ShopItem;
 import com.onyxshop.objects.ShopPage;
 import com.onyxshop.objects.ShopSearch;
@@ -87,7 +87,7 @@ public class NavBar extends CreateItem {
          switch (navItem.getAction(page, shopPage.getAllPages())) {
             case BACK:
                if (!backButtonDisabled) {
-                  MainMenu.open(player);
+                  CarouselMenu.open(player);
                   this.plugin.getSoundEffects().useBackButton(player);
                }
                break;
@@ -123,22 +123,26 @@ public class NavBar extends CreateItem {
    }
 
    public void execute(Player player, ShopPage shopPage, ActionItem.Action action, int page, boolean backButtonDisabled) {
+      this.execute(player, this.plugin.getSection(shopPage.getSection()), action, page, backButtonDisabled);
+   }
+
+   public void execute(Player player, com.onyxshop.objects.shops.ShopSection section, ActionItem.Action action, int page, boolean backButtonDisabled) {
       switch (action) {
          case BACK:
             if (!backButtonDisabled) {
-               MainMenu.open(player);
+               CarouselMenu.open(player);
                this.plugin.getSoundEffects().useBackButton(player);
             }
             break;
          case PAGE_BACK:
             if (page > 1) {
-               this.plugin.getSection(shopPage.getSection()).openShopSection(player, page - 1, backButtonDisabled);
+               this.plugin.getSection(section.getSection()).openShopSection(player, page - 1, backButtonDisabled);
                this.plugin.getSoundEffects().changePage(player);
             }
             break;
          case PAGE_NEXT:
-            if (page != this.plugin.getSection(shopPage.getSection()).getPages()) {
-               this.plugin.getSection(shopPage.getSection()).openShopSection(player, page + 1, backButtonDisabled);
+            if (page != this.plugin.getSection(section.getSection()).getPages()) {
+               this.plugin.getSection(section.getSection()).openShopSection(player, page + 1, backButtonDisabled);
                this.plugin.getSoundEffects().changePage(player);
             }
             break;
@@ -171,7 +175,7 @@ public class NavBar extends CreateItem {
          switch (navItem.getAction(page, section.getAllPages())) {
             case BACK:
                if (!section.isDisabledBackButton()) {
-                  MainMenu.open(player);
+                  CarouselMenu.open(player);
                   this.plugin.getSoundEffects().useBackButton(player);
                   return true;
                } else {
@@ -213,7 +217,7 @@ public class NavBar extends CreateItem {
       switch (action) {
          case BACK:
             if (!section.isDisabledBackButton()) {
-               MainMenu.open(player);
+               CarouselMenu.open(player);
                this.plugin.getSoundEffects().useBackButton(player);
                return true;
             } else {
@@ -247,7 +251,7 @@ public class NavBar extends CreateItem {
    }
 
    public void execute(InventoryHolder holder, Player player, int navSlot) {
-      NavItem navItem = holder instanceof MainMenu ? this.mainMenuNavBar.get(navSlot) : this.sellGUINavBar.get(navSlot);
+      NavItem navItem = this.sellGUINavBar.get(navSlot);
       if (navItem != null) {
          switch (navItem.getAction()) {
             case BACK:

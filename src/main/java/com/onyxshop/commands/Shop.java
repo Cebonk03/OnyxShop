@@ -10,7 +10,7 @@ import com.onyxshop.commands.base.PluginCommands;
 import com.onyxshop.files.ConfigManager;
 import com.onyxshop.files.Lang;
 import com.onyxshop.methodes.SendMessage;
-import com.onyxshop.objects.MainMenu;
+import com.onyxshop.objects.CarouselMenu;
 import com.onyxshop.objects.ShopSearch;
 import com.onyxshop.objects.TransactionMenu;
 import com.onyxshop.objects.shops.ShopSection;
@@ -54,7 +54,7 @@ public class Shop extends PluginCommands {
             Player player = (Player)sender;
             if (this.canUse(player)) {
                if (args.length == 0) {
-                  MainMenu.open(player);
+                  CarouselMenu.open(player);
                   this.plugin.getSoundEffects().openMainMenu(player);
                } else if (this.plugin.shopSearch && args[0].equalsIgnoreCase("search")) {
                   if (PermissionsCache.hasPermission(player, "OnyxShop.shop.search")) {
@@ -107,7 +107,7 @@ public class Shop extends PluginCommands {
             } else if (args.length == 1) {
                Player player = this.plugin.getServer().getPlayer(args[0]);
                if (player != null) {
-                  MainMenu.open(player);
+                  CarouselMenu.open(player);
                   this.plugin.getSoundEffects().openMainMenu(player);
                } else {
                   SendMessage.warnMessage(sender, Lang.PLAYER_NOT_ONLINE.get());

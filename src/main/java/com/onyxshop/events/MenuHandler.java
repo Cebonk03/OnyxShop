@@ -30,9 +30,10 @@ import com.onyxshop.inventorys.editor.items.LimitedStockOptions;
 import com.onyxshop.inventorys.editor.items.Main;
 import com.onyxshop.methodes.SendMessage;
 import com.onyxshop.objects.ActionItem;
+import com.onyxshop.objects.CarouselMenu;
 import com.onyxshop.objects.DisplayItem;
-import com.onyxshop.objects.MainMenu;
 import com.onyxshop.objects.SellGUI;
+import com.onyxshop.objects.ShopContentView;
 import com.onyxshop.objects.ShopInventory;
 import com.onyxshop.objects.ShopItem;
 import com.onyxshop.objects.ShopPage;
@@ -119,106 +120,17 @@ public class MenuHandler implements Listener {
                Player player = (Player)event.getWhoClicked();
                if (this.cooldown.putIfAbsent(player.getUniqueId(), Boolean.TRUE) == null) {
                   if (event.getCurrentItem() != null && event.getCurrentItem().getType() != Material.AIR || holder instanceof SellGUI) {
-                     if (holder instanceof ShopPage) {
+                     if (holder instanceof CarouselMenu) {
+                        CarouselMenu carousel = (CarouselMenu)holder;
+                        if (!carousel.click(player, slot)) {
+                           this.handleShopItemClick(event, player, inventory, carousel, slot);
+                        }
+                     } else if (holder instanceof ShopPage) {
                         ShopPage shopPage = (ShopPage)holder;
                         if (slot >= inventory.getSize() - 9 && slot <= inventory.getSize() - 1 && this.plugin.navBar.isEnabled(shopPage.getSection())) {
                            this.plugin.navBar.execute(player, shopPage, slot, shopPage.getPage(), shopPage.isDisabledBackButton());
                         } else {
-                           DisplayItem displayItem = this.plugin.getDisplayItem(shopPage.getSection(), shopPage.getItem(slot));
-                           if (displayItem == null) {
-                              return;
-                           }
-
-                           ClickAction clickAction = this.plugin.getSection(shopPage.getSection()).getClickAction(event.getClick());
-                           if (clickAction == null) {
-                              return;
-                           }
-
-                           if (clickAction == ClickAction.GUI_EDITOR
-                              && displayItem instanceof ShopItem
-                              && PermissionsCache.hasPermission(player, "OnyxShop.editshop.editor")) {
-                              new Main(player, (ShopItem)displayItem);
-                           } else if (!displayItem.hasItemError()) {
-                              if (!displayItem.canPurchase(player, "shop", false) || !this.isAllowedGamemode(player)) {
-                                 return;
-                              }
-
-                              if (displayItem.meetsRequirements(player, false)) {
-                                 if (displayItem.isClickCommand() && this.plugin.commandItems) {
-                                    CommandHelper.executeCommandItem(displayItem, player, CommandType.CLICK);
-                                 }
-
-                                 if (displayItem instanceof ActionItem) {
-                                    this.plugin.navBar.execute(player, shopPage, ((ActionItem)displayItem).getAction(), shopPage.getPage(), shopPage.isDisabledBackButton());
-                                    return;
-                                 }
-
-                                 ShopItem shopItem = (ShopItem)displayItem;
-                                 if (shopItem.isDisplayItem()) {
-                                    return;
-                                 }
-
-                                 if (clickAction == ClickAction.BUY) {
-                                    if (!shopItem.isBuyAble()) {
-                                       return;
-                                    }
-
-                                    if (shopItem.getMaxBuy() == -1) {
-                                       if (shopItem.isABuyPricing()) {
-                                          if (this.purchaseItemA(player, shopItem)) {
-                                             inventory.setItem(event.getSlot(), this.plugin.getSection(shopItem.section).updateItem(player, shopItem));
-                                          }
-                                       } else if (this.purchaseItem(player, shopItem)) {
-                                          inventory.setItem(event.getSlot(), this.plugin.getSection(shopItem.section).updateItem(player, shopItem));
-                                       }
-                                    } else {
-                                       new TransactionMenu(
-                                             player,
-                                             shopItem,
-                                             shopPage.isDisabledBackButton(),
-                                             Transaction.Mode.BUY,
-                                             Transaction.Type.BUY_SCREEN,
-                                             1
-                                          )
-                                          .open(false);
-                                    }
-                                 } else if (clickAction == ClickAction.SELL_ALL) {
-                                    if (!shopItem.isSellAble() || !this.plugin.MMB) {
-                                       return;
-                                    }
-
-                                    if (shopItem.isASellPricing() ? this.sellItemA(player, shopItem, Integer.MAX_VALUE) : this.sellItem(player, shopItem, Integer.MAX_VALUE)) {
-                                       inventory.setItem(event.getSlot(), this.plugin.getSection(shopItem.section).updateItem(player, shopItem));
-                                    }
-                                 } else if (clickAction == ClickAction.SELL) {
-                                    if (!shopItem.isSellAble()) {
-                                       return;
-                                    }
-
-                                    if (shopItem.getMaxSell() == -1) {
-                                       if (shopItem.isASellPricing()) {
-                                          if (this.sellItemA(player, shopItem, shopItem.getStackSize())) {
-                                             inventory.setItem(event.getSlot(), this.plugin.getSection(shopItem.section).updateItem(player, shopItem));
-                                          }
-                                       } else if (this.sellItem(player, shopItem, shopItem.getStackSize())) {
-                                          inventory.setItem(event.getSlot(), this.plugin.getSection(shopItem.section).updateItem(player, shopItem));
-                                       }
-                                    } else {
-                                       new TransactionMenu(
-                                             player,
-                                             shopItem,
-                                             shopPage.isDisabledBackButton(),
-                                             Transaction.Mode.SELL,
-                                             Transaction.Type.SELL_SCREEN,
-                                             1
-                                          )
-                                          .open(false);
-                                    }
-                                 }
-                              }
-                           } else {
-                              SendMessage.chatToPlayer(player, Lang.ITEM_ERROR.get());
-                           }
+                           this.handleShopItemClick(event, player, inventory, shopPage, slot);
                         }
                      } else if (holder instanceof TransactionMenu) {
                         TransactionMenu transactionMenu = (TransactionMenu)holder;
@@ -319,29 +231,6 @@ public class MenuHandler implements Listener {
                                  }
                            }
                         }
-                     } else if (holder instanceof MainMenu) {
-                        if (this.plugin.navBar.isEnableMainNav() && slot >= inventory.getSize() - 9 && slot <= inventory.getSize() - 1) {
-                           this.plugin.navBar.execute(holder, player, slot - (inventory.getSize() - 9));
-                        } else {
-                           String mainMenuSectionForSlot = this.plugin.getMainMenuSectionForSlot(slot);
-                           if (mainMenuSectionForSlot != null && this.plugin.getSections().containsKey(mainMenuSectionForSlot)) {
-                              if (PermissionsCache.hasPermission(player, "OnyxShop.shop." + mainMenuSectionForSlot.toLowerCase())) {
-                                 ShopSection section = this.plugin.getSection(mainMenuSectionForSlot);
-                                 if (!section.isCommandItem()) {
-                                    section.openShopSection(player, false);
-                                 } else {
-                                    section.getClickCommands().forEach(entry -> CommandHelper.executeCommand(null, player, entry));
-                                    if (section.isCloseMenu()) {
-                                       this.close(player);
-                                    }
-                                 }
-
-                                 this.plugin.getSoundEffects().openShop(player);
-                              } else if (!this.plugin.getSectionItem(mainMenuSectionForSlot).isHideIfNoPerms()) {
-                                 SendMessage.chatToPlayer(player, Lang.NO_PERMISSIONS_TO_OPEN_SHOP.get());
-                              }
-                           }
-                        }
                      } else if (holder instanceof ShopSearch) {
                         ShopSearch shopSearch = (ShopSearch)holder;
                         if (this.plugin.navBar.isEnableSearchNav() && slot >= inventory.getSize() - 9 && slot <= inventory.getSize() - 1) {
@@ -383,6 +272,108 @@ public class MenuHandler implements Listener {
                }
             }
          }
+      }
+   }
+
+   /**
+    * Resolves and executes a click on a shop item, shared by the shop page and the carousel.
+    */
+   private void handleShopItemClick(InventoryClickEvent event, Player player, Inventory inventory, ShopContentView view, int slot) {
+      ShopSection section = this.plugin.getSection(view.getSection());
+      DisplayItem displayItem = this.plugin.getDisplayItem(view.getSection(), view.getItem(slot));
+      if (displayItem == null) {
+         return;
+      }
+
+      ClickAction clickAction = section.getClickAction(event.getClick());
+      if (clickAction == null) {
+         return;
+      }
+
+      if (clickAction == ClickAction.GUI_EDITOR
+         && displayItem instanceof ShopItem
+         && PermissionsCache.hasPermission(player, "OnyxShop.editshop.editor")) {
+         new Main(player, (ShopItem)displayItem);
+      } else if (!displayItem.hasItemError()) {
+         if (!displayItem.canPurchase(player, "shop", false) || !this.isAllowedGamemode(player)) {
+            return;
+         }
+
+         if (displayItem.meetsRequirements(player, false)) {
+            if (displayItem.isClickCommand() && this.plugin.commandItems) {
+               CommandHelper.executeCommandItem(displayItem, player, CommandType.CLICK);
+            }
+
+            if (displayItem instanceof ActionItem) {
+               this.plugin.navBar.execute(player, section, ((ActionItem)displayItem).getAction(), view.getPage(), view.isDisabledBackButton());
+               return;
+            }
+
+            ShopItem shopItem = (ShopItem)displayItem;
+            if (shopItem.isDisplayItem()) {
+               return;
+            }
+
+            if (clickAction == ClickAction.BUY) {
+               if (!shopItem.isBuyAble()) {
+                  return;
+               }
+
+               if (shopItem.getMaxBuy() == -1) {
+                  if (shopItem.isABuyPricing()) {
+                     if (this.purchaseItemA(player, shopItem)) {
+                        inventory.setItem(event.getSlot(), this.plugin.getSection(shopItem.section).updateItem(player, shopItem));
+                     }
+                  } else if (this.purchaseItem(player, shopItem)) {
+                     inventory.setItem(event.getSlot(), this.plugin.getSection(shopItem.section).updateItem(player, shopItem));
+                  }
+               } else {
+                  new TransactionMenu(
+                        player,
+                        shopItem,
+                        view.isDisabledBackButton(),
+                        Transaction.Mode.BUY,
+                        Transaction.Type.BUY_SCREEN,
+                        1
+                     )
+                     .open(false);
+               }
+            } else if (clickAction == ClickAction.SELL_ALL) {
+               if (!shopItem.isSellAble() || !this.plugin.MMB) {
+                  return;
+               }
+
+               if (shopItem.isASellPricing() ? this.sellItemA(player, shopItem, Integer.MAX_VALUE) : this.sellItem(player, shopItem, Integer.MAX_VALUE)) {
+                  inventory.setItem(event.getSlot(), this.plugin.getSection(shopItem.section).updateItem(player, shopItem));
+               }
+            } else if (clickAction == ClickAction.SELL) {
+               if (!shopItem.isSellAble()) {
+                  return;
+               }
+
+               if (shopItem.getMaxSell() == -1) {
+                  if (shopItem.isASellPricing()) {
+                     if (this.sellItemA(player, shopItem, shopItem.getStackSize())) {
+                        inventory.setItem(event.getSlot(), this.plugin.getSection(shopItem.section).updateItem(player, shopItem));
+                     }
+                  } else if (this.sellItem(player, shopItem, shopItem.getStackSize())) {
+                     inventory.setItem(event.getSlot(), this.plugin.getSection(shopItem.section).updateItem(player, shopItem));
+                  }
+               } else {
+                  new TransactionMenu(
+                        player,
+                        shopItem,
+                        view.isDisabledBackButton(),
+                        Transaction.Mode.SELL,
+                        Transaction.Type.SELL_SCREEN,
+                        1
+                     )
+                     .open(false);
+               }
+            }
+         }
+      } else {
+         SendMessage.chatToPlayer(player, Lang.ITEM_ERROR.get());
       }
    }
 
@@ -1459,7 +1450,7 @@ public class MenuHandler implements Listener {
       if (goBack && holder instanceof ShopPage) {
          ShopPage shopPage = (ShopPage)holder;
          if (!shopPage.isDisabledBackButton()) {
-            MainMenu.open(player);
+            CarouselMenu.open(player);
             this.plugin.getSoundEffects().useBackButton(player);
          }
       } else if (goBack && holder instanceof TransactionMenu) {

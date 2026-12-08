@@ -17,7 +17,7 @@ import org.bukkit.inventory.ItemStack;
 * One page of a category shop: a rendered inventory plus the ordering of the items on it.
 * The page can refresh itself on the configured update interval while viewers are present.
 */
-public class ShopPage extends ShopInventory {
+public class ShopPage extends ShopInventory implements ShopContentView {
    private final int allPages;
    private final boolean disabledBackButton;
    private final Set<Integer> fillItems = new HashSet<>();

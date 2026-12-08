@@ -173,13 +173,16 @@ public class ChatUtil {
    }
 
    /**
-    * Loads the Adventure bridge when the platform provides the libraries it links
-    * against. Missing classes are expected on older servers and degrade silently;
-    * a failure after the classes are present is a real bug and is printed.
+    * Loads the Adventure bridge when the platform provides MiniMessage. The
+    * platform-bukkit serializer is only required by NMS helpers that have no
+    * callers on Paper, so requiring it here would disable Adventure on servers
+    * that bundle MiniMessage without adventure-platform. Missing classes are
+    * expected on older servers and degrade silently; a failure after MiniMessage
+    * is present is a real bug and is printed.
     */
    private static AdventureUtils loadAdventureUtils() {
       if (!ServerInfo.getVersion().newerOrEqualAs(ServerInfo.Version.v1_16_R3)
-         || !isClassPresent("net.kyori.adventure.platform.bukkit.MinecraftComponentSerializer")) {
+         || !isClassPresent("net.kyori.adventure.text.minimessage.MiniMessage")) {
          return null;
       }
 

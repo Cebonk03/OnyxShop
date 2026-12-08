@@ -23,7 +23,7 @@ jobs:
 
       - name: Assert vendored artifacts are present
         run: |
-          for d in libs/cp libs/api libs/nms libs/vendored; do
+          for d in libs/cp libs/api libs/nms; do
             n=$(find "$d" \( -name '*.jar' -o -name '*.class' \) | wc -l)
             echo "$d: $n artifacts"
             if [ "$n" -eq 0 ]; then echo "::error::$d is empty - the hermetic build needs the committed artifacts"; exit 1; fi

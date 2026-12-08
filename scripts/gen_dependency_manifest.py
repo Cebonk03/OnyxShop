@@ -13,7 +13,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-ROOTS = ['libs/cp', 'libs/api', 'libs/nms', 'libs/vendored']
+ROOTS = ['libs/cp', 'libs/api', 'libs/nms']
 
 
 def filename_coordinate(path):

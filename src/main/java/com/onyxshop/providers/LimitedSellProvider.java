@@ -1,6 +1,5 @@
 package com.onyxshop.providers;
 
-import com.google.common.collect.ImmutableMap;
 import java.sql.SQLException;
 import java.text.ParseException;
 import java.util.ArrayList;
@@ -35,19 +34,10 @@ import com.onyxshop.files.Translatable;
 import com.onyxshop.methodes.SendMessage;
 import com.onyxshop.objects.LoreFormatter;
 import com.onyxshop.objects.ShopItem;
-import com.onyxshop.objects.jobs.RestockItemLimit;
 import com.onyxshop.objects.shops.ShopType;
 import com.onyxshop.util.TimeUtils;
 import com.onyxshop.util.scheduler.ScheduledTask;
 import org.bukkit.entity.Player;
-import org.quartz.CronScheduleBuilder;
-import org.quartz.CronTrigger;
-import org.quartz.JobBuilder;
-import org.quartz.JobDataMap;
-import org.quartz.JobDetail;
-import org.quartz.SchedulerException;
-import org.quartz.Trigger;
-import org.quartz.TriggerBuilder;
 
 /**
  * Tracks per-player and global sell limits, including per-item restock schedules. The in-memory
@@ -170,10 +160,6 @@ public class LimitedSellProvider {
                   Throwable cause = exception.getCause() != null ? exception.getCause() : exception;
                   SendMessage.warnMessage("Invalid cron expression format with reason: '" + cause.getMessage() + "'");
                   SendMessage.errorItemShops(itemId);
-               } catch (SchedulerException exception) {
-                  SendMessage.warnMessage("A unknown error occurred while creating a new cron schedule");
-                  SendMessage.errorShops(item.section, item.path);
-                  exception.printStackTrace();
                } catch (Exception exception) {
                   exception.printStackTrace();
                }
@@ -183,7 +169,7 @@ public class LimitedSellProvider {
       return counter.get();
    }
 
-   private Date scheduleJob(ScheduleManager.Item item) throws SchedulerException {
+   private Date scheduleJob(ScheduleManager.Item item) {
       String frequencySpec = null;
       if (item.mode == 2) {
          frequencySpec = ConfigManager.getShop(item.section).getString(this.getItemLoc(item.getItemPath()) + ".auto-restock-player-sell-frequency");
@@ -207,42 +193,27 @@ public class LimitedSellProvider {
          }
       }
 
-      JobDetail jobDetail = JobBuilder.newJob(RestockItemLimit.class)
-         .setJobData(new JobDataMap(ImmutableMap.of("item", item.getItemPath(), "mode", item.mode)))
-         .withIdentity(item.getItemPath() + "_JOB", "ONYX_RESTOCK_ITEM_LIMIT")
-         .build();
-      Trigger trigger = TriggerBuilder.newTrigger()
-         .withIdentity(item.getItemPath() + "_TRIGGER", "ONYX_RESTOCK_ITEM_LIMIT")
-         .withSchedule(CronScheduleBuilder.cronSchedule(frequencySpec).inTimeZone(ConfigManager.getSchedulerTimeZone()))
-         .build();
-      Date next;
-      if (!this.restockSchedulers.containsKey(item)) {
-         next = this.plugin.getScheduleManager().schedule(jobDetail, trigger);
-      } else {
-         // A /shop reload used to pass over the already-known key without touching Quartz, so
-         // an edited cron expression kept firing on the old schedule until the next restart.
-         Trigger existing = this.plugin.getScheduleManager().getJob(trigger.getKey());
-         if (existing == null) {
-            next = this.plugin.getScheduleManager().schedule(jobDetail, trigger);
-         } else if (existing instanceof CronTrigger
-            && !((CronTrigger)existing).getCronExpression().equals(((CronTrigger)trigger).getCronExpression())) {
-            next = this.plugin.getScheduleManager().reschedule(trigger.getKey(), trigger);
-            if (next == null) {
-               next = this.plugin.getScheduleManager().schedule(jobDetail, trigger);
+      String name = item.getItemPath() + "_JOB";
+      long nextFire = this.plugin.getScheduleManager().schedule(
+         name,
+         "ONYX_RESTOCK_ITEM_LIMIT",
+         frequencySpec,
+         (leader, nextFireMillis) -> {
+            if (leader) {
+               this.plugin.getJobPoolProvider().executeRestockItemLimit(item.getItemPath(), item.mode, nextFireMillis);
+            } else {
+               this.restockSchedulers.put(item, nextFireMillis);
             }
-         } else {
-            // The newly built trigger was never scheduled, so its next-fire time is null.
-            next = existing.getNextFireTime();
          }
-      }
+      );
 
-      if (next == null) {
+      if (nextFire < 0L) {
          SendMessage.warnMessage("Failed to schedule cron expression as it will never fire again, for item " + item + " and schedule " + frequencySpec);
          SendMessage.errorShops(item.section, item.path);
          return null;
       }
 
-      return next;
+      return new Date(nextFire);
    }
 
    private Map<ScheduleManager.Item, Long> getCachedSchedulers() {

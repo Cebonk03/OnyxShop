@@ -879,13 +879,13 @@ public final class OnyxShop extends JavaPlugin {
          this.modifierManager.stop();
       }
 
+      this.stopRotatingShops();
+      this.scheduleManager.end();
       this.providerManager.stopProviders();
       if (this.standProvider != null) {
          this.standProvider.stop();
       }
 
-      this.scheduleManager.end();
-      this.stopRotatingShops();
       if (this.scheduleCache != null) {
          this.delayedCommandProvider.cacheDelayedCommands();
          this.scheduleCache.save();

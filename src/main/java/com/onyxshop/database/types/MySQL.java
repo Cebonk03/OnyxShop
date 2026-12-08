@@ -85,6 +85,7 @@ public class MySQL implements Database {
    private final String sell_limit_schedules = this.tablePrefix + "sell_limit_schedules";
    private final String player_price_modifiers = this.tablePrefix + "player_price_modifiers";
    private final String transactionLog = this.tablePrefix + "transaction_log";
+   private final String cron_leader = this.tablePrefix + "cron_leader";
 
    public MySQL() {
    }
@@ -178,6 +179,9 @@ public class MySQL implements Database {
                );
                statement.executeUpdate(
                   "CREATE TABLE IF NOT EXISTS " + this.transactionLog + " (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, date BIGINT NOT NULL, uuid VARCHAR(36) NOT NULL, data TEXT NOT NULL, amount INT NOT NULL, action VARCHAR(20) NOT NULL, type VARCHAR(20) NOT NULL, method VARCHAR(20) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
+               );
+               statement.executeUpdate(
+                  "CREATE TABLE IF NOT EXISTS " + this.cron_leader + " (id INT PRIMARY KEY, owner VARCHAR(64) NOT NULL, expires BIGINT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;"
                );
             } catch (Throwable exception) {
                if (statement != null) {
@@ -3910,6 +3914,47 @@ public class MySQL implements Database {
          }
       } catch (SQLException exception) {
          exception.printStackTrace();
+      }
+   }
+
+   @Override
+   public boolean acquireCronLease(String owner, long now, long expires) throws SQLException {
+      try (Connection connection = this.pool.getConnection()) {
+         try (PreparedStatement insert = connection.prepareStatement("INSERT IGNORE INTO " + this.cron_leader + " (id,owner,expires) VALUES(1,?,?);")) {
+            insert.setString(1, owner);
+            insert.setLong(2, expires);
+            if (insert.executeUpdate() == 1) {
+               return true;
+            }
+         }
+
+         try (PreparedStatement update = connection.prepareStatement("UPDATE " + this.cron_leader + " SET owner=?,expires=? WHERE id=1 AND expires<?;")) {
+            update.setString(1, owner);
+            update.setLong(2, expires);
+            update.setLong(3, now);
+            return update.executeUpdate() == 1;
+         }
+      }
+   }
+
+   @Override
+   public boolean renewCronLease(String owner, long now, long expires) throws SQLException {
+      try (Connection connection = this.pool.getConnection()) {
+         try (PreparedStatement statement = connection.prepareStatement("UPDATE " + this.cron_leader + " SET expires=? WHERE id=1 AND owner=?;")) {
+            statement.setLong(1, expires);
+            statement.setString(2, owner);
+            return statement.executeUpdate() == 1;
+         }
+      }
+   }
+
+   @Override
+   public void releaseCronLease(String owner) throws SQLException {
+      try (Connection connection = this.pool.getConnection()) {
+         try (PreparedStatement statement = connection.prepareStatement("UPDATE " + this.cron_leader + " SET expires=0 WHERE id=1 AND owner=?;")) {
+            statement.setString(1, owner);
+            statement.executeUpdate();
+         }
       }
    }
 

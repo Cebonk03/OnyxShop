@@ -130,6 +130,18 @@ public interface Database {
 
    Map<ScheduleManager.Item, Long> getSellLimitSchedulers() throws SQLException;
 
+   /**
+    * Claims the cluster-wide cron leader lease for {@code owner} until {@code expires} (epoch
+    * millis) when it is free or already expired. Returns whether the lease is now held.
+    */
+   boolean acquireCronLease(String owner, long now, long expires) throws SQLException;
+
+   /** Extends the lease held by {@code owner}; returns whether the lease was still held. */
+   boolean renewCronLease(String owner, long now, long expires) throws SQLException;
+
+   /** Gives up the lease held by {@code owner} so another server can take over immediately. */
+   void releaseCronLease(String owner) throws SQLException;
+
    Map<String, Integer> getOriginalLimits() throws SQLException;
 
    /** Loads transactions with {@code from <= date <= to} (epoch millis). */

@@ -1,6 +1,5 @@
 package com.onyxshop.providers;
 
-import com.google.common.collect.ImmutableMap;
 import java.sql.SQLException;
 import java.text.ParseException;
 import java.time.Instant;
@@ -30,7 +29,6 @@ import com.onyxshop.methodes.SendMessage;
 import com.onyxshop.objects.RotateHistory;
 import com.onyxshop.objects.ShopItem;
 import com.onyxshop.objects.ShopPageItems;
-import com.onyxshop.objects.jobs.RotationJob;
 import com.onyxshop.objects.shops.types.RotatingShop;
 import com.onyxshop.objects.titles.ShopTitle;
 import com.onyxshop.util.ChatUtil;
@@ -41,15 +39,6 @@ import com.onyxshop.util.exceptions.ShopLoadException;
 import com.onyxshop.util.scheduler.ScheduledTask;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.inventory.ItemStack;
-import org.quartz.CronScheduleBuilder;
-import org.quartz.CronTrigger;
-import org.quartz.JobBuilder;
-import org.quartz.JobDataMap;
-import org.quartz.JobDetail;
-import org.quartz.SchedulerException;
-import org.quartz.Trigger;
-import org.quartz.TriggerBuilder;
-import org.quartz.TriggerKey;
 
 /**
  * Rotating shop implementation: fills pages with a randomised selection of items and rotates them
@@ -65,7 +54,7 @@ public class RotatingShopProvider extends RotatingShop {
    private final List<RotatingShopProvider.Item> displayChances;
    private final RotateHistory history;
    private final List<String> pages;
-   private List<String> currentItems;
+   private volatile List<String> currentItems;
    private boolean repeatedRotation;
    private boolean canDuplicate = false;
    private boolean broadcast;
@@ -634,64 +623,50 @@ public class RotatingShopProvider extends RotatingShop {
       if (!"SYNC".equalsIgnoreCase(intervalSpec) && !"SYNC".equalsIgnoreCase(frequencySpec)) {
          Long interval = this.getInterval();
          if (interval != null) {
+            this.plugin.getScheduleManager().deleteJob(this.getSection() + "_JOB", "ONYX_ROTATING_SHOP");
             return new RotatingShopProvider.ScheduleTypeInterval(interval);
          } else {
             String cronSpec = ConfigManager.getShop(this.getSection()).getString("rotating-shop-settings.frequency");
             if (cronSpec == null) {
                throw new ShopLoadException("No rotation interval or frequency specified for rotating shop");
             } else {
-               JobDetail jobDetail = JobBuilder.newJob(RotationJob.class)
-                  .setJobData(new JobDataMap(ImmutableMap.of("section", this.getSection())))
-                  .withIdentity(this.getSection() + "_JOB", "ONYX_ROTATING_SHOP")
-                  .build();
-               Trigger trigger = TriggerBuilder.newTrigger()
-                  .withIdentity(this.getSection() + "_TRIGGER", "ONYX_ROTATING_SHOP")
-                  .withSchedule(CronScheduleBuilder.cronSchedule(cronSpec).inTimeZone(ConfigManager.getSchedulerTimeZone()))
-                  .build();
-               ScheduleManager scheduleManager = this.plugin.getScheduleManager();
-               if (!scheduleManager.hasJob(jobDetail.getKey())) {
-                  try {
-                     scheduleManager.schedule(jobDetail, trigger);
-                     if (trigger.getNextFireTime() == null) {
-                        throw new ShopLoadException("Failed to schedule cron expression as it will never fire again for " + cronSpec);
-                     }
-                  } catch (SchedulerException exception) {
-                     exception.printStackTrace();
-                     throw new ShopLoadException("A unknown error occurred while creating a new cron schedule for " + cronSpec);
-                  }
-               } else {
-                  Trigger existing = scheduleManager.getJob(trigger.getKey());
-                  if (existing == null) {
-                     throw new ShopLoadException("Existing rotation trigger is missing for " + cronSpec);
-                  }
-
-                  if (existing instanceof CronTrigger
-                     && !((CronTrigger)existing).getCronExpression().equals(((CronTrigger)trigger).getCronExpression())) {
-                     // A /shop reload with an edited frequency used to keep the old Quartz cron.
-                     try {
-                        scheduleManager.reschedule(trigger.getKey(), trigger);
-                     } catch (SchedulerException exception) {
-                        throw new ShopLoadException("Failed to update rotation cron expression for " + cronSpec);
+               String name = this.getSection() + "_JOB";
+               String group = "ONYX_ROTATING_SHOP";
+               RotatingShopProvider.ScheduleTypeFrequency frequencySchedule = new RotatingShopProvider.ScheduleTypeFrequency(name, group);
+               long nextFire;
+               try {
+                  nextFire = this.plugin.getScheduleManager().schedule(name, group, cronSpec, (leader, nextFireMillis) -> {
+                     frequencySchedule.follow(nextFireMillis);
+                     if (!leader) {
+                        return;
                      }
 
-                     existing = scheduleManager.getJob(trigger.getKey());
-                     if (existing == null) {
-                        throw new ShopLoadException("Failed to update rotation cron expression for " + cronSpec);
+                     Object sectionObject = this.plugin.getSection(this.getSection());
+                     if (!(sectionObject instanceof RotatingShop)) {
+                        this.plugin.getScheduleManager().deleteJob(name, group);
+                        SendMessage.logDebugMessage("Removed stale rotation cron job for missing shop '" + this.getSection() + "'");
+                        return;
                      }
-                  }
 
-                  trigger = existing;
+                     RotatingShop rotatingShop = (RotatingShop)sectionObject;
+                     this.plugin.runTask(() -> rotatingShop.forceRotate(false));
+                     SendMessage.logDebugMessage("Cron task for rotating shop '" + this.getSection() + "' completed and will next schedule at " + new Date(nextFireMillis));
+                  });
+               } catch (IllegalArgumentException exception) {
+                  Throwable reason = exception.getCause() != null ? exception.getCause() : exception;
+                  throw new ShopLoadException("Invalid cron expression '" + cronSpec + "' for shop " + this.getSection() + ": " + reason.getMessage());
                }
 
-               Date nextFire = trigger.getNextFireTime();
-               if (nextFire == null) {
+               if (nextFire < 0L) {
                   throw new ShopLoadException("Failed to schedule cron expression as it will never fire again for " + cronSpec);
                }
 
-               return new RotatingShopProvider.ScheduleTypeFrequency(trigger.getKey(), nextFire.toInstant().toEpochMilli());
+               frequencySchedule.setNext(nextFire);
+               return frequencySchedule;
             }
          }
       } else {
+         this.plugin.getScheduleManager().deleteJob(this.getSection() + "_JOB", "ONYX_ROTATING_SHOP");
          return new RotatingShopProvider.ScheduleTypeDatabaseSync();
       }
    }
@@ -718,13 +693,18 @@ public class RotatingShopProvider extends RotatingShop {
 
       void rotate();
 
+      void follow(long next);
+
       void stop();
    }
 
    private class RotationTask {
       final RotatingShopProvider.RotationSchedule schedule = RotatingShopProvider.this.getSchedule();
+      private ScheduledTask clusterTask;
 
       public RotationTask() throws ShopLoadException {
+         boolean clusterFollower = RotatingShopProvider.this.plugin.getScheduleManager().isClustered()
+            && !RotatingShopProvider.this.plugin.getScheduleManager().isClusterLeader();
          if (!(this.schedule instanceof RotatingShopProvider.ScheduleTypeDatabaseSync)) {
             this.rotate();
             long delayMillis = 0L;
@@ -741,7 +721,12 @@ public class RotatingShopProvider extends RotatingShop {
                         + Date.from(Instant.ofEpochMilli(rotatingShopInterval.getNextRun()))
                         + " when server was offline..."
                   );
-                  RotatingShopProvider.this.plugin.runTask(() -> RotatingShopProvider.this.loadNextRotation(false));
+                  if (!clusterFollower) {
+                     RotatingShopProvider.this.plugin.runTask(() -> RotatingShopProvider.this.loadNextRotation(false));
+                  } else {
+                     this.schedule.rotate();
+                  }
+
                   delayMillis = -1L;
                } else {
                   if (this.schedule instanceof RotatingShopProvider.ScheduleTypeInterval) {
@@ -781,20 +766,25 @@ public class RotatingShopProvider extends RotatingShop {
 
                   List shopIds = rotatingShopInterval.getItems().stream().filter(element -> RotatingShopProvider.this.getShopItem(element) != null).collect(Collectors.toList());
                   if (shopIds.isEmpty()) {
-                     RotatingShopProvider.this.loadPages();
+                     if (!clusterFollower) {
+                        RotatingShopProvider.this.loadPages();
+                     }
                   } else if (shopIds.size() != RotatingShopProvider.this.totalSlots) {
                      SendMessage.logDebugMessage(
                         "Size of items from cached rotation for "
                            + RotatingShopProvider.this.getSection()
                            + " does not match current display slots, loading new random items..."
                      );
-                     RotatingShopProvider.this.loadPages(RotatingShopProvider.this.getNextRandomItems());
+                     if (!clusterFollower) {
+                        RotatingShopProvider.this.loadPages(RotatingShopProvider.this.getNextRandomItems());
+                     }
+
                      delayMillis = -1L;
                   } else {
                      RotatingShopProvider.this.loadPages(shopIds);
                   }
                }
-            } else if (this.schedule instanceof RotatingShopProvider.ScheduleTypeFrequency) {
+            } else if (this.schedule instanceof RotatingShopProvider.ScheduleTypeFrequency && !clusterFollower) {
                RotatingShopProvider.this.loadPages(RotatingShopProvider.this.getNextRandomItems());
             }
 
@@ -806,7 +796,33 @@ public class RotatingShopProvider extends RotatingShop {
                RotatingShopProvider.this.shopPages.put(size, new ShopPageItems(RotatingShopProvider.this.getSection()));
             }
 
+            RotatingShopProvider.this.plugin.getScheduleManager().isClustered();
             this.schedule.init(0L);
+         }
+
+         if (!(this.schedule instanceof RotatingShopProvider.ScheduleTypeDatabaseSync)
+            && RotatingShopProvider.this.plugin.getScheduleManager().isClustered()) {
+            Database database = RotatingShopProvider.this.plugin.getProviderManager().getDatabase();
+            if (database instanceof MySQL || database instanceof PostgreSQL) {
+               try {
+                  SimplePair<List<String>, Long> pair = database.getRotatingShopItems(RotatingShopProvider.this.getSection());
+                  List<String> keys = pair == null
+                     ? null
+                     : pair.key.stream().filter(key -> RotatingShopProvider.this.getShopItem(key) != null).collect(Collectors.toList());
+                  if (keys != null && pair.value != null && keys.size() == RotatingShopProvider.this.totalSlots) {
+                     RotatingShopProvider.this.loadPages(keys);
+                     this.schedule.follow(pair.value);
+                  } else if (RotatingShopProvider.this.plugin.getScheduleManager().isClusterLeader()
+                     && RotatingShopProvider.this.currentItems != null) {
+                     database.setRotatingShopItems(RotatingShopProvider.this.getSection(), RotatingShopProvider.this.currentItems, this.schedule.getNextRotation());
+                  }
+               } catch (SQLException exception) {
+                  SendMessage.warnMessage("Failed to reconcile the initial rotation for " + RotatingShopProvider.this.getSection());
+                  exception.printStackTrace();
+               }
+            }
+
+            this.clusterTask = RotatingShopProvider.this.plugin.runTaskAsyncTimer(this::syncClusterState, 0L, 200L);
          }
       }
 
@@ -816,26 +832,65 @@ public class RotatingShopProvider extends RotatingShop {
 
       public void end() {
          this.schedule.stop();
+         if (this.clusterTask != null) {
+            this.clusterTask.cancel();
+         }
+
          if (!(this.schedule instanceof RotatingShopProvider.ScheduleTypeDatabaseSync)) {
+            boolean leader = !RotatingShopProvider.this.plugin.getScheduleManager().isClustered()
+               || RotatingShopProvider.this.plugin.getScheduleManager().isClusterLeader();
             if (RotatingShopProvider.this.plugin.getScheduleCache() != null) {
-               RotatingShopProvider.this.plugin
-                  .getScheduleCache()
-                  .cache(
-                     ScheduleCache.ScheduleType.ROTATING_SHOP_INTERVAL,
-                     RotatingShopProvider.this.getSection(),
-                     this.schedule.getNextRotation(),
-                     RotatingShopProvider.this.currentItems
-                  );
+               if (leader) {
+                  RotatingShopProvider.this.plugin
+                     .getScheduleCache()
+                     .cache(
+                        ScheduleCache.ScheduleType.ROTATING_SHOP_INTERVAL,
+                        RotatingShopProvider.this.getSection(),
+                        this.schedule.getNextRotation(),
+                        RotatingShopProvider.this.currentItems
+                     );
+               }
             } else {
                SendMessage.errorMessage("Failed to cache next rotation interval for rotating shop " + RotatingShopProvider.this.getSection());
             }
+         }
+      }
+
+      private void syncClusterState() {
+         try {
+            SimplePair<List<String>, Long> pair = RotatingShopProvider.this.plugin
+               .getProviderManager()
+               .getDatabase()
+               .getRotatingShopItems(RotatingShopProvider.this.getSection());
+            if (pair == null || pair.value == null) {
+               return;
+            }
+
+            long databaseNext = pair.value;
+            List<String> keys = pair.key.stream().filter(key -> RotatingShopProvider.this.getShopItem(key) != null).collect(Collectors.toList());
+            if (keys.size() != RotatingShopProvider.this.totalSlots) {
+               return;
+            }
+
+            if (databaseNext == this.schedule.getNextRotation() && keys.equals(RotatingShopProvider.this.getCurrentItems())) {
+               return;
+            }
+
+            RotatingShopProvider.this.plugin.runTask(() -> {
+               RotatingShopProvider.this.loadPages(keys);
+               this.schedule.follow(databaseNext);
+               RotatingShopProvider.this.reopen();
+            });
+         } catch (SQLException exception) {
+            SendMessage.warnMessage("Failed to sync rotating shop state for " + RotatingShopProvider.this.getSection() + " from database");
+            exception.printStackTrace();
          }
       }
    }
 
    private class ScheduleTypeDatabaseSync implements RotatingShopProvider.RotationSchedule {
       private ScheduledTask task;
-      private long next;
+      private volatile long next;
 
       public ScheduleTypeDatabaseSync() throws ShopLoadException {
          Database database = RotatingShopProvider.this.plugin.getProviderManager().getDatabase();
@@ -855,6 +910,11 @@ public class RotatingShopProvider extends RotatingShop {
       @Override
       public void rotate() {
          this.poll();
+      }
+
+      @Override
+      public void follow(long next) {
+         this.next = next;
       }
 
       @Override
@@ -890,7 +950,9 @@ public class RotatingShopProvider extends RotatingShop {
                      RotatingShopProvider.this.loadPages(keys);
                      this.next = (Long)simplePair.value;
                      RotatingShopProvider.this.reopen();
-                     if (RotatingShopProvider.this.broadcast) {
+                     if (RotatingShopProvider.this.broadcast
+                        && (!RotatingShopProvider.this.plugin.getScheduleManager().isClustered()
+                           || RotatingShopProvider.this.plugin.getScheduleManager().isClusterLeader())) {
                         SendMessage.broadcastMessage(
                            Lang.NEW_ITEMS_GLOBAL_MESSAGE
                               .get()
@@ -909,11 +971,16 @@ public class RotatingShopProvider extends RotatingShop {
    }
 
    private class ScheduleTypeFrequency implements RotatingShopProvider.RotationSchedule {
-      private final TriggerKey key;
-      private long next;
+      private final String name;
+      private final String group;
+      private volatile long next;
 
-      public ScheduleTypeFrequency(TriggerKey key, long next) {
-         this.key = key;
+      public ScheduleTypeFrequency(String name, String group) {
+         this.name = name;
+         this.group = group;
+      }
+
+      public void setNext(long next) {
          this.next = next;
       }
 
@@ -928,21 +995,27 @@ public class RotatingShopProvider extends RotatingShop {
 
       @Override
       public void rotate() {
-         Long next = RotatingShopProvider.this.plugin.getScheduleManager().getNextFire(this.key);
-         if (next != null) {
-            this.next = next;
+         Long nextFire = RotatingShopProvider.this.plugin.getScheduleManager().getNextFire(this.name, this.group);
+         if (nextFire != null && nextFire > 0L) {
+            this.next = nextFire;
          }
       }
 
       @Override
+      public void follow(long next) {
+         this.next = next;
+      }
+
+      @Override
       public void stop() {
+         RotatingShopProvider.this.plugin.getScheduleManager().deleteJob(this.name, this.group);
       }
    }
 
    private class ScheduleTypeInterval implements RotatingShopProvider.RotationSchedule {
       private ScheduledTask task;
       private final long interval;
-      private long next;
+      private volatile long next;
 
       public ScheduleTypeInterval(long intervalMillis) {
          this.interval = intervalMillis;
@@ -959,10 +1032,21 @@ public class RotatingShopProvider extends RotatingShop {
       }
 
       @Override
+      public void follow(long next) {
+         this.next = next;
+      }
+
+      @Override
       public void init(long delayMillis) {
          this.task = RotatingShopProvider.this.plugin
             .runTaskTimer(
-               () -> RotatingShopProvider.this.loadNextRotation(false),
+               () -> {
+                  if (RotatingShopProvider.this.plugin.getScheduleManager().isClusterLeader()) {
+                     RotatingShopProvider.this.loadNextRotation(false);
+                  } else {
+                     this.rotate();
+                  }
+               },
                (delayMillis < 0L ? this.interval : delayMillis) / 1000L * 20L,
                this.interval / 1000L * 20L
             );

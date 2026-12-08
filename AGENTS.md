@@ -59,8 +59,8 @@ Key flows:
   every compiled version module. `src/apistubs/java` is a compile-only source set for soft-depend plugin
   APIs that are not published anywhere — it ships nothing at runtime.
 
-The final jar is assembled from three inputs, in `build.gradle`'s `jar` task: `main` output, each compiled
-`v_<module>` source set, and the vendored `quartz.jar` plus the HikariCP classes. Every class under
+The final jar is assembled from two inputs, in `build.gradle`'s `jar` task: `main` output and each compiled
+`v_<module>` source set, plus the HikariCP, SQLite, and Connector/J classes from `libs/cp`. Every class under
 `com/onyxshop/` is compiled from source; there is no vendored bytecode tree.
 
 Dependency direction is pragmatic, not strictly layered: `Database` imports `providers.ScheduleManager`,
@@ -83,11 +83,9 @@ src/main/java/com/onyxshop/     main plugin sources (415 files)
   api/                          public API facade and events
 src/apistubs/java/              32 compile-only stubs for third-party plugin APIs
 src/versions/<mc>/java/         per-Minecraft NMS modules (v1_16_R3 … v26_3, paper_v1_21_R6/R7)
-src/optional/java/              excluded reference trees (Quartz, Terracotta)
 src/main/resources/             plugin.yml, paper-plugin.yml, config.yml, lang/,
                                 <mc>-shops/ + <mc>-sections/ YAML, example.yml, ExampleSection.yml
 libs/cp, libs/api, libs/nms     vendored compile jars (Paper/Spigot API, NMS, plugin APIs)
-libs/vendored                   quartz.jar shipped verbatim (HikariCP comes from libs/cp)
 scripts/                        compile.sh, git hooks
 .github/workflows/ci.yml        offline build + Paper smoke matrix
 ```
@@ -168,7 +166,7 @@ Always pass `--offline`; network resolution is unsupported by design. CI uses JD
 
 - **Runtime:** Java 25 JDK to build; class-file target Java 8 (major 52) so 1.16–1.26 servers can load it.
   Gradle wrapper 9.9.2, Groovy DSL, `org.gradle.parallel=false`.
-- **Hermetic, vendored dependencies only:** `libs/cp`, `libs/api`, `libs/nms`, `libs/vendored`. Never add a remote `repositories {}` block or a Maven coordinate; drop the jar in `libs/`
+- **Hermetic, vendored dependencies only:** `libs/cp`, `libs/api`, `libs/nms`. Never add a remote `repositories {}` block or a Maven coordinate; drop the jar in `libs/`
   and wire it via `compileOnly fileTree`.
 - **Version inventory:** `libs/VERSIONS.tsv` pins every vendored jar to its detected coordinate and SHA-256.
   Regenerate it after adding or replacing jars. Coordinates come from embedded `pom.properties`, then a
@@ -176,14 +174,14 @@ Always pass `--offline`; network resolution is unsupported by design. CI uses JD
   `scripts/check_updates.py` is the only network-dependent tool: Maven Central and the PaperMC repo for
   normal coordinates, plus `fill.papermc.io` to compare Paper build numbers and channels. It is never
   invoked by the build or CI.
-- **Main-source exclusions** (`build.gradle`): `org/terracotta/**`,
-  `org/quartz/core/QuartzScheduler_Stub.java`, `com/onyxshop/versions/**`. Everything else under
+- **Main-source exclusions** (`build.gradle`): `com/onyxshop/versions/**`. Everything else under
   `src/main/java` is compiled from source.
 - **Compiled version modules:** 21 Spigot modules (`v1_16_R3` … `v26_3`) and two Paper-mapped modules
   (`paper_v1_21_R6`, `paper_v1_21_R7`) are compiled by `compileVersions`; they are not `vendoredModules`.
   `./gradlew --offline compileVersions` is part of CI and of the pre-commit hook when only version sources
   change.
-- **Quartz:** compiles against `libs/cp/quartz-2.3.2.jar`, ships 2.3.0 classes from `libs/vendored/quartz.jar`.
+- **Cron:** restock/rotation cron runs on `util/cron/CronExpression` driven by `providers/ScheduleManager`;
+  on MySQL/PostgreSQL a database lease (`DatabaseCronCoordinator`) makes exactly one server fire the jobs.
 - **Runtime env:** no required environment variables. Storage is SQLite by default
   (`plugins/OnyxShop/database.db`); MySQL/PostgreSQL are optional. `util/PaperLibrariesLoader` downloads
   `org.postgresql:postgresql:42.7.4` at runtime and selects its mirror from `PAPER_DEFAULT_CENTRAL_REPOSITORY`

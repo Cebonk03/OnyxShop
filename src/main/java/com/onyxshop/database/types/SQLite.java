@@ -268,7 +268,8 @@ public class SQLite implements Database {
             "CREATE TABLE IF NOT EXISTS sell_limit_schedules(item TEXT NOT NULL,mode INTEGER NOT NULL,restock TEXT NOT NULL,UNIQUE(item,mode));"
          );
          statement.executeUpdate("CREATE TABLE IF NOT EXISTS player_price_modifiers (uuid TEXT NOT NULL UNIQUE, data TEXT NOT NULL);");
-            statement.executeUpdate(
+         statement.executeUpdate("CREATE TABLE IF NOT EXISTS cron_leader (id INTEGER PRIMARY KEY,owner TEXT NOT NULL,expires INTEGER NOT NULL);");
+         statement.executeUpdate(
                "CREATE TABLE IF NOT EXISTS transaction_log (id INTEGER PRIMARY KEY AUTOINCREMENT, date INTEGER NOT NULL, uuid TEXT NOT NULL, data TEXT NOT NULL, amount INTEGER NOT NULL, action TEXT NOT NULL, type TEXT NOT NULL, method TEXT NOT NULL);"
             );
          statement.close();
@@ -1369,5 +1370,59 @@ public class SQLite implements Database {
    @Override
    public synchronized SimplePair<List<String>, Long> getRotatingShopItems(String shopId) {
       return null;
+   }
+
+   @Override
+   public synchronized boolean acquireCronLease(String owner, long now, long expires) throws SQLException {
+      PreparedStatement insert = this.conn.prepareStatement("INSERT OR IGNORE INTO cron_leader (id,owner,expires) VALUES(1,?,?);");
+
+      boolean granted;
+      try {
+         insert.setString(1, owner);
+         insert.setLong(2, expires);
+         granted = insert.executeUpdate() == 1;
+      } finally {
+         insert.close();
+      }
+
+      if (granted) {
+         return true;
+      }
+
+      PreparedStatement update = this.conn.prepareStatement("UPDATE cron_leader SET owner=?,expires=? WHERE id=1 AND expires<?;");
+
+      try {
+         update.setString(1, owner);
+         update.setLong(2, expires);
+         update.setLong(3, now);
+         return update.executeUpdate() == 1;
+      } finally {
+         update.close();
+      }
+   }
+
+   @Override
+   public synchronized boolean renewCronLease(String owner, long now, long expires) throws SQLException {
+      PreparedStatement statement = this.conn.prepareStatement("UPDATE cron_leader SET expires=? WHERE id=1 AND owner=?;");
+
+      try {
+         statement.setLong(1, expires);
+         statement.setString(2, owner);
+         return statement.executeUpdate() == 1;
+      } finally {
+         statement.close();
+      }
+   }
+
+   @Override
+   public synchronized void releaseCronLease(String owner) throws SQLException {
+      PreparedStatement statement = this.conn.prepareStatement("UPDATE cron_leader SET expires=0 WHERE id=1 AND owner=?;");
+
+      try {
+         statement.setString(1, owner);
+         statement.executeUpdate();
+      } finally {
+         statement.close();
+      }
    }
 }

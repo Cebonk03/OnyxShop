@@ -225,7 +225,6 @@ libs/cp/plexus-xml-4.1.1.jar	pom	org.codehaus.plexus:plexus-xml:4.1.1	e09b1fcc46
 libs/cp/postgresql-42.7.4.jar	manifest	org.postgresql.jdbc:42.7.4	188976721ead8e8627eb6d8389d500dccc0c9bebd885268a3047180274a6031e
 libs/cp/protectionlib-1.0.8.jar	unknown	-	4335e1c8d23e97738f41b7992254b3673f8f4543dc567b68a878f4650562cd73
 libs/cp/protobuf-java-4.36.1.jar	manifest	com.google.protobuf:4.36.1	26434a93561a1a44bf7157b2630fa73a5b4d8df20e94df167bc03fcd14abd7e4
-libs/cp/quartz-2.3.2.jar	pom	org.quartz-scheduler:quartz:2.3.2	639c6a675bc472e1568df9d8c954ff702da6f83ed27da0ff9a7bd12ed73b8bf0
 libs/cp/rosestacker-1.5.43-SNAPSHOT.jar	pom	com.zaxxer:HikariCP:4.0.3	27d2e2ed57fb8736a688871852ffd95a8317bdbfa01da402f66889425d9e28e5
 libs/cp/run-task-3.1.0.jar	unknown	-	8116eb538a2cc9a815113f992a7fd200cb7767af13d195837c6af4faf3078350
 libs/cp/shadow-gradle-plugin-9.6.1.jar	unknown	-	7053bc4366cf80798f205e37f4f649cde516081e5e653a3c49ea6700b2047b11
@@ -321,4 +320,3 @@ libs/nms/spigot-1.21.8.jar	nms	org.spigotmc:spigot:1.21.8	47ea4a51e78c00bf245b72
 libs/nms/spigot-26.1.2.jar	nms	org.spigotmc:spigot:26.1.2	b3bdd61b7a7099da6ac2bee511c1afccbf8c697536cdf3f3a8443cd8ada63423
 libs/nms/spigot-26.2.jar	nms	org.spigotmc:spigot:26.2	6184a3d4f4c6290be8544e1dabc52d2e68a1f6ba5369a41f46c39e2e7629e30c
 libs/nms/spigot-26.3.jar	nms	org.spigotmc:spigot:26.3	46d7f9db84ed3a097553bc073e1366ebe3d61e259e866686d802a7ea9f0d50a3
-libs/vendored/quartz.jar	unknown	-	ef1326d240ea5c260da4074ab82c41d43696342e022c06a40733e997f7f755a4

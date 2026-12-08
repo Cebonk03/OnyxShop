@@ -137,7 +137,7 @@ public class UserManager {
          if (fallbackLocale != null) {
             if (OnyxShop.getInstance().perPlayerLanguages) {
                SendMessage.logDevDebugMessage(
-                  "Locale of player " + player.getName() + " for '" + locale + "' is not supported by plugin, using lang-" + fallbackLocale + ".yml as fallback instead..."
+                  "Locale of player " + player.getName() + " for '" + locale + "' is not supported by plugin, using fallback locale " + fallbackLocale + " instead..."
                );
             }
 

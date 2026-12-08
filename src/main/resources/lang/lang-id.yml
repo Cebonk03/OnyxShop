@@ -399,8 +399,8 @@ quick-sell: "layar jual cepat"
 shopstand-buy-screen: "layar beli shopstand"
 shopstand-sell-screen: "layar jual shopstand"
 auto-sell-chest: "SellChest"
-bought: "dibeli"
-sold: "dijual"
+bought: "membeli"
+sold: "menjual"
 
 #CurrencySymbol
 currencysymbol: "$%price%"

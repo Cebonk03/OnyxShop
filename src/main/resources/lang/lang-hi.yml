@@ -10,7 +10,7 @@ updating-shop-settings: "दुकान सेटिंग्स जाँच�
 adding-new-shop-shops,yml: "दुकान <white>%shopsection%</white> को <gray>shops.yml</gray> में जोड़ा जा रहा है।"
 adding-new-shop-sections,yml: "दुकान <white>%shopsection%</white> को <gray>shops/<shop>.yml</gray> में जोड़ा जा रहा है।"
 disabled-due-no-vault: "<red>Vault नहीं मिला। प्लगइन सक्षम करने के लिए Vault इंस्टॉल करें।</red>"
-disabled-due-no-economy: "<red>कोई अर्थव्यवस्था प्लगइन नहीं मिला। EssentialsX जैसा कोई इंस्टॉल करें।</red>"
+disabled-due-no-economy: "<red>कोई अर्थव्यवस्था प्लगइन नहीं मिला। EssentialsX जैसा कोई प्लगइन इंस्टॉल करें।</red>"
 database-connected: "<white>%database-type%</white> से कनेक्ट हो गया।"
 update-available: "अपडेट उपलब्ध: <white>v%latest_version%</white> <dark_gray>(चल रहा है v%plugin_version%)</dark_gray>।"
 done: "<white>%millis%</white>ms में तैयार।"

@@ -1,5 +1,6 @@
 package com.onyxshop.providers;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -68,10 +69,23 @@ public class StandProvider {
 
    public void createStand(Block block, String type, StandType standType) throws StandLoadException {
       SimpleLocation simpleLocation = new SimpleLocation(block);
-      Stand stand = new Stand(this.stands.size() + 1, simpleLocation, type, standType, new StandSettings());
+      Stand stand = new Stand(nextStandId(this.stands), simpleLocation, type, standType, new StandSettings());
       UUID uniqueId = stand.load();
       this.stands.add(stand);
       this.loaded.put(uniqueId, stand);
+   }
+
+   /**
+    * Monotonic stand id: {@code stands.size() + 1} would reuse a deleted stand's id when any
+    * non-last stand was removed, making {@code /onyxshop destroy <id>} ambiguous.
+    */
+   static int nextStandId(Collection<Stand> stands) {
+      int nextId = 1;
+      for (Stand stand : stands) {
+         nextId = Math.max(nextId, stand.getId() + 1);
+      }
+
+      return nextId;
    }
 
    public void loadStands(SimpleChunk simpleChunk) {

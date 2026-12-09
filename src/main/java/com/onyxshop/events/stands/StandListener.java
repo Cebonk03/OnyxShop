@@ -92,6 +92,9 @@ public class StandListener implements Listener {
          ArmorStand armorStand = (ArmorStand)event.getEntity();
          Stand stand = this.provider.getStand(armorStand.getUniqueId());
          if (stand != null) {
+            // The armour stand is the click target, not a mobile entity: a player hit must open
+            // the shop, never damage/break the display.
+            event.setCancelled(true);
             ShopItem shopItem = this.plugin.getShopItem(stand.getItem());
             if (shopItem == null) {
                SendMessage.warnMessage(Lang.CANNOT_OPEN_SHOP_STAND.get().replace("%player%", event.getEntity().getName()).replace("%item%", stand.getItem()));

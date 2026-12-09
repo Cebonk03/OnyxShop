@@ -70,6 +70,16 @@ public class PageLayout implements ItemLayout {
          }
       }
 
+      // A static slot inside the page can push soft entries past the page boundary. Keep the page
+      // exactly `slots` long; displaced entries are dropped and reported as out of range below
+      // instead of being rendered into the navbar row.
+      while (items.size() > slots) {
+         String displaced = (String)items.remove(items.size() - 1);
+         if (displaced != null) {
+            this.softItems.add(displaced);
+         }
+      }
+
       this.softItems.addAll(this.staticItems.values());
 
       while (items.size() < slots) {

@@ -93,7 +93,7 @@ public class AdvancedSellPrice {
                }
             }
          } catch (ArrayIndexOutOfBoundsException | NumberFormatException exception) {
-            if (stringList.size() == 1 && size == stringList.size()) {
+            if (stringList.size() == 1 && size == stringList.size() - 1) {
                throw new ItemLoadException(Lang.SELL_VALUE_WRONG.get());
             }
 

@@ -452,11 +452,32 @@ public class LimitedStockProvider {
       return TimeUtils.getReadableTime(this.getLongLeftToRestock(uniqueId, itemId));
    }
 
+   /**
+    * Remaining milliseconds until the stock restocks, or {@code -1} when no restock is scheduled.
+    * The internal lookups throw {@link NullPointerException} when nothing is stored (the
+    * enforcement paths rely on that to start a timer), so this API path resolves the timer
+    * explicitly instead of delegating to them.
+    */
    public long getTimeLeftToRestock(ShopItem shopItem, UUID uniqueId) {
-      if (shopItem.getLimitedStockMode() == 1) {
-         return this.getLongLeftToRestock(shopItem.getItemPath());
+      int mode = shopItem.getLimitedStockMode();
+      if (mode == 1) {
+         Long scheduled = this.restockSchedulers.get(new ScheduleManager.Item(shopItem.getItemPath(), 1));
+         if (scheduled == null) {
+            scheduled = this.GLOBAL_RESTOCK_TIMER.get(shopItem.getItemPath());
+         }
+
+         return scheduled == null ? -1L : scheduled - System.currentTimeMillis();
+      } else if (mode == 2) {
+         Long scheduled = this.restockSchedulers.get(new ScheduleManager.Item(shopItem.getItemPath(), 2));
+         if (scheduled == null) {
+            Map<UUID, Long> timers = this.PLAYER_RESTOCK_TIMER.get(shopItem.getItemPath());
+            // ConcurrentHashMap.get(null) throws; a null player id has no player-specific timer.
+            scheduled = timers == null || uniqueId == null ? null : timers.get(uniqueId);
+         }
+
+         return scheduled == null ? -1L : scheduled - System.currentTimeMillis();
       } else {
-         return shopItem.getLimitedStockMode() == 2 ? this.getLongLeftToRestock(uniqueId, shopItem.getItemPath()) : -1L;
+         return -1L;
       }
    }
 

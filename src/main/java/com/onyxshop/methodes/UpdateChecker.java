@@ -15,8 +15,8 @@ public class UpdateChecker {
    private final boolean enabled;
    private final String endpoint;
    public final UpdateChecker.Version CURRENT_VERSION = new UpdateChecker.Version(OnyxShop.getInstance().getDescription().getVersion());
-   public UpdateChecker.Version LATEST_VERSION;
-   public boolean updateAvailable;
+   public volatile UpdateChecker.Version LATEST_VERSION;
+   public volatile boolean updateAvailable;
 
    public UpdateChecker() {
       String configuredEndpoint = ConfigManager.getIntegrations().getString("update-checker.endpoint", "");

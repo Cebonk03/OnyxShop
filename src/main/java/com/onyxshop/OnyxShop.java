@@ -1295,13 +1295,20 @@ public final class OnyxShop extends JavaPlugin {
    }
 
    public String getPost(String url) {
+      HttpURLConnection httpURLConnection = null;
       try {
-         HttpURLConnection httpURLConnection = (HttpURLConnection)new URL(url).openConnection();
+         httpURLConnection = (HttpURLConnection)new URL(url).openConnection();
          httpURLConnection.setConnectTimeout(5000);
          httpURLConnection.connect();
-         return new BufferedReader(new InputStreamReader(httpURLConnection.getInputStream())).readLine();
+         try (BufferedReader reader = new BufferedReader(new InputStreamReader(httpURLConnection.getInputStream()))) {
+            return reader.readLine();
+         }
       } catch (Exception exception) {
          return null;
+      } finally {
+         if (httpURLConnection != null) {
+            httpURLConnection.disconnect();
+         }
       }
    }
 
@@ -1452,18 +1459,28 @@ public final class OnyxShop extends JavaPlugin {
     * Disable paths pass {@code true} so staged items are still settled on shutdown.
     */
    public void closeOpenGUIS(boolean includeSellGui) {
-      try {
-         for (Player player : this.getServer().getOnlinePlayers()) {
+      for (Player player : this.getServer().getOnlinePlayers()) {
+         // One player's failing close must not skip the remaining players: their staged sell-GUI
+         // items still need to be settled before the plugin shuts down.
+         try {
             Object holder = InventoryUtil.getTopHolder(player);
             if (holder instanceof com.onyxshop.inventorys.editor.ItemEditor
                || holder instanceof ShopInventory
                   && (includeSellGui || !(holder instanceof com.onyxshop.objects.SellGUI))) {
+               if (includeSellGui && holder instanceof com.onyxshop.objects.SellGUI) {
+                  // InventoryCloseEvent only queues the sell-GUI settlement for the next tick.
+                  // onDisable cancels every task right after this method, so the queued task would
+                  // never run and the staged items would be lost. Settle now, while the providers
+                  // and economy hooks are still alive.
+                  ((com.onyxshop.objects.SellGUI)holder).sellItems(player);
+               }
+
                player.closeInventory();
             }
+         } catch (Exception exception) {
+            SendMessage.logDebugMessage("Failed to close shop menu(s) for currently browsing player(s)");
+            exception.printStackTrace();
          }
-      } catch (Exception exception) {
-         SendMessage.logDebugMessage("Failed to close shop menu(s) for currently browsing player(s)");
-         exception.printStackTrace();
       }
    }
 }

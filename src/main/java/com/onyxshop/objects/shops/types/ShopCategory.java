@@ -478,11 +478,14 @@ public class ShopCategory implements ShopSection {
          } else {
             DisplayItem displayItem = this.displayItems.get(this.section + "." + this.shopPages.get(page).getItemOrder().get(key));
             if (displayItem instanceof ShopItem) {
-               return this.updateLore(pageIndex, (ShopItem)displayItem, itemStack, player, isPr, isBedrock, discountsActive, multipliersActive, itemStockLore, sellLimits, editorPermission, itemIndexesPermission, seasonalLore, page);
+               // getItems() copies the map, not the ItemStacks: formatting mutates the stack's meta
+               // in place, so clone first or the page cache keeps one player's formatted stack (and
+               // two Folia region threads can race on the same ItemMeta).
+               return this.updateLore(pageIndex, (ShopItem)displayItem, itemStack.clone(), player, isPr, isBedrock, discountsActive, multipliersActive, itemStockLore, sellLimits, editorPermission, itemIndexesPermission, seasonalLore, page);
             } else if (!(displayItem instanceof ActionItem)) {
                return (ItemStack)itemStack;
             } else {
-               return this.updateLore((ActionItem)displayItem, itemStack, player, isPr || isBedrock, false, itemIndexesPermission, page);
+               return this.updateLore((ActionItem)displayItem, itemStack.clone(), player, isPr || isBedrock, false, itemIndexesPermission, page);
             }
          }
       });

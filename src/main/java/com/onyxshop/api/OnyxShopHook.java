@@ -433,19 +433,25 @@ public class OnyxShopHook {
                   int processedAmount = 0;
 
                   for (ItemStack itemStack : itemStacks) {
+                     // alreadySold is the amount sold *before* this stack; every other sell path
+                     // passes it that way. Pre-counting the current stack shifts dynamic pricing
+                     // up one stack per iteration and underpays bulk API sells.
+                     int soldBefore = processedAmount;
                      if (shopItem.isASellPricing()) {
                         for (Entry<EcoType, Double> priceEntry : shopItem.getASellPrice()
-                           .getSellPrices(null, player, itemStack, itemStack.getAmount(), processedAmount += itemStack.getAmount(), shopItem.getSellModifiers())
+                           .getSellPrices(null, player, itemStack, itemStack.getAmount(), soldBefore, shopItem.getSellModifiers())
                            .entrySet()) {
                            payout.merge(priceEntry.getKey(), priceEntry.getValue(), Double::sum);
                         }
                      } else {
                         payout.merge(
                            shopItem.getEcoType(),
-                           shopItem.getSellPrice(player, itemStack, itemStack.getAmount(), processedAmount += itemStack.getAmount()),
+                           shopItem.getSellPrice(player, itemStack, itemStack.getAmount(), soldBefore),
                            Double::sum
                         );
                      }
+
+                     processedAmount += itemStack.getAmount();
                   }
 
                   if (payout.entrySet()

@@ -97,7 +97,8 @@ public class MenuHandler implements Listener {
     * to the navigation bar, item editor or the transaction pipeline based on the inventory holder.
     */
    @EventHandler(
-      priority = EventPriority.HIGH
+      priority = EventPriority.HIGH,
+      ignoreCancelled = true
    )
    public void onMenuClick(InventoryClickEvent event) {
       int slot = event.getRawSlot();
@@ -260,9 +261,9 @@ public class MenuHandler implements Listener {
                            }
                         }
                      } else if (holder instanceof SellGUI) {
-                        if (this.plugin.navBar.isEnableSellGUINav() && slot >= inventory.getSize() - 9 && slot <= inventory.getSize() - 1) {
+                        if (((SellGUI)holder).isNavBarEnabled() && slot >= inventory.getSize() - 9 && slot <= inventory.getSize() - 1) {
                            this.plugin.navBar.execute(holder, player, slot - (inventory.getSize() - 9));
-                        } else if (!SellGUI.isFillItem(slot)) {
+                        } else if (!((SellGUI)holder).isFillItem(slot)) {
                            event.setCancelled(false);
                         }
                      } else if (holder instanceof ItemEditor) {
@@ -1523,12 +1524,12 @@ public class MenuHandler implements Listener {
          }
 
          for (int targetSlot : targetSlots) {
-            if (this.plugin.navBar.isEnableSellGUINav() && targetSlot >= inventory.getSize() - 9 && targetSlot <= inventory.getSize() - 1) {
+            if (((SellGUI)holder).isNavBarEnabled() && targetSlot >= inventory.getSize() - 9 && targetSlot <= inventory.getSize() - 1) {
                inventoryClickEvent.setCancelled(true);
                return;
             }
 
-            if (SellGUI.isFillItem(targetSlot)) {
+            if (((SellGUI)holder).isFillItem(targetSlot)) {
                inventoryClickEvent.setCancelled(true);
                return;
             }
@@ -1551,8 +1552,8 @@ public class MenuHandler implements Listener {
          for (int rawSlot : event.getRawSlots()) {
             if (rawSlot < size) {
                if (holder instanceof SellGUI
-                  && !SellGUI.isFillItem(rawSlot)
-                  && !(this.plugin.navBar.isEnableSellGUINav() && rawSlot >= size - 9 && rawSlot <= size - 1)) {
+                  && !((SellGUI)holder).isFillItem(rawSlot)
+                  && !(((SellGUI)holder).isNavBarEnabled() && rawSlot >= size - 9 && rawSlot <= size - 1)) {
                   continue;
                }
 

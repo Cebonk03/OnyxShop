@@ -6,6 +6,7 @@ import java.util.UUID;
 import com.onyxshop.OnyxShop;
 import com.onyxshop.files.Lang;
 import com.onyxshop.methodes.SendMessage;
+import com.onyxshop.methodes.UpdateChecker;
 import com.onyxshop.providers.UserManager;
 import com.onyxshop.util.EcoType;
 import com.onyxshop.util.PermissionsCache;
@@ -69,7 +70,13 @@ public class JoinEvent implements Listener {
    }
 
    private void checkForUpdates(Player player) {
+      // updateAvailable is written after LATEST_VERSION, so reading the flag first guarantees the
+      // version snapshot below is the one paired with it.
       if (this.plugin.updateChecker.updateAvailable) {
+         UpdateChecker.Version latest = this.plugin.updateChecker.LATEST_VERSION;
+         if (latest == null) {
+            return;
+         }
          this.plugin
             .runTaskLater(
                () -> {
@@ -78,11 +85,11 @@ public class JoinEvent implements Listener {
                      Lang.UPDATE_AVAILABLE
                         .get(player)
                         .replace("%plugin_version%", this.plugin.updateChecker.CURRENT_VERSION.getVer())
-                        .replace("%latest_version%", this.plugin.updateChecker.LATEST_VERSION.getVer())
+                        .replace("%latest_version%", latest.getVer())
                   );
                   SendMessage.infoMessage(
                      player,
-                     "An update is available: v" + this.plugin.updateChecker.LATEST_VERSION.getVer()
+                     "An update is available: v" + latest.getVer()
                   );
                },
                5L

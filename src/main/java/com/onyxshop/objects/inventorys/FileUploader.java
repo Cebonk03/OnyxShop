@@ -141,7 +141,8 @@ public class FileUploader extends ShopInventory {
       @EventHandler
       public void onInventoryClick(InventoryClickEvent event) {
          if (event.getClickedInventory() != null
-            && event.getClickedInventory().getHolder() instanceof ShopInventory
+            && (event.getClickedInventory() == FileUploader.this.inv
+               || event.getClickedInventory().getHolder() instanceof FileUploader.ShopSelect)
             && event.getCurrentItem() != null
             && event.getCurrentItem().getType() != Material.AIR) {
             event.setCancelled(true);

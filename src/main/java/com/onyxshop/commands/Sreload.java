@@ -7,6 +7,7 @@ import com.onyxshop.commands.base.PluginCommand;
 import com.onyxshop.files.ConfigManager;
 import com.onyxshop.files.Lang;
 import com.onyxshop.methodes.SendMessage;
+import com.onyxshop.objects.SellGUI;
 import com.onyxshop.util.PermissionsCache;
 import org.bukkit.command.BlockCommandSender;
 import org.bukkit.command.CommandSender;
@@ -41,6 +42,7 @@ public class Sreload extends PluginCommand {
             this.plugin.getMetaUtils().update();
             this.plugin.getConfigManager().validate();
             if (ConfigManager.badYaml == null) {
+               SellGUI.reload();
                this.plugin.startupReload.setupPluginVersion();
                if (!this.plugin.getEcoHandler().relead()) {
                   SendMessage.chatToPlayer(player, Lang.ERROR_OCCURRED_WHILE_RELOADING.get(player));
@@ -78,6 +80,7 @@ public class Sreload extends PluginCommand {
          this.plugin.getMetaUtils().update();
          this.plugin.getConfigManager().validate();
          if (ConfigManager.badYaml == null) {
+            SellGUI.reload();
             this.plugin.startupReload.setupPluginVersion();
             if (!this.plugin.getEcoHandler().relead()) {
                return true;

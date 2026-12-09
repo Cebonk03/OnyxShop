@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.Map.Entry;
 import java.util.stream.Collectors;
@@ -41,30 +42,54 @@ import org.bukkit.inventory.meta.BlockStateMeta;
 */
 public class SellGUI extends ShopInventory {
    private Inventory inv;
+   private boolean navBarEnabled;
    private final OnyxShop plugin = OnyxShop.getInstance();
+   private final Set<Integer> staticSlots = new HashSet<>();
    private static final Map<Integer, LocalizedItemStack> staticItems = new HashMap<>();
-   private static final int size = Math.max(1, Math.min(6, ConfigManager.getGui().getInt("menus.sellgui.rows", 6))) * 9;
+   private static int size = Math.max(1, Math.min(6, ConfigManager.getGui().getInt("menus.sellgui.rows", 6))) * 9;
    private static boolean staticItemsLoaded;
 
    public SellGUI() {
    }
 
    public void open(Player player) {
-      int inventorySize = this.getInventorySize();
-      // Static items are loaded once, after NavBar is ready and using the effective content
-      // boundary. A raw six-row bound would let a static item land under the navbar row.
-      this.loadStaticItems(inventorySize - (this.plugin.navBar.isEnableSellGUINav() ? 9 : 0));
+      Map<Integer, LocalizedItemStack> layout;
+      int inventorySize;
+      // The static layout can be swapped by /sreload on another thread (Folia regions), so read
+      // the mutable size and snapshot the layout under the same lock; otherwise a reload between
+      // the size read and the snapshot caches a layout for the old row count.
+      synchronized (SellGUI.class) {
+         this.navBarEnabled = this.plugin.navBar.isEnableSellGUINav();
+         inventorySize = this.getInventorySize();
+         // Static items are loaded once, after NavBar is ready and using the effective content
+         // boundary. A raw six-row bound would let a static item land under the navbar row.
+         this.loadStaticItems(inventorySize - (this.navBarEnabled ? 9 : 0));
+         // Snapshot the fill slots for this GUI so a later reload can swap the static layout
+         // without changing how items already placed in this inventory are treated.
+         this.staticSlots.clear();
+         this.staticSlots.addAll(staticItems.keySet());
+         layout = new HashMap<>(staticItems);
+      }
       this.inv = this.plugin.getMetaUtils().createInventory(this, inventorySize, TitleManager.get(TitleManager.Menu.SELL_GUI, player));
-      staticItems.forEach((slot, staticItem) -> this.inv.setItem(slot, staticItem.getItem(player)));
+      layout.forEach((slot, staticItem) -> this.inv.setItem(slot, staticItem.getItem(player)));
       this.plugin.navBar.addSellGUINavBar(this.inv, player);
       player.openInventory(this.inv);
+   }
+
+   /**
+    * Drops the cached layout so a config reload picks up changed rows and fill items without a
+    * restart. Open sell GUIs keep their own fill-slot snapshot, so they are not affected.
+    */
+   public static synchronized void reload() {
+      staticItems.clear();
+      staticItemsLoaded = false;
+      size = Math.max(1, Math.min(6, ConfigManager.getGui().getInt("menus.sellgui.rows", 6))) * 9;
    }
 
    private static synchronized void loadStaticItems(int contentSize) {
       if (staticItemsLoaded) {
          return;
       }
-
       staticItemsLoaded = true;
       if (!ConfigManager.getGui().contains("menus.sellgui.items")) {
          return;
@@ -74,7 +99,13 @@ public class SellGUI extends ShopInventory {
    }
 
    private int getInventorySize() {
-      return CalculateAmount.ensureNavbarContent(this.size, OnyxShop.getInstance().navBar.isEnableSellGUINav());
+      // Use the instance snapshot: the live config can change while a GUI is open across /sreload.
+      return CalculateAmount.ensureNavbarContent(this.size, this.navBarEnabled);
+   }
+
+   /** Whether this GUI reserved the bottom row for the navbar when it was opened. */
+   public boolean isNavBarEnabled() {
+      return this.navBarEnabled;
    }
 
    public void sellItems(Player player) {
@@ -92,8 +123,8 @@ public class SellGUI extends ShopInventory {
       HashMap<ShopItem, Sold> soldItems = new HashMap<>();
       int totalAmount = 0;
 
-      for (int slotIndex = 0; slotIndex <= this.getInventorySize() - (this.plugin.navBar.isEnableSellGUINav() ? 10 : 1); slotIndex++) {
-         if (!staticItems.containsKey(slotIndex)) {
+      for (int slotIndex = 0; slotIndex <= this.inv.getSize() - (this.navBarEnabled ? 10 : 1); slotIndex++) {
+         if (!this.isFillItem(slotIndex)) {
             ItemStack itemStack = this.inv.getItem(slotIndex);
             if (itemStack != null && itemStack.getType() != Material.AIR) {
                ShopItem shopItem = this.plugin.createItem.matchShopItem(itemStack, player, "sellgui");
@@ -191,8 +222,8 @@ public class SellGUI extends ShopInventory {
    }
 
    private void addUnsoldItems(Player player) {
-      for (int slotIndex = 0; slotIndex <= this.getInventorySize() - (this.plugin.navBar.isEnableSellGUINav() ? 10 : 1); slotIndex++) {
-         if (!staticItems.containsKey(slotIndex)) {
+      for (int slotIndex = 0; slotIndex <= this.inv.getSize() - (this.navBarEnabled ? 10 : 1); slotIndex++) {
+         if (!this.isFillItem(slotIndex)) {
             ItemStack itemStack = this.inv.getItem(slotIndex);
             if (itemStack != null && itemStack.getType() != Material.AIR) {
                for (ItemStack droppedStack : player.getInventory().addItem(new ItemStack[]{itemStack}).values()) {
@@ -484,8 +515,8 @@ public class SellGUI extends ShopInventory {
       }
    }
 
-   public static boolean isFillItem(int value) {
-      return staticItems.containsKey(value);
+   public boolean isFillItem(int value) {
+      return this.staticSlots.contains(value);
    }
 
 }

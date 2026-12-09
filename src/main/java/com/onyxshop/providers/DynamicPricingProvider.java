@@ -59,7 +59,6 @@ public class DynamicPricingProvider {
    private final Object PRICE_LOCK = new Object();
    private SQLBatch sqlBatch;
    private int minStock;
-   private final int magicNumber;
 
    public DynamicPricingProvider(OnyxShop plugin, Database database) {
       this.plugin = plugin;
@@ -70,7 +69,6 @@ public class DynamicPricingProvider {
       // per price calculation so one server's sales are visible to the others.
       this.cache = database instanceof SQLite;
       this.sqlBatch = new SQLBatch(this.plugin, this.database, SQLBatch.Type.STOCK);
-      this.magicNumber = this.maxStock * 2;
       this.initStocks();
       if (this.cache) {
          this.startSaveTask();
@@ -179,7 +177,7 @@ public class DynamicPricingProvider {
    }
 
    private void setDynamicStockSafe(String itemId, int stock) {
-      int clamped = Math.max(0, Math.min(this.maxStocks.get(itemId) / 2, stock));
+      int clamped = Math.max(0, Math.min(this.maxStockFor(itemId) / 2, stock));
       if (this.cache || this.plugin.displayCache) {
          this.CASHED_STOCK.put(itemId, clamped);
       }
@@ -370,7 +368,7 @@ public class DynamicPricingProvider {
 
    public void sellItem(String itemId, int quantity) {
       synchronized (this.PRICE_LOCK) {
-         this.setDynamicStock(itemId, Math.min(this.getStock(itemId, false) + quantity, this.maxStocks.get(itemId)));
+         this.setDynamicStock(itemId, Math.min(this.getStock(itemId, false) + quantity, this.maxStockFor(itemId)));
       }
    }
 
@@ -382,12 +380,19 @@ public class DynamicPricingProvider {
       return basePrice / 100.0 * this.sellPriceScaling.get(itemId.split("\\.", 2)[0]).intValue();
    }
 
+   /** Configured max stock for the item, falling back to the global cap for items added at
+    * runtime (the editor reloads the shop item without rebuilding the pricing provider). */
+   private int maxStockFor(String itemId) {
+      Integer configured = this.maxStocks.get(itemId);
+      return configured == null ? this.maxStock : configured;
+   }
+
    private double getStockScaleAdd(String itemId, int stockLevel) {
-      return Math.min(stockLevel * 200.0 / this.maxStocks.get(itemId).intValue(), 200.0);
+      return Math.min(stockLevel * 200.0 / this.maxStockFor(itemId), 200.0);
    }
 
    private double getStockScaleMin(String itemId, int stockLevel) {
-      return Math.max(stockLevel * 200.0 / this.maxStocks.get(itemId).intValue(), 0.0);
+      return Math.max(stockLevel * 200.0 / this.maxStockFor(itemId), 0.0);
    }
 
    private int getStock(String itemId, boolean useDisplayCache) {
@@ -530,7 +535,7 @@ public class DynamicPricingProvider {
    }
 
    private int loadStockForItem(String itemId) {
-      int stock = this.maxStocks.get(itemId) / 2;
+      int stock = this.maxStockFor(itemId) / 2;
       if (this.cache || this.plugin.displayCache) {
          this.CASHED_STOCK.put(itemId, stock);
       }
@@ -680,7 +685,7 @@ public class DynamicPricingProvider {
    }
 
    public int getMaxStock(String itemId) {
-      return this.maxStocks.get(itemId);
+      return this.maxStockFor(itemId);
    }
 
    public void reload() {
@@ -700,7 +705,7 @@ public class DynamicPricingProvider {
    }
 
    public void resetDynamicPricing(String itemId) {
-      this.setDynamicStock(itemId, this.maxStocks.get(itemId) / 2);
+      this.setDynamicStock(itemId, this.maxStockFor(itemId) / 2);
    }
 
    private int getMaxStockForPrice(double stock) {

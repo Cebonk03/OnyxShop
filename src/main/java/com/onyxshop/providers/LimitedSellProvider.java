@@ -375,9 +375,9 @@ public class LimitedSellProvider {
 
    private void saveSchedulers() {
       try {
-         this.database.setItemStockSchedulers(this.restockSchedulers);
+         this.database.setSellLimitSchedulers(this.restockSchedulers);
       } catch (SQLException exception) {
-         SendMessage.errorMessage("Error occurred while saving the item restock schedulers");
+         SendMessage.errorMessage("Error occurred while saving the sell limit restock schedulers");
          exception.printStackTrace();
       }
    }
@@ -482,11 +482,33 @@ public class LimitedSellProvider {
       return TimeUtils.getReadableTime(this.getLongLeftToRestock(uniqueId, itemId));
    }
 
+   /**
+    * Remaining milliseconds until the sell limit restocks, or {@code -1} when no restock is
+    * scheduled. The internal lookups throw {@link NullPointerException} when nothing is stored
+    * (the enforcement paths rely on that to start a timer), so this API path resolves the timer
+    * explicitly instead of delegating to them.
+    */
    public long getTimeLeftToRestock(ShopItem shopItem, UUID uniqueId) {
-      if (shopItem.getLimitedStockMode() == 1) {
-         return this.getLongLeftToRestock(shopItem.getItemPath());
+      int mode = shopItem.getLimitedSellMode();
+      if (mode == 1) {
+         Long scheduled = this.restockSchedulers.get(new ScheduleManager.Item(shopItem.getItemPath(), 1));
+         if (scheduled == null) {
+            scheduled = this.GLOBAL_RESTOCK_TIMER.get(shopItem.getItemPath());
+         }
+
+         return scheduled == null ? -1L : scheduled - System.currentTimeMillis();
+      } else if (mode == 2) {
+         Map<UUID, Long> timers = this.PLAYER_RESTOCK_TIMER.get(shopItem.getItemPath());
+         // The value maps are ConcurrentHashMaps, whose get(null) throws; a null player id is
+         // documented as "global" and has no player-specific timer.
+         Long scheduled = timers == null || uniqueId == null ? null : timers.get(uniqueId);
+         if (scheduled == null) {
+            scheduled = this.restockSchedulers.get(new ScheduleManager.Item(shopItem.getItemPath(), 2));
+         }
+
+         return scheduled == null ? -1L : scheduled - System.currentTimeMillis();
       } else {
-         return shopItem.getLimitedStockMode() == 2 ? this.getLongLeftToRestock(uniqueId, shopItem.getItemPath()) : -1L;
+         return -1L;
       }
    }
 

@@ -241,8 +241,12 @@ public class TransactionMenu extends ShopInventory {
       }
 
       if (this.shopItem.isSellCommand() && !this.shopItem.isRequireItem()) {
-         this.amount = requestedAmount;
-         return SellCommandPayout.get(this.player, this.shopItem, requestedAmount);
+         // A command item has no inventory stack to bound the request. SELL_ALL asks for
+         // Integer.MAX_VALUE units, so pricing the raw request would pay out (and log) over two
+         // billion units. Cap it at the quantity the menu currently shows, like the confirm path.
+         int commandAmount = Math.min(requestedAmount, Math.max(0, this.amount));
+         this.amount = commandAmount;
+         return SellCommandPayout.get(this.player, this.shopItem, commandAmount);
       } else {
          if (this.shopItem.isMaxSell(requestedAmount)) {
             requestedAmount = this.shopItem.getMaxSell();
@@ -298,10 +302,12 @@ public class TransactionMenu extends ShopInventory {
       }
 
       if (this.shopItem.isSellCommand() && !this.shopItem.isRequireItem()) {
-         this.amount = requestedAmount;
+         // See getAvailableItems: never price more command units than the menu currently shows.
+         int commandAmount = Math.min(requestedAmount, Math.max(0, this.amount));
+         this.amount = commandAmount;
          return this.shopItem
             .getASellPrice()
-            .getSellPrices(this.ecoType, this.player, requestedAmount, this.shopItem.getSellModifiers());
+            .getSellPrices(this.ecoType, this.player, commandAmount, this.shopItem.getSellModifiers());
       } else {
          if (this.shopItem.isMaxSell(requestedAmount)) {
             requestedAmount = this.shopItem.getMaxSell();
@@ -672,9 +678,12 @@ public class TransactionMenu extends ShopInventory {
    }
 
    private int getMaxAmount() {
-      return this.transactionMode == Transaction.Mode.BUY
+      int max = this.transactionMode == Transaction.Mode.BUY
          ? (this.transactionType == Transaction.Type.BUY_STACKS_SCREEN ? this.shopItem.getMaxBuy() / this.getMaxStackSize() : this.shopItem.getMaxBuy())
          : this.shopItem.getMaxSell();
+      // A non-positive max means "no cap"; returning it raw lets the clamp in updateButtons turn
+      // the selected amount into -1 (e.g. max-buy: -1 and a request above one stack).
+      return Math.max(0, max);
    }
 
    private boolean isMinAmount(int amount) {
@@ -915,12 +924,15 @@ public class TransactionMenu extends ShopInventory {
       }
 
       public static TransactionMenu.VisualLimitAction get() {
+         String action = ConfigManager.getGui().getString("transaction-screens.visual-limits.action");
+         if (action == null) {
+            return REMOVE;
+         }
+
          try {
-            return valueOf(ConfigManager.getGui().getString("transaction-screens.visual-limits.action").toUpperCase(Locale.ROOT));
+            return valueOf(action.toUpperCase(Locale.ROOT));
          } catch (IllegalArgumentException exception) {
-            SendMessage.logDebugMessage(
-               "Failed to load transaction visual limit for " + ConfigManager.getGui().getString("transaction-screens.visual-limits.action")
-            );
+            SendMessage.logDebugMessage("Failed to load transaction visual limit for " + action);
             return REMOVE;
          }
       }

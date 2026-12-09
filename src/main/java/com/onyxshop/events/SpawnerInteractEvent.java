@@ -18,7 +18,7 @@ public class SpawnerInteractEvent implements Listener {
    public void onPlayerInteract(PlayerInteractEvent event) {
       if (event.getAction() != Action.LEFT_CLICK_BLOCK) {
          if (event.getClickedBlock() != null && event.getClickedBlock().getType() == XMaterial.SPAWNER.parseMaterial()) {
-            if (this.isSpawnEgg(event.getPlayer().getItemInHand())) {
+            if (this.isSpawnEgg(event.getPlayer().getInventory().getItemInMainHand())) {
                event.setCancelled(true);
             }
          }

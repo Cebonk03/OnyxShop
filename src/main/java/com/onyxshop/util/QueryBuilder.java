@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
@@ -135,10 +136,14 @@ public class QueryBuilder {
       }
    }
 
-   /** Returns items whose display name contains any of the query terms. */
+   /**
+    * Returns items whose display name contains any of the query terms. One item is indexed under
+    * its display-name key and under every enchantment/potion alias key, so a multi-key match must
+    * be de-duplicated before it reaches the result pages.
+    */
    public synchronized LinkedList<ShopItem> queryByName(String name) {
       name = name.toLowerCase(Locale.ENGLISH);
-      LinkedList matches = new LinkedList();
+      LinkedHashSet<ShopItem> matches = new LinkedHashSet<>();
       String[] terms = name.split(" ");
 
       for (Entry entry : this.itemsByName.entrySet()) {
@@ -147,7 +152,7 @@ public class QueryBuilder {
          }
       }
 
-      return matches;
+      return new LinkedList<>(matches);
    }
 
    /** Returns items whose material type name contains any of the query terms. */

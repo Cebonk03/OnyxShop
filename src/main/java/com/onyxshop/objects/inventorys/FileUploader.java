@@ -111,6 +111,7 @@ public class FileUploader extends ShopInventory {
 
    private void quit() {
       InventoryClickEvent.getHandlerList().unregister(this.listener);
+         InventoryCloseEvent.getHandlerList().unregister(this.listener);
    }
 
    private ArrayList<String> initShopFiles() {
@@ -142,7 +143,7 @@ public class FileUploader extends ShopInventory {
       public void onInventoryClick(InventoryClickEvent event) {
          if (event.getClickedInventory() != null
             && (event.getClickedInventory() == FileUploader.this.inv
-               || event.getClickedInventory().getHolder() instanceof FileUploader.ShopSelect)
+               || event.getClickedInventory().getHolder() == FileUploader.this.shopSelect)
             && event.getCurrentItem() != null
             && event.getCurrentItem().getType() != Material.AIR) {
             event.setCancelled(true);
@@ -203,7 +204,7 @@ public class FileUploader extends ShopInventory {
 
                   FileUploader.this.onComplete.accept(FileUploader.this.files);
                }
-            } else if (event.getClickedInventory().getHolder() instanceof FileUploader.ShopSelect) {
+            } else if (event.getClickedInventory().getHolder() == FileUploader.this.shopSelect) {
                if (slot == 53) {
                   FileUploader.this.updateShops();
                   FileUploader.this.current = FileUploader.class;
@@ -223,7 +224,7 @@ public class FileUploader extends ShopInventory {
       public void onInventoryClose(InventoryCloseEvent event) {
          if (event.getInventory() == FileUploader.this.inv && FileUploader.this.current == FileUploader.class) {
             FileUploader.this.quit();
-         } else if (event.getInventory().getHolder() instanceof FileUploader.ShopSelect && FileUploader.this.current == FileUploader.ShopSelect.class) {
+         } else if (event.getInventory().getHolder() == FileUploader.this.shopSelect && FileUploader.this.current == FileUploader.ShopSelect.class) {
             FileUploader.this.updateShops();
             FileUploader.this.current = FileUploader.class;
             FileUploader.this.player.openInventory(FileUploader.this.inv);

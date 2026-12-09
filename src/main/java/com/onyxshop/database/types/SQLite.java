@@ -602,10 +602,19 @@ public class SQLite implements Database {
 
    @Override
    public synchronized void executeBatch(SQLBatch.Type type, Set<Query> queries) throws SQLException {
-      // One transaction per batch: the queue retries a failed batch, and a partial apply would
-      // duplicate already-written rows (for example transaction-log inserts) on the retry.
-      boolean autoCommit = this.conn.getAutoCommit();
+      // A previous batch may have died between rollback and autocommit restore. Discard that
+      // abandoned transaction first, or this batch's commit would persist it as well.
+      if (!this.conn.getAutoCommit()) {
+         try {
+            this.conn.rollback();
+            this.conn.setAutoCommit(true);
+         } catch (SQLException recoveryException) {
+            this.reconnect();
+         }
+      }
+
       this.conn.setAutoCommit(false);
+      boolean settled = false;
 
       try {
          for (Query query : queries) {
@@ -615,12 +624,42 @@ public class SQLite implements Database {
          }
 
          this.conn.commit();
+         settled = true;
       } catch (SQLException | RuntimeException exception) {
-         this.conn.rollback();
+         try {
+            this.conn.rollback();
+            settled = true;
+         } catch (SQLException rollbackException) {
+            exception.addSuppressed(rollbackException);
+            // Never let the retry commit a half-applied transaction, and never leave this shared
+            // connection in manual-commit mode for the non-batch SQLite writes that follow.
+            this.reconnect();
+         }
+
          throw exception;
       } finally {
-         this.conn.setAutoCommit(autoCommit);
+         if (settled) {
+            try {
+               this.conn.setAutoCommit(true);
+            } catch (SQLException restoreException) {
+               this.reconnect();
+            }
+         }
       }
+   }
+
+   /** Replaces the shared connection after a batch left an unrecoverable transaction behind. */
+   private void reconnect() {
+      try {
+         if (this.conn != null) {
+            this.conn.close();
+         }
+      } catch (SQLException ignored) {
+      }
+
+      // connect() re-creates the schema and logs its own failure; if it fails the connection
+      // stays closed so later calls fail visibly instead of silently discarding writes.
+      this.connect();
    }
 
    private static PreparedStatement prepare(Connection connection, String sql, List<Object> parameters) throws SQLException {

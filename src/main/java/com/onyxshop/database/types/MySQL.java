@@ -562,6 +562,8 @@ public class MySQL implements Database {
          boolean autoCommit = connection.getAutoCommit();
          connection.setAutoCommit(false);
 
+         boolean settled = false;
+
          try {
             for (Query query : queries) {
                try (PreparedStatement statement = prepare(connection, query.format(this.getTable(type, query)), query.getValues())) {
@@ -570,11 +572,24 @@ public class MySQL implements Database {
             }
 
             connection.commit();
+            settled = true;
          } catch (SQLException | RuntimeException exception) {
-            connection.rollback();
+            try {
+               connection.rollback();
+               settled = true;
+            } catch (SQLException rollbackException) {
+               exception.addSuppressed(rollbackException);
+            }
+
             throw exception;
          } finally {
-            connection.setAutoCommit(autoCommit);
+            if (settled) {
+               try {
+                  connection.setAutoCommit(autoCommit);
+               } catch (SQLException ignored) {
+                  // Never turn a committed batch into a reported failure that the queue retries.
+               }
+            }
          }
       }
    }

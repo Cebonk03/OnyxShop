@@ -1061,6 +1061,14 @@ public final class OnyxShop extends JavaPlugin {
       }
    }
 
+   /**
+    * Scheduling after {@code onDisable} starts throws {@code IllegalPluginAccessException} on
+    * Bukkit, and the task could never run anyway. Returning a no-op handle keeps shutdown paths
+    * (sell-GUI settlement, transaction logging) from aborting their bookkeeping mid-way.
+    */
+   private static final ScheduledTask NO_OP_TASK = () -> {
+   };
+
    public void disablePlugin() {
       SendMessage.errorMessage(Lang.DISABLING_PLUGIN.get());
       this.sections.clear();
@@ -1078,19 +1086,19 @@ public final class OnyxShop extends JavaPlugin {
    }
 
    public ScheduledTask runTask(Runnable task) {
-      return this.scheduler.runTask(this, task);
+      return this.isEnabled() ? this.scheduler.runTask(this, task) : NO_OP_TASK;
    }
 
    public ScheduledTask runTaskFor(Runnable task, Player player) {
-      return this.scheduler.runTaskFor(this, task, player);
+      return this.isEnabled() ? this.scheduler.runTaskFor(this, task, player) : NO_OP_TASK;
    }
 
    public ScheduledTask runTaskLater(Runnable task, long delayTicks) {
-      return this.scheduler.runTaskLater(this, task, delayTicks);
+      return this.isEnabled() ? this.scheduler.runTaskLater(this, task, delayTicks) : NO_OP_TASK;
    }
 
    public ScheduledTask runTaskLaterFor(Runnable task, Player player, long delayTicks) {
-      return this.scheduler.runTaskLaterFor(this, task, player, delayTicks);
+      return this.isEnabled() ? this.scheduler.runTaskLaterFor(this, task, player, delayTicks) : NO_OP_TASK;
    }
 
    public ScheduledTask runTaskTimer(Runnable task, long delayTicks, long periodTicks) {
@@ -1102,11 +1110,11 @@ public final class OnyxShop extends JavaPlugin {
    }
 
    public ScheduledTask runTaskLaterAsync(Runnable task, long delayTicks) {
-      return this.scheduler.runTaskLaterAsync(this, task, delayTicks);
+      return this.isEnabled() ? this.scheduler.runTaskLaterAsync(this, task, delayTicks) : NO_OP_TASK;
    }
 
    public ScheduledTask runTaskAsync(Runnable task) {
-      return this.scheduler.runTaskAsync(this, task);
+      return this.isEnabled() ? this.scheduler.runTaskAsync(this, task) : NO_OP_TASK;
    }
 
    public void runKillableTask(Runnable task) {

@@ -488,7 +488,9 @@ public class PostgreSQL implements Database {
                      );
 
                      for (String tableName : entry.getValue()) {
-                        statement.executeUpdate("DELETE FROM " + tableName + " WHERE item = " + quote((String)entry.getKey()) + ";");
+                        statement.executeUpdate(
+                           "DELETE FROM " + tableName + " WHERE item = " + quote(itemId + "." + (String)entry.getKey()) + ";"
+                        );
                      }
                   }
                }

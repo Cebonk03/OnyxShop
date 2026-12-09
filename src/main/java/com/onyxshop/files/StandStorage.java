@@ -85,9 +85,29 @@ public class StandStorage {
       } catch (Exception exception) {
          SendMessage.warnMessage(Lang.ERROR_LOADING_SHOP_STANDS.get());
          exception.printStackTrace();
+         this.preserveUnreadableFile();
       }
 
       return storedStands;
+   }
+
+   /**
+    * Keeps a file that could not be parsed (half-written or hand-edited JSON) as
+    * {@code stands.json.corrupt}, so the next save cannot replace the only recoverable copy with
+    * an empty array.
+    */
+   private void preserveUnreadableFile() {
+      if (!this.file.exists()) {
+         return;
+      }
+
+      File corruptFile = new File(this.file.getParentFile(), this.file.getName() + ".corrupt");
+
+      try {
+         Files.move(this.file.toPath(), corruptFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+      } catch (IOException exception) {
+         exception.printStackTrace();
+      }
    }
 
    /** Persists every stand in the set, replacing the previous file contents. */
@@ -127,6 +147,12 @@ public class StandStorage {
             Files.move(tempFile.toPath(), this.file.toPath(), StandardCopyOption.REPLACE_EXISTING);
          }
       } catch (IOException exception) {
+         try {
+            Files.deleteIfExists(tempFile.toPath());
+         } catch (IOException deleteException) {
+            exception.addSuppressed(deleteException);
+         }
+
          SendMessage.warnMessage(Lang.ERROR_SAVING_SHOP_STANDS.get());
          exception.printStackTrace();
       }

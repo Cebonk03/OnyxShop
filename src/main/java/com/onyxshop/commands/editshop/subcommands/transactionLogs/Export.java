@@ -102,6 +102,7 @@ public class Export extends SubCommad {
 
       try {
          httpURLConnection.setConnectTimeout(5000);
+         httpURLConnection.setReadTimeout(5000);
          httpURLConnection.setDoOutput(true);
          httpURLConnection.setRequestMethod("POST");
          httpURLConnection.setRequestProperty("Content-Type", "application/json");

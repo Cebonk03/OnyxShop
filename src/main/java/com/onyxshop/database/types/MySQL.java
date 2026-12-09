@@ -489,7 +489,9 @@ public class MySQL implements Database {
                      );
 
                      for (String tableName : (Set<String>)entry.getValue()) {
-                        statement.executeUpdate("DELETE FROM " + tableName + " WHERE item = " + quote((String)entry.getKey()) + ";");
+                        statement.executeUpdate(
+                           "DELETE FROM " + tableName + " WHERE item = " + quote(itemId + "." + (String)entry.getKey()) + ";"
+                        );
                      }
                   }
                }

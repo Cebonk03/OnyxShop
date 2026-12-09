@@ -1102,31 +1102,49 @@ public final class OnyxShop extends JavaPlugin {
    }
 
    public ScheduledTask runTaskTimer(Runnable task, long delayTicks, long periodTicks) {
-      return this.scheduler.runTaskTimer(this, task, delayTicks, periodTicks);
+      return this.isEnabled() ? this.scheduler.runTaskTimer(this, task, delayTicks, periodTicks) : NO_OP_TASK;
    }
 
    public ScheduledTask runTaskAsyncTimer(Runnable task, long delayTicks, long periodTicks) {
-      return this.scheduler.runTaskAsyncTimer(this, task, delayTicks, periodTicks);
+      return this.isEnabled() ? this.scheduler.runTaskAsyncTimer(this, task, delayTicks, periodTicks) : NO_OP_TASK;
    }
 
    public ScheduledTask runTaskLaterAsync(Runnable task, long delayTicks) {
-      return this.isEnabled() ? this.scheduler.runTaskLaterAsync(this, task, delayTicks) : NO_OP_TASK;
+      if (!this.isEnabled()) {
+         return NO_OP_TASK;
+      }
+
+      try {
+         return this.scheduler.runTaskLaterAsync(this, task, delayTicks);
+      } catch (org.bukkit.plugin.IllegalPluginAccessException disabledMeanwhile) {
+         return NO_OP_TASK;
+      }
    }
 
    public ScheduledTask runTaskAsync(Runnable task) {
-      return this.isEnabled() ? this.scheduler.runTaskAsync(this, task) : NO_OP_TASK;
+      if (!this.isEnabled()) {
+         return NO_OP_TASK;
+      }
+
+      try {
+         return this.scheduler.runTaskAsync(this, task);
+      } catch (org.bukkit.plugin.IllegalPluginAccessException disabledMeanwhile) {
+         return NO_OP_TASK;
+      }
    }
 
    public void runKillableTask(Runnable task) {
-      this.scheduler.runKillableTask(task);
+      if (this.isEnabled()) {
+         this.scheduler.runKillableTask(task);
+      }
    }
 
    public ScheduledTask runKillableTaskLater(Runnable task, long delayTicks) {
-      return this.scheduler.runKillableTaskLater(task, delayTicks);
+      return this.isEnabled() ? this.scheduler.runKillableTaskLater(task, delayTicks) : NO_OP_TASK;
    }
 
    public ScheduledTask runKillableTaskTimer(Runnable task, long delayTicks, long periodTicks) {
-      return this.scheduler.runKillableTaskTimer(task, delayTicks, periodTicks);
+      return this.isEnabled() ? this.scheduler.runKillableTaskTimer(task, delayTicks, periodTicks) : NO_OP_TASK;
    }
 
    /**
@@ -1307,6 +1325,7 @@ public final class OnyxShop extends JavaPlugin {
       try {
          httpURLConnection = (HttpURLConnection)new URL(url).openConnection();
          httpURLConnection.setConnectTimeout(5000);
+         httpURLConnection.setReadTimeout(5000);
          httpURLConnection.connect();
          try (BufferedReader reader = new BufferedReader(new InputStreamReader(httpURLConnection.getInputStream()))) {
             return reader.readLine();

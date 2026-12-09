@@ -232,7 +232,7 @@ public class DynamicPricingProvider {
       for (String shopId : ConfigManager.getShops()) {
          int scaling = ConfigManager.getShop(shopId).getInt("dynamic-pricing.buyPriceScaling", price);
          if (scaling > 100 || scaling < 0) {
-            Translatable errorMessage = Lang.INVALID_BUY_PRICE_SCALING.get().replace("%scale%", String.valueOf(price));
+            Translatable errorMessage = Lang.INVALID_BUY_PRICE_SCALING.get().replace("%scale%", String.valueOf(scaling));
             scaling = price;
             SendMessage.warnMessage(errorMessage.replace("%default%", String.valueOf(price)));
          }
@@ -256,7 +256,7 @@ public class DynamicPricingProvider {
       for (String shopId : ConfigManager.getShops()) {
          int scaling = ConfigManager.getShop(shopId).getInt("dynamic-pricing.sellPriceScaling", price);
          if (scaling > 100 || scaling < 0) {
-            Translatable errorMessage = Lang.INVALID_BUY_PRICE_SCALING.get().replace("%scale%", String.valueOf(price));
+            Translatable errorMessage = Lang.INVALID_SELL_PRICE_SCALING.get().replace("%scale%", String.valueOf(scaling));
             scaling = price;
             SendMessage.warnMessage(errorMessage.replace("%default%", String.valueOf(price)));
          }

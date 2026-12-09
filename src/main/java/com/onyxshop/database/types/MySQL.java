@@ -229,7 +229,7 @@ public class MySQL implements Database {
          Statement statement = connection.createStatement();
 
          try {
-            ResultSet resultSet = statement.executeQuery("SELECT DISTINCT uuid FROM playerstock;");
+            ResultSet resultSet = statement.executeQuery("SELECT DISTINCT uuid FROM " + this.playerstock + ";");
 
             try {
                SendMessage.logDebugMessage("Checking " + resultSet.getFetchSize() + " player stock entries...");
@@ -258,7 +258,7 @@ public class MySQL implements Database {
                resultSet.close();
             }
 
-            resultSet = statement.executeQuery("SELECT DISTINCT uuid FROM playerSellLimits;");
+            resultSet = statement.executeQuery("SELECT DISTINCT uuid FROM " + this.playerSellLimits + ";");
 
             try {
                SendMessage.logDebugMessage("Checking " + resultSet.getFetchSize() + " player sell limit entries...");
@@ -326,8 +326,8 @@ public class MySQL implements Database {
 
          try {
             for (String playerId : expiredPlayers) {
-               statement.executeUpdate("DELETE FROM playerstock WHERE uuid = " + quote(playerId) + ";");
-               statement.executeUpdate("DELETE FROM playerSellLimits WHERE uuid = " + quote(playerId) + ";");
+               statement.executeUpdate("DELETE FROM " + this.playerstock + " WHERE uuid = " + quote(playerId) + ";");
+               statement.executeUpdate("DELETE FROM " + this.playerSellLimits + " WHERE uuid = " + quote(playerId) + ";");
                SendMessage.logDebugMessage("Deleted expired player data for " + playerId);
             }
          } catch (Throwable exception) {
@@ -376,16 +376,16 @@ public class MySQL implements Database {
 
          try {
             for (String table : new String[]{
-               "dynamicStock",
-               "maxStocks",
-               "original_stocks",
-               "playerstock",
-               "itemstock",
-               "item_stock_schedules",
-               "original_limits",
-               "playerSellLimits",
-               "sellLimits",
-               "sell_limit_schedules"
+               this.dynamicStock,
+               this.maxStocks,
+               this.originalStock,
+               this.playerstock,
+               this.itemstock,
+               this.item_stock_schedules,
+               this.originalLimits,
+               this.playerSellLimits,
+               this.sellLimits,
+               this.sell_limit_schedules
             }) {
                ResultSet resultSet = statement.executeQuery("SELECT DISTINCT item FROM " + table + ";");
 
@@ -558,10 +558,23 @@ public class MySQL implements Database {
    @Override
    public void executeBatch(SQLBatch.Type type, Set<Query> queries) throws SQLException {
       try (Connection connection = this.pool.getConnection()) {
-         for (Query query : queries) {
-            try (PreparedStatement statement = prepare(connection, query.format(this.getTable(type, query)), query.getValues())) {
-               statement.executeUpdate();
+         // One transaction per batch: retries of a partially applied batch would duplicate rows.
+         boolean autoCommit = connection.getAutoCommit();
+         connection.setAutoCommit(false);
+
+         try {
+            for (Query query : queries) {
+               try (PreparedStatement statement = prepare(connection, query.format(this.getTable(type, query)), query.getValues())) {
+                  statement.executeUpdate();
+               }
             }
+
+            connection.commit();
+         } catch (SQLException | RuntimeException exception) {
+            connection.rollback();
+            throw exception;
+         } finally {
+            connection.setAutoCommit(autoCommit);
          }
       }
    }

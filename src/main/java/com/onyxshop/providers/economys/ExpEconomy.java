@@ -58,7 +58,19 @@ public class ExpEconomy implements EconomyProvider {
 
    @Override
    public boolean withdrawBalance(OfflinePlayer offlinePlayer, double balance) {
-      this.setTotalExperience((Player)offlinePlayer, this.getTotalExperience((Player)offlinePlayer) - (int)Math.round(balance));
+      Player player = (Player)offlinePlayer;
+      int amount = (int)Math.round(balance);
+      if (amount <= 0) {
+         return true;
+      }
+
+      int totalExperience = this.getTotalExperience(player);
+      if (totalExperience < amount) {
+         // setTotalExperience would zero the player's XP and still report success.
+         return false;
+      }
+
+      this.setTotalExperience(player, totalExperience - amount);
       return true;
    }
 

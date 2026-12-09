@@ -99,18 +99,26 @@ public class Export extends SubCommad {
    private String export(String logsJson) throws IOException {
       URL url = new URL(MarketplaceIntegration.getServer() + "/exportLogs");
       HttpURLConnection httpURLConnection = (HttpURLConnection)url.openConnection();
-      httpURLConnection.setConnectTimeout(5000);
-      httpURLConnection.setDoOutput(true);
-      httpURLConnection.setRequestMethod("POST");
-      httpURLConnection.setRequestProperty("Content-Type", "application/json");
-      OutputStream outputStream = httpURLConnection.getOutputStream();
-      OutputStreamWriter outputStreamWriter = new OutputStreamWriter(outputStream, StandardCharsets.UTF_8);
-      outputStreamWriter.write(logsJson);
-      outputStreamWriter.flush();
-      outputStreamWriter.close();
-      outputStream.close();
-      httpURLConnection.connect();
-      return new BufferedReader(new InputStreamReader(httpURLConnection.getInputStream())).readLine();
+
+      try {
+         httpURLConnection.setConnectTimeout(5000);
+         httpURLConnection.setDoOutput(true);
+         httpURLConnection.setRequestMethod("POST");
+         httpURLConnection.setRequestProperty("Content-Type", "application/json");
+
+         try (OutputStreamWriter outputStreamWriter = new OutputStreamWriter(httpURLConnection.getOutputStream(), StandardCharsets.UTF_8)) {
+            outputStreamWriter.write(logsJson);
+            outputStreamWriter.flush();
+         }
+
+         httpURLConnection.connect();
+
+         try (BufferedReader reader = new BufferedReader(new InputStreamReader(httpURLConnection.getInputStream()))) {
+            return reader.readLine();
+         }
+      } finally {
+         httpURLConnection.disconnect();
+      }
    }
 
    private File saveToFile(String logsJson) {

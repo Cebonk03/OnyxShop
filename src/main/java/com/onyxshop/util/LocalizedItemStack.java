@@ -12,9 +12,10 @@ import org.bukkit.inventory.ItemStack;
  * An item stack that may have per-locale variants. Reads fall back to the
  * configured default locale when the player's locale has no variant.
  *
- * <p>{@link #getItem(Player)} returns the stored instance without cloning;
- * {@link #getItem()} clones before returning. Treat the lookup maps as immutable
- * after construction.</p>
+ * <p>Both {@link #getItem(Player)} and {@link #getItem()} return clones: callers such as the
+ * navbar rewrite item meta with per-player placeholders, so returning the stored instance would
+ * bake one player's placeholders into the shared item. Treat the lookup maps as immutable after
+ * construction.</p>
  */
 public class LocalizedItemStack {
    private final ItemStack single;
@@ -32,10 +33,10 @@ public class LocalizedItemStack {
 
    public ItemStack getItem(Player player) {
       if (this.single != null) {
-         return this.single;
+         return this.single.clone();
       } else {
          ItemStack localized = this.variants.get(UserManager.getUser(player).getLocale());
-         return localized != null ? localized : this.variants.get(Lang.getDefaultLocale());
+         return localized != null ? localized.clone() : this.variants.get(Lang.getDefaultLocale()).clone();
       }
    }
 

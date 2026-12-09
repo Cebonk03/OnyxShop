@@ -5,6 +5,9 @@ import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.HashSet;
 import java.util.Set;
 import com.onyxshop.OnyxShop;
@@ -93,31 +96,39 @@ public class StandStorage {
    }
 
    private void saveToFile(Set<Stand> stands) {
+      // An empty set must still be written: skipping it would leave the previous stands.json in
+      // place and resurrect every removed stand on the next start.
       JSONArray jsonArray = this.toJSON(stands);
-      if (jsonArray != null) {
-         SendMessage.logDebugMessage(Lang.SAVING_SHOP_STANDS.get().replace("%count%", String.valueOf(stands.size())));
+      String contents = jsonArray == null ? "[]" : jsonArray.toJSONString();
+      SendMessage.logDebugMessage(Lang.SAVING_SHOP_STANDS.get().replace("%count%", String.valueOf(stands.size())));
+      File tempFile = new File(this.file.getParentFile(), this.file.getName() + ".tmp");
+
+      try {
+         FileWriter fileWriter = new FileWriter(tempFile);
 
          try {
-            FileWriter fileWriter = new FileWriter(this.file);
-
+            fileWriter.write(contents);
+            fileWriter.flush();
+         } catch (Throwable exception) {
             try {
-               fileWriter.write(jsonArray.toJSONString());
-               fileWriter.flush();
-            } catch (Throwable exception) {
-               try {
-                  fileWriter.close();
-               } catch (Throwable closeException) {
-                  exception.addSuppressed(closeException);
-               }
-
-               throw exception;
+               fileWriter.close();
+            } catch (Throwable closeException) {
+               exception.addSuppressed(closeException);
             }
 
-            fileWriter.close();
-         } catch (IOException exception) {
-            SendMessage.warnMessage(Lang.ERROR_SAVING_SHOP_STANDS.get());
-            exception.printStackTrace();
+            throw exception;
          }
+
+         fileWriter.close();
+
+         try {
+            Files.move(tempFile.toPath(), this.file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+         } catch (AtomicMoveNotSupportedException exception) {
+            Files.move(tempFile.toPath(), this.file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+         }
+      } catch (IOException exception) {
+         SendMessage.warnMessage(Lang.ERROR_SAVING_SHOP_STANDS.get());
+         exception.printStackTrace();
       }
    }
 

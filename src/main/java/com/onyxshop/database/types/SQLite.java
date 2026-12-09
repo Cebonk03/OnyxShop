@@ -602,10 +602,24 @@ public class SQLite implements Database {
 
    @Override
    public synchronized void executeBatch(SQLBatch.Type type, Set<Query> queries) throws SQLException {
-      for (Query query : queries) {
-         try (PreparedStatement statement = prepare(this.conn, query.format(this.getTable(type, query)), query.getValues())) {
-            statement.executeUpdate();
+      // One transaction per batch: the queue retries a failed batch, and a partial apply would
+      // duplicate already-written rows (for example transaction-log inserts) on the retry.
+      boolean autoCommit = this.conn.getAutoCommit();
+      this.conn.setAutoCommit(false);
+
+      try {
+         for (Query query : queries) {
+            try (PreparedStatement statement = prepare(this.conn, query.format(this.getTable(type, query)), query.getValues())) {
+               statement.executeUpdate();
+            }
          }
+
+         this.conn.commit();
+      } catch (SQLException | RuntimeException exception) {
+         this.conn.rollback();
+         throw exception;
+      } finally {
+         this.conn.setAutoCommit(autoCommit);
       }
    }
 

@@ -29,9 +29,10 @@ import org.bukkit.inventory.ItemStack;
  * {@link #reload()} and refreshed per shop by {@link #rotate}.
  *
  * <p>Query methods return fresh {@link LinkedList} copies, so callers may mutate
- * the result; the internal maps are rebuilt on the server thread and read
- * afterwards. Search-related config keys ({@code menus.search.*}) are read on
- * reload only.</p>
+ * the result. Rebuilds, rotations and queries may run on different threads
+ * (rotation on the server/region thread, search on the async pool), so every
+ * method that touches the index is synchronized on this instance. Search-related
+ * config keys ({@code menus.search.*}) are read on reload only.</p>
  */
 public class QueryBuilder {
    private final OnyxShop plugin;
@@ -44,7 +45,7 @@ public class QueryBuilder {
       this.plugin = plugin;
    }
 
-   public void reload() {
+   public synchronized void reload() {
       if (!this.itemsByType.isEmpty()) {
          this.itemsByType.clear();
       }
@@ -62,7 +63,7 @@ public class QueryBuilder {
    }
 
    /** Re-indexes one rotating shop's items after a rotation. */
-   public void rotate(RotatingShopProvider rotatingShopProvider) {
+   public synchronized void rotate(RotatingShopProvider rotatingShopProvider) {
       this.itemsByType.values().forEach(entry -> entry.removeIf(element -> element.section.equals(rotatingShopProvider.getSection())));
       this.itemsByName.values().forEach(entry -> entry.removeIf(element -> element.section.equals(rotatingShopProvider.getSection())));
       if (!this.bannedShops.contains(rotatingShopProvider.getSection()) && (this.includeHidden || !rotatingShopProvider.isHidden())) {
@@ -135,7 +136,7 @@ public class QueryBuilder {
    }
 
    /** Returns items whose display name contains any of the query terms. */
-   public LinkedList<ShopItem> queryByName(String name) {
+   public synchronized LinkedList<ShopItem> queryByName(String name) {
       name = name.toLowerCase(Locale.ENGLISH);
       LinkedList matches = new LinkedList();
       String[] terms = name.split(" ");
@@ -150,7 +151,7 @@ public class QueryBuilder {
    }
 
    /** Returns items whose material type name contains any of the query terms. */
-   public LinkedList<ShopItem> queryByType(String type) {
+   public synchronized LinkedList<ShopItem> queryByType(String type) {
       type = type.toUpperCase(Locale.ENGLISH);
       LinkedList matches = new LinkedList();
       String[] terms = type.split(" ");

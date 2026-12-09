@@ -57,7 +57,18 @@ public class LevelsEconomy implements EconomyProvider {
 
    @Override
    public boolean withdrawBalance(OfflinePlayer offlinePlayer, double balance) {
-      ((Player)offlinePlayer).setLevel((int)Math.round(this.getBalance(offlinePlayer) - balance));
+      int amount = (int)Math.round(balance);
+      if (amount <= 0) {
+         return true;
+      }
+
+      int level = ((Player)offlinePlayer).getLevel();
+      if (level < amount) {
+         // A negative level would be stored instead of refusing the withdrawal.
+         return false;
+      }
+
+      ((Player)offlinePlayer).setLevel(level - amount);
       return true;
    }
 
